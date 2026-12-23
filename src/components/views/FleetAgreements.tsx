@@ -56,6 +56,11 @@ export default function FleetAgreements({
           {exchange.join(" · ") || "No imports or exports"}
         </span>
       </div>
+      {game.regionalContracts && (
+        <div className="facilityStatNote">
+          Long-term supply runs first. Other trades cover shortages.
+        </div>
+      )}
       <DragDropContext
         enableDefaultSensors={false}
         sensors={sensors}
@@ -91,7 +96,7 @@ export default function FleetAgreements({
                     (settledMWh[agreement.id] ?? 0) * wattsPerMWh)
                   : 0;
                 const status = !agreement.active
-                  ? `Starts ${agreementDate(agreement.startMinute)}`
+                  ? `Starts ${agreementDate(agreement.startMinute, false, game.startingYear)}`
                   : awaitingReading
                     ? "Awaiting flow reading"
                     : `${flowW > 0 ? "Importing" : "Idle"} · ${formatWattsOfPeak(flowW, ratingW)}`;

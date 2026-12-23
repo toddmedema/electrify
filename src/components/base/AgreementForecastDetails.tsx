@@ -110,11 +110,13 @@ export function RecordedAgreementHistory({
   startMinute = 0,
   currency,
   selling = false,
+  startingYear = 2005,
 }: {
   account?: PowerAgreementAccount;
   startMinute?: number;
   currency?: CurrencyType;
   selling?: boolean;
+  startingYear?: number;
 }) {
   const { formatMoneyConcise } = useMoney(currency);
   if (!account)
@@ -132,7 +134,7 @@ export function RecordedAgreementHistory({
     <>
       <BuildDetails label="Recorded trade history">
         <BuildDetailRow
-          label={`Recorded since ${agreementDate(account.accountingStartMinute)}`}
+          label={`Recorded since ${agreementDate(account.accountingStartMinute, false, startingYear)}`}
           value={`${formatNumber(totals.usefulMWh, { maximumFractionDigits: 0 })} MWh ${selling ? "sold" : "used"} · ${formatMoneyConcise(totals.payment)} ${selling ? "earned" : "paid"}`}
         />
       </BuildDetails>

@@ -17,6 +17,7 @@ import {
 } from "../data/LegacyCampaign";
 import { initializeLegacyCampaign } from "../helpers/LegacyCampaign";
 import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { canUseRegionalContracts } from "../helpers/RegionalPowerContracts";
 import {
   acquireUtility,
   acceptPowerAgreement,
@@ -359,6 +360,7 @@ export const gameSlice = createSlice({
       delete state.tutorialIntertieStress;
       delete state.utilityExpansion;
       delete state.municipalUtilities;
+      delete state.regionalContracts;
       delete state.policies;
       delete state.policyPause;
       const a = action.payload;
@@ -492,6 +494,8 @@ export const gameSlice = createSlice({
       state.transmission = intertiesEnabledForScenario(scenario, a.location)
         ? emptyTransmissionState()
         : undefined;
+      if (!a.territorialStart && canUseRegionalContracts(state))
+        state.regionalContracts = true;
       state.timeline = generateNewTimeline(
         state,
         startingCash,

@@ -39,6 +39,13 @@ import DecisionDialog from "./DecisionDialog";
 import UtilityLogoIcon from "./UtilityLogoIcon";
 import { gameUtilityBranding } from "../../helpers/UtilityBranding";
 import { marketUtility, utilityMarketFor } from "../../helpers/UtilityMarket";
+import {
+  agreementMarketFor,
+  REGIONAL_CONTRACT_PRODUCTS,
+  type RegionalContractProduct,
+} from "../../helpers/RegionalPowerContracts";
+import { adjacentMarketForCorridor } from "../../data/AdjacentMarkets";
+import { INTERTIE_ARCHETYPES } from "../../data/IntertieArchetypes";
 import BuildDetails, { BuildDetailRow } from "./BuildDetails";
 import BuildMetric from "./BuildMetric";
 import BuildOptionCard from "./BuildOptionCard";
@@ -82,6 +89,20 @@ function discountRate(price: number, marketPrice?: number) {
     return "Unavailable";
   return `${formatNumber((1 - price / marketPrice) * 100, { maximumFractionDigits: 1 })}%`;
 }
+function productMarketComparison(price: number, marketPrice?: number) {
+  if (
+    !(price > 0) ||
+    !Number.isFinite(price) ||
+    marketPrice === undefined ||
+    !(marketPrice > 0) ||
+    !Number.isFinite(marketPrice)
+  )
+    return "Unavailable";
+  const difference = (price / marketPrice - 1) * 100;
+  return Math.abs(difference) < 0.05
+    ? "Same as spot"
+    : `${formatNumber(Math.abs(difference), { maximumFractionDigits: 1 })}% ${difference > 0 ? "higher" : "lower"}`;
+}
 function marketComparison(price: number, marketPrice?: number) {
   if (
     !(price > 0) ||
@@ -101,6 +122,8 @@ function AgreementMetrics({
   endMinute,
   minimumMWh,
   selling,
+  startingYear,
+  product,
 }: {
   capacityW: number;
   price: string;
@@ -108,6 +131,8 @@ function AgreementMetrics({
   endMinute: number;
   minimumMWh: number;
   selling: boolean;
+  startingYear?: number;
+  product?: RegionalContractProduct;
 }) {
   return (
     <>
@@ -120,25 +145,33 @@ function AgreementMetrics({
         label={startMinute === undefined ? "Final month" : "Delivery months"}
         value={
           startMinute === undefined
-            ? finalMonth(endMinute)
-            : `${firstMonth(startMinute)} – ${finalMonth(endMinute)}`
+            ? finalMonth(endMinute, startingYear)
+            : `${firstMonth(startMinute, startingYear)} – ${finalMonth(endMinute, startingYear)}`
         }
       />
       {selling ? (
         <BuildMetric label="Delivery" value="Surplus only" />
+      ) : minimumMWh > 0 || !product ? (
+        <BuildMetric
+          label={product ? "Minimum energy" : "Min payment"}
+          value={monthlyEnergy(minimumMWh)}
+        />
       ) : (
-        <BuildMetric label="Min payment" value={monthlyEnergy(minimumMWh)} />
+        <BuildMetric
+          label="Delivery"
+          value={product === "seasonal" ? "Interruptible" : "Firm"}
+        />
       )}
     </>
   );
 }
 
-function firstMonth(startMinute: number) {
-  return agreementDate(startMinute).replace(/^\d+ /, "");
+function firstMonth(startMinute: number, startingYear = 2005) {
+  return agreementDate(startMinute, false, startingYear).replace(/^\d+ /, "");
 }
 
-function finalMonth(endMinute: number) {
-  return agreementDate(endMinute, true).replace(/^\d+ /, "");
+function finalMonth(endMinute: number, startingYear = 2005) {
+  return agreementDate(endMinute, true, startingYear).replace(/^\d+ /, "");
 }
 
 function DetailValue({
@@ -166,12 +199,14 @@ function ActiveTradeDetails({
   rate,
   money,
   account,
+  startingYear,
 }: {
   source: AgreementSource;
   marketPrice?: number;
   rate: (value: number) => string;
   money: (value: number) => string;
   account?: PowerAgreementAccount;
+  startingYear: number;
 }) {
   const selling = source.direction === "sell";
   const totals = account?.months.reduce(
@@ -187,13 +222,29 @@ function ActiveTradeDetails({
       {!source.inherited && (
         <BuildDetailRow
           label="First month"
-          value={firstMonth(source.startMinute)}
+          value={firstMonth(source.startMinute, startingYear)}
         />
       )}
       <BuildDetailRow
         label={selling ? "Max monthly delivery" : "Max monthly supply"}
         value={monthlyEnergy(source.maximumMWhPerMonth)}
       />
+      {source.product && (
+        <BuildDetailRow
+          label="Availability"
+          value={
+            source.product === "seasonal"
+              ? "Interruptible · no reserve credit"
+              : "Firm within physical grid limits"
+          }
+        />
+      )}
+      {source.product && source.minimumMWhPerMonth > 0 && (
+        <BuildDetailRow
+          label="Minimum purchase"
+          value={`Pay for at least ${REGIONAL_CONTRACT_PRODUCTS[source.product].minimumFraction * 100}% of available energy, even if unused.`}
+        />
+      )}
       {marketPrice !== undefined && marketPrice > 0 && (
         <BuildDetailRow
           label="Market now"
@@ -218,7 +269,7 @@ function ActiveTradeDetails({
                       ? `${formatPercent(totals.useful / totals.available, 1)} used`
                       : "No available minimum"
                 }
-                caption={`Recorded since ${agreementDate(account.accountingStartMinute)}`}
+                caption={`Recorded since ${agreementDate(account.accountingStartMinute, false, startingYear)}`}
               />
               {!selling && totals.available > 0 && (
                 <meter
@@ -253,7 +304,7 @@ export default function PowerAgreements({
   const [forecastCommitted, setForecastCommitted] = React.useState(true);
   const [accepting, setAccepting] = React.useState(false);
   const [acceptanceError, setAcceptanceError] = React.useState<string>();
-  const market = utilityMarketFor(game);
+  const market = agreementMarketFor(game);
   const corridorUtility =
     line && inheritedUtilityForCorridor(game, line.corridorId);
   const utilities = line
@@ -314,7 +365,7 @@ export default function PowerAgreements({
         entry.source.id !== source.id &&
         entry.source.name === source.name,
     );
-    return `${source.name} recorded history${territory ? ` for ${territory}` : ""}${repeated ? `, expired ${agreementDate(source.endMinute)}` : ""}`;
+    return `${source.name} recorded history${territory ? ` for ${territory}` : ""}${repeated ? `, expired ${agreementDate(source.endMinute, false, game.startingYear)}` : ""}`;
   };
   const forecast = useAgreementForecast(
     game,
@@ -421,7 +472,15 @@ export default function PowerAgreements({
                 detailsInHeader
                 context={[
                   territoryContext(utility),
-                  startsLater && `Starts ${agreementDate(source.startMinute)}`,
+                  source.product &&
+                    game.transmission?.lines.find(
+                      (line) =>
+                        line.corridorId ===
+                        agreementCorridorId(market, source.id, utility),
+                    )?.paused &&
+                    "Intertie paused",
+                  startsLater &&
+                    `Starts ${agreementDate(source.startMinute, false, game.startingYear)}`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -441,6 +500,8 @@ export default function PowerAgreements({
                 metrics={
                   <AgreementMetrics
                     capacityW={capacityW}
+                    startingYear={game.startingYear}
+                    product={source.product}
                     price={rate(source.priceToday)}
                     endMinute={source.endMinute}
                     minimumMWh={source.minimumMWhPerMonth}
@@ -454,6 +515,7 @@ export default function PowerAgreements({
                     rate={rate}
                     money={formatMoneyFull}
                     account={account}
+                    startingYear={game.startingYear}
                   />
                 }
               />
@@ -490,6 +552,8 @@ export default function PowerAgreements({
               metrics={
                 <AgreementMetrics
                   capacityW={quote.deliverableW}
+                  startingYear={game.startingYear}
+                  product={quote.product}
                   price={rate(quote.priceToday)}
                   startMinute={quote.receipt.startMinute}
                   endMinute={quote.receipt.endMinute}
@@ -512,7 +576,12 @@ export default function PowerAgreements({
           ))}
           {!offers.length && (
             <Typography color="textSecondary" variant="body2">
-              No offers right now.
+              {game.regionalContracts &&
+              !game.transmission?.lines.some(
+                (line) => line.yearsToBuildLeft <= 0 && !line.paused,
+              )
+                ? "Build or resume an intertie to see offers."
+                : "No offers right now."}
             </Typography>
           )}
         </div>
@@ -531,7 +600,7 @@ export default function PowerAgreements({
                 avatar={avatarFor(source.id)}
                 context={[
                   territoryContext(utility),
-                  `Expired ${agreementDate(source.endMinute)}`,
+                  `Expired ${agreementDate(source.endMinute, false, game.startingYear)}`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -629,7 +698,7 @@ export default function PowerAgreements({
                     close();
                     dispatch(
                       snackbarOpen(
-                        `Trade accepted. Delivery starts ${agreementDate(receipt.startMinute)}`,
+                        `Trade accepted. Delivery starts ${agreementDate(receipt.startMinute, false, game.startingYear)}`,
                       ),
                     );
                   } catch (error) {
@@ -664,6 +733,7 @@ export default function PowerAgreements({
         )}
         {history ? (
           <RecordedAgreementHistory
+            startingYear={game.startingYear}
             currency={currency}
             startMinute={history.source.startMinute}
             account={accountFor(history.source.id)}
@@ -681,8 +751,12 @@ export default function PowerAgreements({
                   className="constructionCapacitySlider"
                   aria-label="Duration"
                   value={review.durationYears}
-                  min={1}
-                  max={10}
+                  min={
+                    review.product
+                      ? REGIONAL_CONTRACT_PRODUCTS[review.product].minimumYears
+                      : 1
+                  }
+                  max={review.maximumDurationYears}
                   step={1}
                   valueLabelDisplay="off"
                   getAriaValueText={years}
@@ -704,7 +778,9 @@ export default function PowerAgreements({
                         caption={
                           selling
                             ? "Set at the market price when you sign. Adjusts for inflation."
-                            : "Follows inflation"
+                            : review.product
+                              ? "Set when you sign. Adjusts for inflation."
+                              : "Follows inflation"
                         }
                       />
                     }
@@ -720,8 +796,17 @@ export default function PowerAgreements({
                         }
                       />
                       <BuildDetailRow
-                        label="Discount"
-                        value={discountRate(review.priceToday, referencePrice)}
+                        label={
+                          review.product ? "Compared with spot" : "Discount"
+                        }
+                        value={
+                          review.product
+                            ? productMarketComparison(
+                                review.priceToday,
+                                referencePrice,
+                              )
+                            : discountRate(review.priceToday, referencePrice)
+                        }
                       />
                     </>
                   )}
@@ -738,7 +823,52 @@ export default function PowerAgreements({
                   ) : (
                     <BuildDetailRow
                       label="Minimum purchase"
-                      value={monthlyEnergy(review.minimumMWhPerMonth)}
+                      value={
+                        review.minimumMWhPerMonth > 0 ? (
+                          <DetailValue
+                            value={monthlyEnergy(review.minimumMWhPerMonth)}
+                            caption={
+                              review.product
+                                ? `Pay for at least ${REGIONAL_CONTRACT_PRODUCTS[review.product].minimumFraction * 100}% of available energy. Min ${formatMoneyFull(review.minimumMWhPerMonth * review.priceToday)}/mo at full availability, even if unused.`
+                                : undefined
+                            }
+                          />
+                        ) : (
+                          "None"
+                        )
+                      }
+                    />
+                  )}
+                  {review.product && (
+                    <BuildDetailRow
+                      label="Availability"
+                      value={
+                        <DetailValue
+                          value={
+                            review.product === "seasonal"
+                              ? "Interruptible · no reserve credit"
+                              : "Firm within physical grid limits"
+                          }
+                          caption={
+                            review.product === "seasonal"
+                              ? INTERTIE_ARCHETYPES[
+                                  adjacentMarketForCorridor(review.corridorId!)!
+                                    .archetype
+                                ].summary
+                              : "A line outage or regional shortage can still limit delivery."
+                          }
+                        />
+                      }
+                    />
+                  )}
+                  {review.product && (
+                    <BuildDetailRow
+                      label="Dispatch"
+                      value={
+                        review.product === "takeOrPay"
+                          ? "Used before dispatchable plants."
+                          : "Covers shortages before spot power."
+                      }
                     />
                   )}
                   <BuildDetailRow
@@ -752,11 +882,17 @@ export default function PowerAgreements({
                   />
                   <BuildDetailRow
                     label="First month"
-                    value={firstMonth(review.receipt.startMinute)}
+                    value={firstMonth(
+                      review.receipt.startMinute,
+                      game.startingYear,
+                    )}
                   />
                   <BuildDetailRow
                     label="Final month"
-                    value={finalMonth(review.receipt.endMinute)}
+                    value={finalMonth(
+                      review.receipt.endMinute,
+                      game.startingYear,
+                    )}
                   />
                   <AgreementForecastDetails
                     currency={currency}

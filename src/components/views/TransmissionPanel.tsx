@@ -11,6 +11,7 @@ import { currencyFormatters } from "../../helpers/Format";
 import { useMoney } from "../base/CurrencyContext";
 import PowerAgreements, { agreementSummary } from "../base/PowerAgreements";
 import { inheritedUtilityForCorridor } from "../../helpers/PowerAgreements";
+import { hasMinimumPurchaseCommitment } from "../../helpers/RegionalPowerContracts";
 import { BUYING_LABELS, SELLING_LABELS } from "../../helpers/TradingRules";
 import { getCostTableIndex } from "../../data/Economy";
 import { activeScenario, currentTick } from "../../helpers/GameSelectors";
@@ -1014,17 +1015,40 @@ export default function TransmissionPanel({
                             )}
                             {!building && onPause && (
                               <Button
+                                disabled={
+                                  !line.paused &&
+                                  hasMinimumPurchaseCommitment(
+                                    game,
+                                    line.corridorId,
+                                  )
+                                }
                                 variant="outlined"
                                 startIcon={
                                   <ConceptIcon
                                     concept={line.paused ? "play" : "pause"}
                                   />
                                 }
-                                aria-label={`${line.paused ? "Resume" : "Pause"} ${line.name}`}
+                                aria-label={
+                                  !line.paused &&
+                                  hasMinimumPurchaseCommitment(
+                                    game,
+                                    line.corridorId,
+                                  )
+                                    ? `Pause ${line.name} (locked by minimum purchase)`
+                                    : `${line.paused ? "Resume" : "Pause"} ${line.name}`
+                                }
                                 onClick={() => onPause(line.id)}
                               >
                                 <span className="facilityActionLabel">
-                                  {line.paused ? "Resume" : "Pause"}
+                                  {!line.paused &&
+                                  hasMinimumPurchaseCommitment(
+                                    game,
+                                    line.corridorId,
+                                  )
+                                    ? "Pause · under contract"
+                                    : line.paused
+                                      ? "Resume"
+                                      : "Pause"}
                                 </span>
                               </Button>
                             )}

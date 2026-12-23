@@ -1,0 +1,330 @@
+import cloneDeep from "lodash.clonedeep";
+import { createGame } from "../testing/Simulator";
+import reducer, { buildTransmissionLine } from "./Game";
+import { currentTick } from "../helpers/GameSelectors";
+import { powerAgreementQuote } from "../helpers/PowerAgreements";
+
+import {
+  connectionAgreements,
+  validPowerAgreements,
+  agreementMonthTopUp,
+  acceptAgreement,
+} from "../helpers/PowerAgreements";
+import {
+  agreementMarketFor,
+  regionalContractEndMinute,
+} from "../helpers/RegionalPowerContracts";
+import { entitlementSources } from "../helpers/Expansion";
+import { getScenario } from "../data/Scenarios";
+import { legacyCompletedMonths } from "../helpers/LegacyCampaign";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import { runMonths } from "../testing/SimulationTestHelpers";
+import { acceptPowerAgreement } from "./GameActions";
+import { togglePauseTransmissionLine, tickState } from "./Game";
+import { parseSave, serializeSave } from "../SaveGame";
+import { transmissionRatingW } from "../helpers/Transmission";
+
+it("offers regional firm supply on an operating Californian intertie", () => {
+  const game = createGame({ scenarioId: 100, seed: 61 });
+  expect(
+    powerAgreementQuote(game, "regional:california-north:firm"),
+  ).toBeUndefined();
+  const built = cloneDeep(
+    reducer(
+      game,
+      buildTransmissionLine({
+        corridorId: "california-north",
+        financed: false,
+      }),
+    ),
+  );
+  expect(built.transmission!.lines[0]).toBeDefined();
+  built.transmission!.lines[0].yearsToBuildLeft = 0;
+  expect(
+    powerAgreementQuote(built, "regional:california-north:firm"),
+  ).toBeDefined();
+  expect(currentTick(built)!.cash).toBeGreaterThan(0);
+});
+
+const corridorId = "california-north";
+const block = (product: "firm" | "seasonal" | "takeOrPay") =>
+  `regional:${corridorId}:${product}`;
+function operating() {
+  const initial = createGame({ scenarioId: 100, seed: 61 });
+  const game = cloneDeep(
+    reducer(initial, buildTransmissionLine({ corridorId, financed: false })),
+  );
+  expect(currentTick(game)!.cash).toBeGreaterThan(0);
+  // Unit fixture: commission the real purchased project without stepping eighteen months.
+  game.transmission!.lines[0].yearsToBuildLeft = 0;
+  // Advance the date for a legitimate already-commissioned test fixture.
+  const minute = 18 * MINUTES_PER_MONTH;
+  game.date = getDateFromMinute(minute, game.startingYear);
+  for (const tick of game.timeline) tick.minute += minute;
+  game.objectiveProgress = undefined;
+  return game;
+}
+function accepted(
+  game: ReturnType<typeof operating>,
+  product: "firm" | "seasonal" | "takeOrPay",
+) {
+  const quote = powerAgreementQuote(game, block(product))!;
+  expect(quote).toBeDefined();
+  return cloneDeep(
+    reducer(
+      game,
+      acceptPowerAgreement({
+        blockId: quote.id,
+        durationYears: quote.durationYears,
+        quoteKey: quote.quoteKey,
+      }),
+    ),
+  );
+}
+
+it("offers distinct product tradeoffs and never overlaps contracts on one intertie", () => {
+  const game = operating();
+  const seasonal = powerAgreementQuote(game, block("seasonal"))!;
+  const firm = powerAgreementQuote(game, block("firm"))!;
+  const long = powerAgreementQuote(game, block("takeOrPay"))!;
+  expect(seasonal.priceToday).toBeLessThan(firm.priceToday);
+  expect(long.priceToday).toBeLessThan(firm.priceToday);
+  expect(seasonal.minimumMWhPerMonth).toBe(0);
+  expect(firm.minimumMWhPerMonth).toBeCloseTo(firm.maximumMWhPerMonth * 0.1);
+  expect(long.minimumMWhPerMonth).toBeCloseTo(long.maximumMWhPerMonth * 0.7);
+  expect(powerAgreementQuote(game, block("takeOrPay"), 1)).toBeUndefined();
+  expect(long.durationYears).toBeGreaterThanOrEqual(3);
+  expect(long.deliverableW).toBeLessThan(game.transmission!.lines[0].capacityW);
+  const signed = accepted(game, "takeOrPay");
+  expect(signed.transmission!.acceptedAgreements).toHaveLength(1);
+  expect(powerAgreementQuote(signed, block("firm"))).toBeUndefined();
+  expect(powerAgreementQuote(signed, block("seasonal"))).toBeUndefined();
+  expect(
+    acceptAgreement(signed, { blockId: firm.id, quoteKey: firm.quoteKey }),
+  ).toBe(false);
+  const pause = reducer(
+    signed,
+    togglePauseTransmissionLine(signed.transmission!.lines[0].id),
+  );
+  expect(pause.transmission!.lines[0].paused).toBeFalsy();
+  const wrong = cloneDeep(signed);
+  wrong.transmission!.acceptedAgreements![0].signingMarketPricePerMWh += 1;
+  expect(validPowerAgreements(wrong)).toBe(false);
+});
+
+it("keeps interruptible supply out of unused firm reserve and shares physical line flow with spot", () => {
+  const game = operating();
+  const seasonal = accepted(game, "seasonal");
+  const firm = accepted(game, "firm");
+  const month = 24 * MINUTES_PER_MONTH;
+  const capacities: { high: number; low: number }[] = [];
+  for (const state of [seasonal, firm]) {
+    const start = state.transmission!.acceptedAgreements![0].startMinute;
+    const shift = start - state.date.minute;
+    state.date = getDateFromMinute(start, state.startingYear);
+    for (const tick of state.timeline) tick.minute += shift;
+    const now = currentTick(state)!;
+    const sources = entitlementSources(state, { ...now, minute: month });
+    expect(sources).toHaveLength(1);
+    expect(sources[0].firm).toBe(state === firm);
+    const high = entitlementSources(state, {
+      ...now,
+      minute: 28 * MINUTES_PER_MONTH,
+      temperatureC: 15,
+      solarIrradianceWM2: 0,
+    })[0].capacityW;
+    const low = entitlementSources(state, {
+      ...now,
+      minute: 21 * MINUTES_PER_MONTH,
+      temperatureC: 15,
+      solarIrradianceWM2: 0,
+    })[0].capacityW;
+    capacities.push({ high, low });
+    expect(sources[0].offer.lineId).toBe(
+      `local:${state.transmission!.lines[0].id}`,
+    );
+    expect(sources[0].capacityW).toBeLessThanOrEqual(
+      transmissionRatingW(state.transmission!.lines[0], now),
+    );
+    tickState(state);
+    const current = currentTick(state)!;
+    expect(current.importedW).toBeLessThanOrEqual(
+      transmissionRatingW(state.transmission!.lines[0], current) + 0.1,
+    );
+    expect(
+      Math.abs(state.transmission!.lines[0].currentFlowW),
+    ).toBeLessThanOrEqual(
+      transmissionRatingW(state.transmission!.lines[0], current) + 0.1,
+    );
+    expect(connectionAgreements(state, "regional-home")).toHaveLength(1);
+  }
+  expect(capacities[0].low).toBeLessThan(capacities[0].high);
+  expect(capacities[1].low).toBeCloseTo(capacities[1].high, 5);
+});
+
+it("charges unused minimum for reserved firm and long-term supply", () => {
+  const row = {
+    month: 0,
+    availableMWh: 100,
+    usefulMWh: 20,
+    payment: 2000,
+    availableValue: 10000,
+    usefulValue: 2000,
+  };
+  expect(agreementMonthTopUp(row, "seasonal")).toBe(0);
+  expect(agreementMonthTopUp(row, "firm")).toBe(0);
+  expect(
+    agreementMonthTopUp({ ...row, usefulMWh: 0, usefulValue: 0 }, "firm"),
+  ).toBe(1000);
+  expect(agreementMonthTopUp(row, "takeOrPay")).toBe(5000);
+  expect(agreementMonthTopUp(row)).toBe(5000);
+  expect(
+    agreementMonthTopUp({ ...row, usefulMWh: 5, usefulValue: 500 }, "firm"),
+  ).toBe(500);
+  expect(
+    agreementMonthTopUp({ ...row, usefulMWh: 10, usefulValue: 1000 }, "firm"),
+  ).toBe(0);
+});
+
+it("keeps a normal-budget agreement through monthly settlement and save/resume", () => {
+  let game = createGame({ scenarioId: 100, seed: 61 });
+  game = cloneDeep(
+    reducer(game, buildTransmissionLine({ corridorId, financed: false })),
+  );
+  runMonths(game, 18);
+  expect(game.transmission!.lines[0].yearsToBuildLeft).toBeLessThanOrEqual(0);
+  expect(currentTick(game)!.cash).toBeGreaterThan(0);
+  game = accepted(game, "takeOrPay");
+  runMonths(game, 2);
+  const account = game.transmission!.agreementAccounts!.find(
+    (entry) => entry.agreementId === `${block("takeOrPay")}:0`,
+  )!;
+  expect(account.months.length).toBeGreaterThan(0);
+  expect(account.months[0].payment).toBeGreaterThanOrEqual(
+    account.months[0].usefulValue!,
+  );
+  expect(validPowerAgreements(game)).toBe(true);
+  const resumed = parseSave(serializeSave(game))?.game;
+  expect(resumed?.transmission?.acceptedAgreements).toEqual(
+    game.transmission!.acceptedAgreements,
+  );
+  expect(resumed?.transmission?.agreementAccounts).toEqual(
+    game.transmission!.agreementAccounts,
+  );
+  const tampered = cloneDeep(game);
+  currentTick(tampered)!.entitlementImportedW = 1e12;
+  expect(validPowerAgreements(tampered)).toBe(false);
+  currentTick(tampered)!.entitlementImportedW =
+    currentTick(game)!.entitlementImportedW;
+  currentTick(tampered)!.agreementImportedW = { forged: 1 };
+  expect(validPowerAgreements(tampered)).toBe(false);
+}, 30000);
+
+it("keeps old-layout games and authored Valley on their existing agreement catalog", () => {
+  const older = operating();
+  delete older.regionalContracts;
+  expect(agreementMarketFor(older)).toBeUndefined();
+  expect(powerAgreementQuote(older, block("seasonal"))).toBeUndefined();
+  const valley = createGame({ scenarioId: 116, seed: 61 });
+  expect(valley.regionalContracts).toBeUndefined();
+  expect(
+    agreementMarketFor(valley)?.agreementBlocks.some((entry) => entry.product),
+  ).toBe(false);
+});
+
+it("uses firm imports only for residual shortage and keeps unused firm headroom", () => {
+  const game = operating();
+  game.transmission!.buyingRule = "NONE";
+  const firm = accepted(game, "firm");
+  const seasonal = accepted(game, "seasonal");
+  expect(
+    reducer(
+      cloneDeep(firm),
+      togglePauseTransmissionLine(firm.transmission!.lines[0].id),
+    ).transmission!.lines[0].paused,
+  ).toBeFalsy();
+  expect(
+    reducer(
+      cloneDeep(seasonal),
+      togglePauseTransmissionLine(seasonal.transmission!.lines[0].id),
+    ).transmission!.lines[0].paused,
+  ).toBe(true);
+  const start = firm.transmission!.acceptedAgreements![0].startMinute;
+  const shift = start - firm.date.minute;
+  firm.date = getDateFromMinute(start, firm.startingYear);
+  for (const tick of firm.timeline) tick.minute += shift;
+  seasonal.date = getDateFromMinute(start, seasonal.startingYear);
+  for (const tick of seasonal.timeline) tick.minute += shift;
+  const local = cloneDeep(game);
+  local.date = getDateFromMinute(start, local.startingYear);
+  for (const tick of local.timeline) tick.minute += shift;
+  tickState(local);
+  tickState(firm);
+  tickState(seasonal);
+  const reference = currentTick(local)!;
+  const covered = currentTick(firm)!;
+  // Regardless of the weather in this seeded opening, firm deliveries only fill residual unmet load.
+  expect(covered.entitlementImportedW).toBeCloseTo(
+    Math.min(
+      Math.max(0, reference.demandW - reference.supplyW),
+      covered.entitlementImportCapacityW!,
+    ),
+    3,
+  );
+  expect(reference.supplyW).toBeGreaterThanOrEqual(reference.demandW - 0.01);
+  expect(covered.agreementImportedW![`${block("firm")}:0`]).toBeCloseTo(0, 3);
+  expect(covered.reserveW).toBeGreaterThan(reference.reserveW);
+  expect(currentTick(seasonal)!.reserveW).toBeCloseTo(reference.reserveW, 3);
+  const shortage = cloneDeep(firm);
+  for (const plant of shortage.facilities) plant.paused = true;
+  tickState(shortage);
+  expect(currentTick(shortage)!.entitlementImportedW).toBeGreaterThan(0);
+});
+
+it("rejects a receipt backdated before the intertie was commissioned", () => {
+  const game = operating();
+  const signed = accepted(game, "firm");
+  expect(validPowerAgreements(signed)).toBe(true);
+  const tampered = cloneDeep(signed);
+  const receipt = tampered.transmission!.acceptedAgreements![0];
+  // Reproduce consistent earlier signing terms through the quote path, not just a random field mutation.
+  const before = cloneDeep(game);
+  before.date = getDateFromMinute(0, before.startingYear);
+  for (const tick of before.timeline) tick.minute -= game.date.minute;
+  const early = powerAgreementQuote(before, block("firm"))!;
+  expect(early).toBeDefined();
+  Object.assign(receipt, early.receipt);
+  expect(validPowerAgreements(tampered)).toBe(false);
+});
+
+it("uses the actual playable term end for a non-January opening", () => {
+  const game = operating();
+  game.startingMonth = 7;
+  const duration = getScenario(game.scenarioId)!.durationMonths;
+  const finish = regionalContractEndMinute(game);
+  expect(finish).toBe((duration + 6) * MINUTES_PER_MONTH);
+  expect(
+    legacyCompletedMonths({
+      ...game,
+      date: getDateFromMinute(finish, game.startingYear),
+    }),
+  ).toBe(duration);
+  const minute = finish - 13 * MINUTES_PER_MONTH;
+  const shift = minute - game.date.minute;
+  game.date = getDateFromMinute(minute, game.startingYear);
+  for (const tick of game.timeline) tick.minute += shift;
+  expect(powerAgreementQuote(game, block("firm"), 1)?.receipt.endMinute).toBe(
+    finish,
+  );
+  expect(powerAgreementQuote(game, block("firm"), 2)).toBeUndefined();
+});
+
+it("rejects entitlement capacity claimed before the signed delivery term", () => {
+  const game = accepted(operating(), "firm");
+  const receipt = game.transmission!.acceptedAgreements![0];
+  expect(receipt.startMinute).toBeGreaterThan(game.date.minute);
+  expect(validPowerAgreements(game)).toBe(true);
+  const forged = cloneDeep(game);
+  currentTick(forged)!.entitlementImportCapacityW = 1;
+  expect(validPowerAgreements(forged)).toBe(false);
+});

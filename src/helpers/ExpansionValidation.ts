@@ -219,7 +219,13 @@ export function validUtilityExpansion(
       getScenario(game.scenarioId, game.customScenario)?.tutorialSteps)
   )
     return false;
-  if (game.municipalUtilities && !game.timeline.every(validMunicipalMeters))
+  if (
+    game.municipalUtilities &&
+    !(
+      game.regionalContracts && game.transmission?.acceptedAgreements?.length
+    ) &&
+    !game.timeline.every(validMunicipalMeters)
+  )
     return false;
   const state = game.utilityExpansion;
   const market = acquisitionMarketFor(game);

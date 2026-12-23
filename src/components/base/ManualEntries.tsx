@@ -1153,6 +1153,15 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           and capacities. Manage approved interties in <strong>Fleet</strong>.
         </p>
         <p>
+          In regional games, an operating intertie can offer seasonal surplus,
+          firm supply and long-term supply. Seasonal power is cheaper but
+          follows local availability and adds no firm reserve. Firm trades cost
+          more and bill at least 10% of available energy for reserved capacity.
+          Long-term trades discount power but bill at least 70%. Long-term
+          imports run before dispatchable plants; seasonal and firm imports
+          cover shortages before spot power.
+        </p>
+        <p>
           A regional connection carries power. Trades set the price, capacity
           and dates for buying or selling power. Sales earn money on surplus
           power you deliver after serving customers and charging storage. The

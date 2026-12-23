@@ -87,6 +87,31 @@ A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors wi
 
 Competitor tiles can't be connected. They stay the competitor's until the company buys the utility: connected land beside any of its tiles lets **Acquire** confirm. The purchase moves the town, plants and customers to the company, and those tiles join its border. The deal's terms come from the scenario's data; see [Across the Valley](across-the-valley.md). No engine code names a scenario.
 
+### Regional power contracts
+
+In new solo regional games, an existing, operating intertie makes three modeled agreements
+available. The contract reserves at most 35% of the smaller of that corridor's rating and its
+neighboring supply allocation; weather-adjusted physical delivery remains finite. The quoted
+maximum is 95% of that reserved block. These are commercial game assumptions rather than
+historical contracts. They rely on the same regional price trajectories, hourly/seasonal supply
+shapes, line derates and import emissions used by spot power.
+
+- **Seasonal surplus:** 80% of spot when signed, indexed to inflation. Delivery follows the
+  neighbor's seasonal and hourly availability, and adds no firm reserve.
+- **Firm supply:** 125% of the signing spot price, indexed to inflation. A 10% monthly minimum
+  pays for reserved access; unused accessible headroom can contribute to reserve. An outage or regional scarcity can still
+  reduce physical delivery.
+- **Long-term supply:** 95% of signing spot, indexed to inflation and discounted by term.
+  At least three years; pays for 70% of available energy each month even when less is used.
+  Firm and long-term contracted lines cannot be paused while committed.
+
+Long-term imports serve demand before dispatchable plants; seasonal and firm trades fill
+residual shortfalls before optional spot purchases. One product may occupy the corridor at a
+time, and contracts and spot imports share the same physical line and regional market budget.
+Terms end by the end of the run. Published saves without the new-game contract marker retain
+their prior trade rules. Authored markets (including Across the Valley), tutorials, the Wildfire
+board and co-op do not receive these generated offers.
+
 ## Tutorials
 
 The map lessons run on the regional board of their own location. A lesson's worked project is a technology and size, not a fixed tile: the guide picks the vacant connected site that suits it nearest home, outlying land before city parcels (`tutorialGuideSite` in `src/helpers/TutorialGuide.ts`), and a step that prepares the order keeps other projects off that site. Lessons with `guidedMap` open a compact view, the hexes within three rings of home, widened to the farthest plant the lesson starts with. Practice and a finished walkthrough show the whole board.

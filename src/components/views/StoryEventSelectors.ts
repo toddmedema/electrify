@@ -1,9 +1,6 @@
 import { scenarioEventDetailsReady } from "../../data/ScenarioEventDetailsCopy";
-import {
-  hasUtilityMarket,
-  marketUtility,
-  utilityMarketFor,
-} from "../../helpers/UtilityMarket";
+import { hasUtilityMarket, marketUtility } from "../../helpers/UtilityMarket";
+import { agreementMarketFor } from "../../helpers/RegionalPowerContracts";
 import { utilityPlanning } from "../../helpers/UtilityPlanning";
 import {
   agreementUtilities,
@@ -80,32 +77,35 @@ export function selectUpcomingStoryEvents(
 
 /** Calendar changes formerly listed in scenario details use the shared event timeline. */
 function upcomingUtilityEvents(game: GameType): UpcomingStoryEventType[] {
-  const market = utilityMarketFor(game);
+  const market = agreementMarketFor(game);
   const plan = utilityPlanning(game);
-  if (!market || !plan) return [];
+  if (!market || (!plan && !game.transmission?.acceptedAgreements?.length))
+    return [];
   const dated = (startsMinute: number) => {
     const date = getDateFromMinute(startsMinute, game.startingYear);
     return { startsMinute, label: `Expected ${date.month} ${date.year}` };
   };
-  const events: UpcomingStoryEventType[] = plan.supplyChanges.map((change) => ({
-    key: `utility:purchase:${change.utility}:${change.year}`,
-    ...dated((change.year - game.startingYear) * 12 * MINUTES_PER_MONTH),
-    title: `${change.utility} power purchases change`,
-    detail: scenarioEventDetail(
-      `utility:purchase:${change.utility}:${change.year}`,
-      "forecast",
-    ),
-    message: `${change.contracts
-      .map((source) =>
-        source.nominalW === 0
-          ? `${source.name} will end`
-          : `${source.name} will fall to ${formatWatts(source.nominalW * source.deliverability)} deliverable`,
-      )
-      .join(". ")}.`,
-    concept: "forecast",
-    importance: "NOTABLE",
-    actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
-  }));
+  const events: UpcomingStoryEventType[] = (plan?.supplyChanges ?? []).map(
+    (change) => ({
+      key: `utility:purchase:${change.utility}:${change.year}`,
+      ...dated((change.year - game.startingYear) * 12 * MINUTES_PER_MONTH),
+      title: `${change.utility} power purchases change`,
+      detail: scenarioEventDetail(
+        `utility:purchase:${change.utility}:${change.year}`,
+        "forecast",
+      ),
+      message: `${change.contracts
+        .map((source) =>
+          source.nominalW === 0
+            ? `${source.name} will end`
+            : `${source.name} will fall to ${formatWatts(source.nominalW * source.deliverability)} deliverable`,
+        )
+        .join(". ")}.`,
+      concept: "forecast",
+      importance: "NOTABLE",
+      actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
+    }),
+  );
   for (const id of agreementUtilities(market)) {
     if (!utilityOwnedAt(game, id, game.date.minute)) continue;
     for (const source of connectionAgreements(game, id).filter(
@@ -142,7 +142,12 @@ function computeUpcomingStoryEvents(
     getScenario(game.scenarioId, game.customScenario),
     game,
   );
-  if (!game.loadAdditions?.length && !rules && !hasUtilityMarket(game))
+  if (
+    !game.loadAdditions?.length &&
+    !rules &&
+    !hasUtilityMarket(game) &&
+    !game.transmission?.acceptedAgreements?.length
+  )
     return NO_UPCOMING;
   const fleetKey = game.facilities
     .map((facility) =>

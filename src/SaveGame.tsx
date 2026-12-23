@@ -849,6 +849,7 @@ export function parseSave(
       ? soloMapVersion(game as GameType)
       : undefined;
     if (
+      (projectedCoop && game.regionalContracts !== undefined) ||
       game.regionalMapVersion !== expectedMapVersion ||
       game.regionalHydroSitingVersion !== (soloRegional ? 1 : undefined) ||
       !validLegacyCampaign(game as GameType) ||

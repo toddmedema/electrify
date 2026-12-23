@@ -14,6 +14,7 @@ import { isPeerCorridorId } from "../data/Multiplayer";
 import { reforecastSupply } from "./Forecast";
 import { refreshInterestRate } from "./Finance";
 import { logGameEvent } from "./Notices";
+import { hasMinimumPurchaseCommitment } from "../helpers/RegionalPowerContracts";
 
 export interface BuildTransmissionLineAction {
   corridorId: string;
@@ -162,7 +163,8 @@ export function applyTogglePauseTransmissionLine(
   if (
     !line ||
     ownedUtilityConnection(state, line.corridorId) ||
-    line.yearsToBuildLeft > 0
+    line.yearsToBuildLeft > 0 ||
+    (!line.paused && hasMinimumPurchaseCommitment(state, line.corridorId))
   )
     return false;
   const before = line.paused ? "paused" : "operating";

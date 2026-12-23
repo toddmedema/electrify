@@ -6,6 +6,7 @@ import TerritoryNetwork from "./TerritoryNetwork";
 import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
 import PowerAgreements from "../base/PowerAgreements";
+import { agreementMarketFor } from "../../helpers/RegionalPowerContracts";
 import {
   assetSeller,
   hasUtilityMarket,
@@ -1257,6 +1258,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const selectionEnabled = this.mouseEnabled();
     const facilitiesCount = game.facilities.length;
     const utilityMarket = hasUtilityMarket(game);
+    const powerContracts = !!agreementMarketFor(game);
     const territorial = !!game.multiplayer?.territorial;
     const territoryView =
       this.props.territoryView ??
@@ -1346,7 +1348,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                       Interties are unavailable for this grid.
                     </Typography>
                   ))}
-                {utilityMarket && <PowerAgreements game={game} />}
+                {powerContracts && <PowerAgreements game={game} />}
                 {!utilityMarket && intertiesAvailable && (
                   <TransmissionPanel
                     game={game}
@@ -1498,14 +1500,16 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     Choose Build to add a generator or storage.
                   </Typography>
                 )}
-                {utilityMarket && game.transmission && (
-                  <FleetAgreements
-                    game={game}
-                    sensors={this.dragSensors}
-                    onDragStart={this.startDispatchDrag}
-                    onDragEnd={this.finishAgreementDrag}
-                  />
-                )}
+                {(utilityMarket ||
+                  !!game.transmission?.acceptedAgreements?.length) &&
+                  game.transmission && (
+                    <FleetAgreements
+                      game={game}
+                      sensors={this.dragSensors}
+                      onDragStart={this.startDispatchDrag}
+                      onDragEnd={this.finishAgreementDrag}
+                    />
+                  )}
                 <TransitionGroup
                   component={null}
                   childFactory={(
