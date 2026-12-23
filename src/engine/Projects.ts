@@ -3,6 +3,7 @@ import {
   operatingAtOpening,
   regionalMapViews,
   regionalProjectSite,
+  regionalProjectSites,
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
 import {
@@ -26,7 +27,7 @@ import {
 } from "../helpers/MultiplayerTerritory";
 import type { TerritoryId } from "../Types";
 import { currencyForLocation } from "../helpers/Currency";
-import { getLegacyBuildBounds } from "../data/LegacyEra";
+import { getLegacyBuildBounds, isLegacyEraGame } from "../data/LegacyEra";
 import { gasHeatRate } from "../data/GasPlantVintages";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
@@ -193,6 +194,22 @@ export function applyBuildFacility(
     placement?.tileId ?? regionalTileId,
   );
   if (hydro && (state.date.year <= 1882 || !hydroSiteId)) return false;
+  // Catalogue/simulation orders may leave the parcel unspecified. Legacy's
+  // inventory is entirely surveyed; pin even these orders to the chosen dam.
+  const legacyHydro =
+    hydro && isLegacyEraGame(state) && state.location.id === "SF";
+  const legacyHydroTileId =
+    legacyHydro && regionalTileId === undefined
+      ? regionalProjectSites(regionalMapViews(state), requested).find(
+          ({ hydroSiteId: siteId }) => siteId === hydroSiteId,
+        )?.id
+      : undefined;
+  if (
+    legacyHydro &&
+    regionalTileId === undefined &&
+    legacyHydroTileId === undefined
+  )
+    return false;
   const damTileId = state.retiredRegionalDams?.find(
     ({ siteId }) => siteId === hydroSiteId,
   )?.tileId;
@@ -281,8 +298,14 @@ export function applyBuildFacility(
   });
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
-  if (placement || regionalTileId !== undefined || damTileId !== undefined)
-    added.tileId = placement?.tileId ?? regionalTileId ?? damTileId;
+  if (
+    placement ||
+    regionalTileId !== undefined ||
+    damTileId !== undefined ||
+    legacyHydroTileId !== undefined
+  )
+    added.tileId =
+      placement?.tileId ?? regionalTileId ?? damTileId ?? legacyHydroTileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
   if (payload.financed || claim || connection)
     refreshInterestRate(state, now.cash);

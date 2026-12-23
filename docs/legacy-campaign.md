@@ -103,6 +103,11 @@ operating asset retains its purchased vintage. The catalog's normal modern path 
   equipment; old plants do not improve automatically.
 - Four fictional, dated Sierra hydro sites use the existing reservoir dispatch and permanent
   site ledger. Their capacities and costs are authored proxies, not reconstructions of dams.
+  Each occupies surveyed freshwater on the SF map: First Falls at (13, −9), Upper River at
+  (16, −11), Valley Reservoir at (18, −13), and Regional Reservoir at (18, −18).
+  The board reserves the sites from the start and extends to each unlocked dam if needed.
+  Construction includes its grid link; no second connection purchase is required. Existing untiled
+  claims stay off-map in supported saves, and their sites become available on the map after sale.
 - Postwar Oil represents steam generation, with slower response and the national 1955/1960
   steam heat-rate benchmarks. Gas combined cycle, geothermal, wind, solar, nuclear ordering,
   and storage retain explicit regional availability dates.

@@ -10,6 +10,13 @@ import {
 import { catalogueWater } from "../data/PhysicalSoloWater";
 import { regionalMapCenter } from "../data/RegionalProjection";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
+import { LEGACY_HYDRO_SITES } from "../data/LegacyEra";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
+import { updateWorldEvents } from "../engine/Stories";
+import { createNextState } from "@reduxjs/toolkit";
+import { projectSiteQuote, projectMapSites } from "./ProjectBuild";
+import { parseSave, serializeSave } from "../SaveGame";
+import { closingCompany } from "../testing/LegacyCampaignProtocolFixtures";
 import { SCENARIOS } from "../data/Scenarios";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
 import { parseDataCenterCustomerSources } from "../data/DataCenterCustomers";
@@ -26,7 +33,11 @@ import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import { getHydroAvailability, getHydroSite } from "../data/HydroSites";
-import gameReducer, { buildFacility, sellFacility } from "../reducers/Game";
+import gameReducer, {
+  buildFacility,
+  sellFacility,
+  continueLegacyCampaign,
+} from "../reducers/Game";
 import { currentTick } from "./GameSelectors";
 import {
   isOffMapRegionalHydro,
@@ -627,21 +638,220 @@ it("also provides two connected sites in the opening Legacy generation", () => {
   expectConnectedBuildSites(createGame({ scenarioId: 117, seed: 931 }));
 });
 
-it("offers the Legacy First Falls dam once its year unlocks without changing the map", () => {
+it("offers Legacy First Falls on surveyed freshwater at its 1895 unlock", () => {
   const game = createGame({ scenarioId: 117, seed: 123 });
   const siteId = "legacy-sierra-first-falls";
-  const terrain = (state: GameType) =>
-    regionalMapViews(state).map(({ tile }) => [tile.id, tile.terrain]);
-  const opening = terrain(game);
-  expect(regionalOffMapHydroSites(game).some(({ id }) => id === siteId)).toBe(
-    false,
-  );
-
+  const project = { name: "Hydro", fuel: "Hydro", peakW: 750_000 } as const;
+  const opening = regionalMapViews(game);
+  expect(regionalProjectSites(opening, project)).toEqual([]);
   const later = { ...game, date: { ...game.date, year: 1895 } };
-  expect(regionalOffMapHydroSites(later)).toContainEqual(
-    expect.objectContaining({ id: siteId, maxPeakW: 750_000 }),
+  const onMap = regionalProjectSites(regionalMapViews(later), project);
+  expect(onMap).toEqual([
+    expect.objectContaining({ hydroSiteId: siteId, maxPeakW: 750_000 }),
+  ]);
+  const site = onMap[0];
+  expect(site).toHaveProperty("damOutlet");
+  expect(site.passageOnly).toBeUndefined();
+  expect(regionalOffMapHydroSites(later)).toEqual([]);
+  const quote = getBuildFacilityQuote(later, project, undefined, site.id);
+  expect(quote).toMatchObject({ hydroSiteId: siteId, peakW: 750_000 });
+});
+
+const legacyHydroProject = { name: "Hydro", fuel: "Hydro" } as const;
+const legacyHydroCells = [
+  "frontier:13:-9",
+  "frontier:16:-11",
+  "frontier:18:-13",
+  "frontier:18:-18",
+];
+
+it("keeps Legacy's four surveyed sites fixed across generations, seeds and board growth", () => {
+  for (const seed of [4, 123, 931]) {
+    for (const scenario of LEGACY_SCENARIOS) {
+      const game = createGame({ scenarioId: scenario.id, seed });
+      const views = regionalMapViews(game);
+      const offered = regionalProjectSites(views, legacyHydroProject);
+      const available = LEGACY_HYDRO_SITES.filter(
+        ({ availableFromYear }) => game.date.year >= availableFromYear,
+      );
+      expect(offered.map(({ hydroSiteId }) => hydroSiteId).sort()).toEqual(
+        available.map(({ id }) => id).sort(),
+      );
+      expect(regionalOffMapHydroSites(game)).toEqual([]);
+      const locked = new Set(
+        LEGACY_HYDRO_SITES.flatMap((site, index) =>
+          game.date.year < site.availableFromYear
+            ? [legacyHydroCells[index]]
+            : [],
+        ),
+      );
+      expect(
+        views
+          .filter(({ tile }) => locked.has(tile.id))
+          .every(
+            (view) =>
+              view.reserved && !view.connectable && !view.tile.hydroSiteId,
+          ),
+      ).toBe(true);
+      for (const site of available) {
+        const index = LEGACY_HYDRO_SITES.findIndex(({ id }) => id === site.id);
+        const view = views.find(
+          ({ tile }) => tile.id === legacyHydroCells[index],
+        );
+        expect(view?.tile).toMatchObject({
+          hydroSiteId: site.id,
+          maxPeakW: site.maxPeakW,
+          siteKind: "hydro",
+        });
+        expect(view?.tile).toHaveProperty("damOutlet");
+        expect(view?.tile.passageOnly).toBeUndefined();
+        expect(view?.tile.schematicResource).toBeUndefined();
+        expect(["river", "lake"]).toContain(view?.tile.terrain);
+        expect(view?.reserved).toBe(false);
+      }
+    }
+  }
+  const game = createGame({ scenarioId: 117, seed: 123 });
+  let previous = regionalMapViews(game);
+  for (const year of [1895, 1902, 1922, 1942]) {
+    const later = { ...game, date: { ...game.date, year } };
+    const views = regionalMapViews(later);
+    const previousTerrain = new Map(
+      previous.map(({ tile }) => [tile.id, tile.terrain]),
+    );
+    expect(
+      views
+        .filter(({ tile }) => previousTerrain.has(tile.id))
+        .every(({ tile }) => tile.terrain === previousTerrain.get(tile.id)),
+    ).toBe(true);
+    expect(views.length).toBeGreaterThanOrEqual(previous.length);
+    expect(
+      Math.max(...views.map(({ tile }) => hexRadius(tile))),
+    ).toBeLessThanOrEqual(MAX_REGIONAL_PLACEMENT_RADIUS);
+    previous = views;
+  }
+});
+
+it("opens First Falls with the actual event, needs no separate connection, and pins both build routes", () => {
+  const opening = createGame({ scenarioId: 117, seed: 123 });
+  const later = createNextState(opening, (draft) => {
+    const minute = 13 * 12 * MINUTES_PER_MONTH;
+    draft.timeline = draft.timeline.map((tick) => ({
+      ...tick,
+      minute: tick.minute - draft.date.minute + minute,
+      cash: 1e9,
+    }));
+    draft.date = getDateFromMinute(minute, draft.startingYear);
+    updateWorldEvents(draft);
+  });
+  expect(
+    later.worldEvents.occurrences.some(({ key }) =>
+      key.endsWith(":hydro-opportunity"),
+    ),
+  ).toBe(true);
+  const project = { ...legacyHydroProject, peakW: 750_000 };
+  const site = regionalProjectSites(regionalMapViews(later), project)[0];
+  const priced = projectSiteQuote(later, project, site.id);
+  expect([
+    ...projectMapSites(later, project, regionalMapViews(later)).values(),
+  ]).toContainEqual(priced);
+  expect(priced).toMatchObject({ connectionCost: 0, connection: undefined });
+  expect(priced.facility).toMatchObject({
+    hydroSiteId: LEGACY_HYDRO_SITES[0].id,
+  });
+  const catalogue = getBuildFacilityQuote(later, project)!;
+  expect(priced.facility?.buildCost).toEqual(catalogue.buildCost);
+  expect(priced.facility?.yearsToBuild).toEqual(catalogue.yearsToBuild);
+  expect(
+    getBuildFacilityQuote(later, {
+      ...project,
+      hydroSiteId: LEGACY_HYDRO_SITES[0].id,
+    }),
+  ).toBeUndefined();
+  for (const explicit of [true, false]) {
+    const built = gameReducer(
+      later,
+      buildFacility({
+        facility: project,
+        financed: false,
+        ...(explicit ? { tileId: site.id } : {}),
+      }),
+    );
+    const dam = built.facilities.find(
+      ({ hydroSiteId }) => hydroSiteId === LEGACY_HYDRO_SITES[0].id,
+    );
+    expect(dam?.tileId).toBe(site.id);
+    expect(
+      regionalMapViews(built).find(({ tile }) => tile.id === site.id)
+        ?.operatingFacility?.id,
+    ).toBe(dam?.id);
+    expect(built.regionalConnections).toEqual(later.regionalConnections);
+    expect(
+      gameReducer(
+        built,
+        buildFacility({ facility: project, financed: false, tileId: site.id }),
+      ),
+    ).toBe(built);
+    const canceled = gameReducer(built, sellFacility(dam!.id));
+    expect(regionalProjectSites(regionalMapViews(canceled), project)).toEqual([
+      expect.objectContaining({
+        id: site.id,
+        hydroSiteId: LEGACY_HYDRO_SITES[0].id,
+      }),
+    ]);
+  }
+});
+
+it("preserves the on-map hydro build and its site through a Legacy save round trip", () => {
+  const opening = gameReducer(closingCompany(), continueLegacyCampaign());
+  expect(opening.scenarioId).toBe(118);
+  expect(parseSave(serializeSave(opening))).not.toBeNull();
+  const game = createNextState(opening, (draft) => {
+    currentTick(draft)!.cash = 1e9;
+  });
+  const project = { ...legacyHydroProject, peakW: 750_000 };
+  const site = regionalProjectSites(regionalMapViews(game), project).find(
+    ({ hydroSiteId }) => hydroSiteId === LEGACY_HYDRO_SITES[0].id,
+  )!;
+  const built = gameReducer(
+    game,
+    buildFacility({ facility: project, financed: false, tileId: site.id }),
   );
-  expect(terrain(later)).toEqual(opening);
+  expect(built.facilities.some(({ tileId }) => tileId === site.id)).toBe(true);
+  const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(built))));
+  expect(restored).not.toBeNull();
+  expect(
+    regionalMapViews(restored!.game).find(({ tile }) => tile.id === site.id)
+      ?.operatingFacility,
+  ).toMatchObject({ hydroSiteId: LEGACY_HYDRO_SITES[0].id, tileId: site.id });
+
+  // Existing untiled hydro claims remain where their saves recorded them; do not
+  // teleport the old facility or offer a second dam with the same site identity.
+  const untiled = createNextState(built, (draft) => {
+    delete draft.facilities.find(({ tileId }) => tileId === site.id)!.tileId;
+  });
+  const previousLayout = parseSave(
+    JSON.parse(JSON.stringify(serializeSave(untiled))),
+  )!;
+  expect(previousLayout).not.toBeNull();
+  const remote = previousLayout.game.facilities.find(
+    ({ hydroSiteId }) => hydroSiteId === LEGACY_HYDRO_SITES[0].id,
+  )!;
+  expect(remote.tileId).toBeUndefined();
+  expect(
+    regionalProjectSites(regionalMapViews(previousLayout.game), project).some(
+      ({ id }) => id === site.id,
+    ),
+  ).toBe(false);
+  const canceled = gameReducer(previousLayout.game, sellFacility(remote.id));
+  expect(
+    regionalProjectSites(regionalMapViews(canceled), project),
+  ).toContainEqual(
+    expect.objectContaining({
+      id: site.id,
+      hydroSiteId: LEGACY_HYDRO_SITES[0].id,
+    }),
+  );
 });
 
 it("keeps all four historical reactors on adjacent, distinct plots north of Kyiv", () => {

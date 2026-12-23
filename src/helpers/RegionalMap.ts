@@ -376,6 +376,27 @@ function layoutFor(
   // Physical geography imports Hydro. Read its grid only after both modules load.
   const cells = new Map(coreHexes.map((cell) => [tileId(cell), sample(cell)]));
   const reserved = new Set([tileId(HOME)]);
+  const projection = regionalProjection(geography.center);
+  // Legacy's dated projects occupy fixed, surveyed water independent of the era's
+  // offers, fleet, or board extent. Reserve even hidden sites before assigning parcels.
+  const legacyDams = new Map<FrontierTerritoryId, HydroSite>();
+  if (namedSiting && isLegacyEraGame(game) && game.location.id === "SF") {
+    for (const site of LEGACY_HYDRO_SITES) {
+      const position = nearestRegionalHex(
+        projection.project({ lat: site.lat, long: site.lon }),
+      );
+      if (
+        hexRadius(position) > MAX_REGIONAL_PLACEMENT_RADIUS ||
+        !freshwater(sample(position)) ||
+        isCityTerrain(sample(position)) ||
+        geography.waterMaskAt?.(position) === undefined
+      )
+        continue;
+      const id = tileId(position);
+      legacyDams.set(id, site);
+      reserved.add(id);
+    }
+  }
   const reshaped = new Set<FrontierTerritoryId>();
   const placements = new Map<FrontierTerritoryId, FacilityOperatingType>();
   if (isChernobyl(game)) {
@@ -549,7 +570,6 @@ function layoutFor(
     pinnedDams.set(id, site);
   }
 
-  const projection = regionalProjection(geography.center);
   const surveyedDamDistance = (site: HydroSite, cell: Cell) => {
     if (
       !freshwater(cell) ||
@@ -572,7 +592,7 @@ function layoutFor(
     while (radius < hexRadius(position)) addRing();
     const id = tileId(position);
     const cell = cells.get(id);
-    const pinned = pinnedDams.get(id);
+    const pinned = pinnedDams.get(id) ?? legacyDams.get(id);
     if (
       !cell ||
       placements.has(id) ||
@@ -842,15 +862,29 @@ function layoutFor(
   // The board grows as the company does: wired, acquired and bought land keeps spare rings
   // beyond it. Paid sites stay on the board even after the fleet shrinks. Rings are appended
   // after siting plants and their connections, so growth never moves an existing tile.
-  const boardRadius = grownBoardRadius(radius, [
-    openingExtent,
-    ...[...bought].flatMap((id) => {
-      const position = regionalTileCoordinates(id);
-      return position ? [hexRadius(position)] : [];
-    }),
-  ]);
-  // Sample past a small board for the dam banks below, which then draws only its own rings.
-  const waterRadius = Math.max(surveyedRadius, DAM_WATER_RADIUS);
+  const boardRadius = Math.max(
+    grownBoardRadius(radius, [
+      openingExtent,
+      ...[...bought].flatMap((id) => {
+        const position = regionalTileCoordinates(id);
+        return position ? [hexRadius(position)] : [];
+      }),
+    ]),
+    ...[...legacyDams].flatMap(([id, site]) =>
+      game.date.year >= (site.availableFromYear ?? 0)
+        ? [hexRadius(regionalTileCoordinates(id)!)]
+        : [],
+    ),
+  );
+  // Survey Legacy's entire fixed inventory even before it unlocks, keeping river
+  // banks stable as the visible board grows. Include the adjacent outlet/bank ring.
+  const waterRadius = Math.max(
+    surveyedRadius,
+    DAM_WATER_RADIUS,
+    ...[...legacyDams.keys()].map(
+      (id) => hexRadius(regionalTileCoordinates(id)!) + 1,
+    ),
+  );
   while (radius < Math.max(boardRadius, waterRadius)) addRing();
 
   const siteOnTile = new Map(pinnedDams);
@@ -859,7 +893,16 @@ function layoutFor(
     const dams = remainingNamedDams(game, facilities, namedSiting).filter(
       ({ id }) => !retired.has(id),
     );
-    const candidates = dams.flatMap((site) => {
+    const availableDams = new Set(dams.map(({ id }) => id));
+    for (const [id, site] of legacyDams) {
+      if (availableDams.has(site.id)) {
+        siteOnTile.set(id, site);
+        reserved.delete(id);
+      }
+    }
+    const fixedIds = new Set([...legacyDams.values()].map(({ id }) => id));
+    const ordinaryDams = dams.filter(({ id }) => !fixedIds.has(id));
+    const candidates = ordinaryDams.flatMap((site) => {
       const position = projection.project({ lat: site.lat, long: site.lon });
       const { q, r } = nearestRegionalHex(position);
       return [[0, 0], ...HEX_NEIGHBORS].flatMap(([dq, dr]) => {
@@ -888,7 +931,7 @@ function layoutFor(
       mapped.add(site.id);
       siteOnTile.set(id, site);
     }
-    offMapHydroSites.push(...dams.filter(({ id }) => !mapped.has(id)));
+    offMapHydroSites.push(...ordinaryDams.filter(({ id }) => !mapped.has(id)));
   }
 
   for (const id of pinnedDams.keys()) reserved.delete(id);
@@ -1052,7 +1095,10 @@ function layoutFor(
   const banked = new Map(
     bankDamSites(
       tiles.filter((tile) => hexRadius(tile) <= waterRadius),
-      (tile) => tile.siteKind === "hydro" || occupiedDam(tile),
+      (tile) =>
+        legacyDams.has(tile.id) ||
+        tile.siteKind === "hydro" ||
+        occupiedDam(tile),
       regionalDrainage(game.location),
       bankRiverEdges,
       occupiedDam,
@@ -1072,7 +1118,8 @@ function layoutFor(
     if (project && tile.terrain === "plains" && available(tile))
       placements.set(tile.id, project);
     const site = siteOnTile.get(tile.id);
-    if (site && tile.damOutlet === undefined) offMapHydroSites.push(site);
+    if (site && tile.damOutlet === undefined && !legacyDams.has(tile.id))
+      offMapHydroSites.push(site);
   }
   return {
     tiles: connectedCityTerrain(bankedTiles),
