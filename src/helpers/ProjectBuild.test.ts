@@ -7,6 +7,7 @@ import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import { generatorMaxPeakW, storageMaxPeakWh } from "../data/FacilityCapacity";
 import { getHydroAvailability } from "../data/HydroSites";
 import {
+  projectBuildMonths,
   projectReview,
   projectSiteQuote,
   projectCatalogue,
@@ -23,6 +24,7 @@ import gameReducer, {
   tickState,
 } from "../reducers/Game";
 import { getDateFromMinute } from "./DateTime";
+import { formatBuildMonths } from "./Format";
 import { validUtilityExpansion } from "./ExpansionValidation";
 import { TICKS_PER_YEAR, TICK_MINUTES } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -315,6 +317,18 @@ it("reviews the canonical project loan and invalidates changed review details", 
   expect(projectReview(game, quote, false, 100).key).not.toBe(review.key);
   game.interestRate += 0.01;
   expect(projectReview(game, quote, true, 100).key).not.toBe(review.key);
+});
+
+it("rounds a map site's build time like the catalogue does", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  currentTick(game)!.cash = 1e9;
+  const project = { name: "Solar", fuel: "Sun", peakW: 10e6 } as const;
+  const site = [
+    ...projectMapSites(game, project, regionalMapViews(game)).values(),
+  ].find(({ connection }) => !connection)!;
+  // 9.4 months of work: the catalogue card reads 9, so the map must too.
+  expect(formatBuildMonths(site.facility.yearsToBuild)).toBe("9 mo");
+  expect(projectBuildMonths(game, site)).toBe(9);
 });
 
 it("shows the actual reducer completion month for fractional-month construction", () => {

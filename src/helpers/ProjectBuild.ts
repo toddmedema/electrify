@@ -301,7 +301,7 @@ function reviewedConnectionMinute(
 }
 
 export function projectBuildMonths(game: GameType, site: ReadyProjectSite) {
-  return Math.ceil(
+  return Math.round(
     facilityBuildYears(
       game,
       site.facility,

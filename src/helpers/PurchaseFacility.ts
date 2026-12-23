@@ -84,7 +84,11 @@ export const purchaseFacility =
             ? `${facility.name} is online`
             : connectionQuoteKey
               ? `Connection and ${facility.name} construction started.`
-              : buildConsequenceMessage(facility),
+              : // A pending tile's build waits for its connection first.
+                buildConsequenceMessage({
+                  ...facility,
+                  yearsToBuild: built.yearsToBuild,
+                }),
           paid: amount > 0 ? amount : undefined,
           open: true,
           timeout: 8000,
