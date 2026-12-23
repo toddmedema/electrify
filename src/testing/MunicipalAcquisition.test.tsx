@@ -9,7 +9,7 @@ import {
   acquisitionMarketFor,
   utilityMarketFor,
 } from "../helpers/UtilityMarket";
-import reducer, { sellFacility } from "../reducers/Game";
+import reducer, { sellFacility, tickState } from "../reducers/Game";
 import { facilityCashBack } from "../helpers/Financials";
 import { marketPriceIndex } from "../helpers/Expansion";
 import { acquireUtility } from "../reducers/GameActions";
@@ -416,4 +416,36 @@ it("judges months before a municipal purchase against the customers the company 
   const restored = parseSave(JSON.parse(JSON.stringify(serializeSave(bought))));
   expect(restored).not.toBeNull();
   expect(retention(restored!.game)).toEqual(after);
+});
+
+it("keeps a town's running plants online when it is bought at midday", () => {
+  const options = { scenarioId: 115, seed: 931 };
+  const targetId = regionalMapViews(createGame(options)).find(
+    ({ tile }) => tile.city?.name === "Meerut",
+  )!.acquisitionId!;
+  const game = copyOfficialGame(
+    borderingGame([targetId], { ...options, cash: 1e13 }),
+  );
+  // Noon in the second month, when a coal plant restarting from zero cannot catch up.
+  for (let i = 0; i < 144; i++) tickState(game);
+  const shortTicks = (state: typeof game) => {
+    let short = 0;
+    for (let i = 0; i < 24; i++) {
+      tickState(state);
+      const now = currentTick(state)!;
+      if (now.supplyW < now.demandW) short++;
+    }
+    return short;
+  };
+  expect(shortTicks(copyOfficialGame(game))).toBe(0);
+  const quote = acquisitionQuote(game, targetId)!;
+  expect(quote.facilities.map(({ name }) => name)).toContain("Coal");
+  const bought = copyOfficialGame(
+    reducer(
+      game,
+      acquireUtility({ targetId, financed: true, quoteKey: quote.quoteKey }),
+    ),
+  );
+  expect(parseSave(serializeSave(bought))).not.toBeNull();
+  expect(shortTicks(bought)).toBe(0);
 });

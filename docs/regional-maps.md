@@ -68,6 +68,7 @@ The buyer takes on customers, operating plants, network upkeep and debt. Municip
 are modeled from the regional capacity mix, era, seed and customer count (900 W of desired
 nameplate per account, with local technology limits and one or two representative plants).
 They are not claims about real utilities' equipment. No firm supply contracts transfer.
+A town's dispatchable plants arrive running; authored sellers' plants restart from zero.
 Plants occupy stable available land within three tiles of their town. Where space is scarce,
 the fleet is smaller or absent; the original grid and its opening plots
 stay intact. The same acquisition, book-value and loan rules apply to authored utility fleets.

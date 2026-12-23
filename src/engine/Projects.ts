@@ -35,7 +35,10 @@ import { coalRepowerInProgress } from "../helpers/CoalRepower";
 import { getHydroAvailability, isConventionalHydro } from "../data/HydroSites";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { defaultDispatchIndex } from "../helpers/DispatchOrder";
-import { startingFacilityStarts } from "../helpers/StartingFacilityStarts";
+import {
+  openingOutput,
+  startingFacilityStarts,
+} from "../helpers/StartingFacilityStarts";
 import { getTimeFromTimeline } from "../helpers/DateTime";
 import {
   facilityCashBack,
@@ -520,24 +523,6 @@ export function applyReprioritizeFacility(
   });
   state.timeline = reforecastSupply(state);
   return true;
-}
-
-/** A plant that is already online opens at full output; storage and new construction open idle. */
-function openingOutput(
-  g: Pick<
-    FacilityShoppingType,
-    "peakW" | "peakWh" | "minimumStableOutput" | "tracksStarts"
-  >,
-  online: boolean,
-) {
-  const generator = g.peakWh === undefined;
-  const running = online && generator;
-  return {
-    currentW: running ? g.peakW : 0,
-    committed:
-      g.minimumStableOutput !== undefined && generator ? running : undefined,
-    generatingLastRealTick: g.tracksStarts && running,
-  };
 }
 
 /**

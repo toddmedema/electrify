@@ -44,7 +44,12 @@ import {
   regionalMapViews,
 } from "./RegionalMap";
 import { intertieContextForGame } from "./Transmission";
-import { DAYS_PER_YEAR, DIFFICULTIES, LOAN_MONTHS } from "../Constants";
+import {
+  DAYS_PER_YEAR,
+  DIFFICULTIES,
+  LOAN_MONTHS,
+  WEATHER_DEPENDENT_FUELS,
+} from "../Constants";
 import { getInflationIndex, hasEconomy } from "../data/Economy";
 import {
   facilityAgeYears,
@@ -60,7 +65,10 @@ import {
 import { customerMarketSizeAt } from "./Customers";
 import { getRandomRangeAt, RANDOM_STREAM } from "./Math";
 import { startingFacilityQuote } from "./StartingFacilities";
-import { startingFacilityStarts } from "./StartingFacilityStarts";
+import {
+  openingOutput,
+  startingFacilityStarts,
+} from "./StartingFacilityStarts";
 import { windAnnualOutputDegradation } from "../data/Facilities";
 import {
   buildoutComplete,
@@ -591,6 +599,12 @@ export function transferUtility(game: GameType, value: unknown): boolean {
     game.utilityExpansion.loans.push(
       loan("purchase", quote.newLoan, game.interestRate, LOAN_MONTHS),
     );
+  // A town's plants were serving it, so they arrive running like an opening fleet instead of
+  // restarting from zero. Authored sellers keep their published restart behavior.
+  if (game.municipalUtilities)
+    for (const asset of assets)
+      if (!isStorage(asset) && !WEATHER_DEPENDENT_FUELS.includes(asset.fuel))
+        Object.assign(asset, openingOutput(asset, true));
   game.facilities.push(...assets);
   for (const asset of assets)
     if (
