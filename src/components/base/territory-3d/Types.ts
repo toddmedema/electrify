@@ -112,6 +112,8 @@ export interface TerrainModelOptions {
   adjacentEdges?: number;
   /** Shared edges between hill and mountain terrain, in HEX_NEIGHBORS order. */
   foothillEdges?: number;
+  /** A mountain's sea-facing edges, where its slopes leave room for a beach. */
+  shoreEdges?: number;
   /** A city on a lake: its dry sides reach into the tile to give it ground to stand on. */
   waterfront?: boolean;
 }

@@ -48,12 +48,20 @@ it.each([2, 3, 4])(
     for (const [index, grid] of world.grids.entries()) {
       const views = regionalMapViews(grid);
       const board = views.map(({ tile }) => tile);
-      expect(board.find(({ q, r }) => q === 4 && r === -3)).toMatchObject({
+      expect(board.find(({ q, r }) => q === 3 && r === -4)).toMatchObject({
         terrain: "ocean",
       });
-      for (const q of [5, 6, 7, 8]) {
+      for (const [q, r] of [
+        [3, -3],
+        [4, -4],
+        [4, -3],
+        [5, -4],
+        [6, -4],
+        [7, -4],
+        [8, -4],
+      ]) {
         expect(
-          board.find((tile) => tile.q === q && tile.r === -4),
+          board.find((tile) => tile.q === q && tile.r === r),
         ).toMatchObject({
           terrain: "river",
           passageOnly: true,
@@ -61,6 +69,9 @@ it.each([2, 3, 4])(
         });
       }
       expectOpenFaces(board, [
+        [3, -4],
+        [3, -3],
+        [4, -4],
         [4, -3],
         [5, -4],
         [6, -4],
@@ -116,6 +127,10 @@ it.each([
       [0, 1],
       [1, 0],
     ],
+    bay: [
+      [-2, 1],
+      [-1, 1],
+    ],
   },
   {
     ids: ["SF", "Sacramento", "Fresno"],
@@ -123,10 +138,11 @@ it.each([
       [-1, -1],
       [0, -1],
     ],
+    bay: [[-1, -1]],
   },
 ] as const)(
   "projects the Delta into the shared $ids grid without replacing its bay",
-  ({ ids, path }) => {
+  ({ ids, path, bay }) => {
     const locations = ids.map((id) => getSimLocation(id)!);
     const spec = newMatchSpec(COOP_TEST_SPEC, ids.length, locations);
     expect(spec.regionalLocations?.map(({ id }) => id)).toEqual(ids);
@@ -134,7 +150,9 @@ it.each([
     const board = multiplayerTerritoryTiles(world.grids[0]);
     const at = ([q, r]: readonly number[]) =>
       board.find((tile) => tile.q === q && tile.r === r);
-    expect(at(path[0])).toMatchObject({ terrain: "ocean" });
+    // Restricted bay, so neither city's narrow approaches add a wind plot here.
+    for (const cell of bay)
+      expect(at(cell)).toMatchObject({ terrain: "ocean", passageOnly: true });
     for (const cell of path.slice(1))
       expect(at(cell)).toMatchObject({ terrain: "river", passageOnly: true });
     expectOpenFaces(board, path);
