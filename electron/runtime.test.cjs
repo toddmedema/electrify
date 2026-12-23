@@ -172,7 +172,7 @@ test("current Steam scoring accepts only completed missions and preserves legacy
       () => validateScore({ ...current, outcome }),
       /Only completed missions/,
     );
-  for (const scoreVersion of [0, 3, "2"])
+  for (const scoreVersion of [0, 4, "2"])
     assert.throws(
       () => validateScore({ ...current, scoreVersion }),
       /Invalid leaderboard/,
@@ -180,8 +180,11 @@ test("current Steam scoring accepts only completed missions and preserves legacy
 });
 
 test("Steam accepts v3 only for enabled missions and still validates their v2 queues", () => {
-  for (const scenarioId of [108, 111, 116]) {
-    for (const scoreVersion of [2, 3]) {
+  for (const scenarioId of [
+    100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 111, 113, 114, 115, 116,
+    117, 126,
+  ]) {
+    for (const scoreVersion of scenarioId === 108 ? [2, 3, 4] : [2, 3]) {
       const board = {
         scenarioId,
         scoreVersion,
@@ -205,7 +208,8 @@ test("Steam accepts v3 only for enabled missions and still validates their v2 qu
         /Invalid leaderboard/,
       );
       assert.throws(
-        () => validateBoard({ ...board, scoreVersion: 4 }),
+        () =>
+          validateBoard({ ...board, scoreVersion: scenarioId === 108 ? 5 : 4 }),
         /Invalid leaderboard/,
       );
     }

@@ -1,6 +1,6 @@
 import type { LocationType } from "./Types";
 import { isDesktopApp } from "./Desktop";
-import { PHYSICAL_WATER_ASSET_PATHS } from "./data/PhysicalSoloWaterAsset";
+import { REGIONAL_ASSET_PATHS } from "./data/RegionalAssets";
 import { simulationDataRequest } from "./helpers/SimulationDataIntegrity";
 import { weatherLocationIds } from "./helpers/WeatherLocations";
 
@@ -22,7 +22,7 @@ export async function prefetchLocationWeather(location: LocationType) {
       locationIds, // Older active workers can still prefetch missing files during an update.
       weather,
       physicalWaterIntegrity: Object.fromEntries(
-        PHYSICAL_WATER_ASSET_PATHS.map((path) => [
+        REGIONAL_ASSET_PATHS.map((path) => [
           path,
           simulationDataRequest(path).integrity,
         ]),

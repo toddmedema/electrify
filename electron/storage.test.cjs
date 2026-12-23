@@ -186,7 +186,13 @@ test("replays a mixed offline queue on the original Steam boards after restart",
     appVersion: "prior",
   };
   const fresh = { ...old, scoreVersion: 3, score: 250, appVersion: "current" };
-  const expected = [legacy, old, fresh];
+  const current = {
+    ...fresh,
+    scoreVersion: 4,
+    challengeId: "score-season",
+    score: 300,
+  };
+  const expected = [legacy, old, fresh, current];
   for (const entry of expected) await offline.submitScore(entry);
   assert.deepEqual(offline.pending, expected);
   const restarted = new SteamService();
@@ -202,10 +208,17 @@ test("replays a mixed offline queue on the original Steam boards after restart",
     .update(legacy.challengeId)
     .digest("hex")
     .slice(0, 24);
-  assert.deepEqual(
-    uploaded.map(boardName),
-    [1, 2, 3].map((version) => "electrify-v" + version + "-s108-ceo-" + digest),
-  );
+  assert.deepEqual(uploaded.map(boardName), [
+    ...[1, 2, 3].map(
+      (version) => "electrify-v" + version + "-s108-ceo-" + digest,
+    ),
+    "electrify-v4-s108-ceo-" +
+      require("node:crypto")
+        .createHash("sha256")
+        .update("score-season")
+        .digest("hex")
+        .slice(0, 24),
+  ]);
   assert.deepEqual(restarted.pending, []);
 });
 test("offline score queue keeps best scores and retries through the real board adapter", async (t) => {

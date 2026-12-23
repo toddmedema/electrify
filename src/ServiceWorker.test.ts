@@ -547,7 +547,11 @@ describe("cacheBuild", () => {
   const atlas = "/data/physical-solo-water-v5.json";
   const atlasBody =
     '{"version":1,"radius":19,"regions":{"SF":[37.8,-122.4,"1"]}}';
-  const atlases = [atlas, "/data/physical-shared-water-v6.json"];
+  const atlases = [
+    atlas,
+    "/data/physical-shared-water-v6.json",
+    "/data/neighbor-cities-v1.json",
+  ];
   const integrity = Object.fromEntries(
     atlases.map((path) => [
       path,
@@ -557,7 +561,7 @@ describe("cacheBuild", () => {
   const atlasIntegrity = integrity[atlas];
   const atlasKey = atlas + "?integrity=" + encodeURIComponent(atlasIntegrity);
   const manifest = {
-    physicalWaterIntegrity: integrity,
+    regionalIntegrity: integrity,
     files: {
       "main.css": css,
       "main.js": js,
@@ -605,7 +609,9 @@ describe("cacheBuild", () => {
       await Promise.all(run(sw));
 
       expect(
-        fetched(sw).filter((path) => /^\/data\/physical-/.test(path)),
+        fetched(sw).filter((path) =>
+          /^\/data\/(physical-|neighbor-cities-)/.test(path),
+        ),
       ).toEqual(atlases);
       expect(sw.entries.has(css) && sw.entries.has(js)).toBe(true);
       expect(sw.entries.has(chunk)).toBe(true);
@@ -637,6 +643,26 @@ describe("cacheBuild", () => {
     await expect(
       sw.request("cors", atlas, atlasIntegrity).result,
     ).rejects.toThrow("offline");
+  });
+
+  it("keeps the previous page if the active worker cannot read the new catalog", async () => {
+    const sw = buildWorker();
+    const catalog = "/data/neighbor-cities-v1.json";
+    const put = sw.put.getMockImplementation()!;
+    sw.put.mockImplementation(
+      async (request: FetchRequest, value: WorkerResponse) => {
+        if (request === catalog) throw new Error("quota");
+        return put(request, value);
+      },
+    );
+    await Promise.all(sw.message({ type: "CACHE_BUILD" }));
+    expect(await sw.entries.get("/")?.text()).toBe("old page");
+    expect(sw.entries.has("/static/css/main.old.css")).toBe(true);
+    sw.put.mockImplementation(put);
+    await Promise.all(sw.message({ type: "CACHE_BUILD" }));
+    expect(await sw.entries.get("/")?.text()).toBe(newPage);
+    expect(await sw.entries.get(catalog)?.text()).toBe(catalog);
+    expect(fetched(sw).filter((path) => path === catalog)).toHaveLength(1);
   });
 
   it("retains the last complete build when the new supposedly shipped atlas differs", async () => {

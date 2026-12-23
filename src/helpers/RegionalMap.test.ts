@@ -30,6 +30,7 @@ import gameReducer, { buildFacility, sellFacility } from "../reducers/Game";
 import { currentTick } from "./GameSelectors";
 import {
   isOffMapRegionalHydro,
+  openingMunicipalities,
   regionalMapViews,
   regionalOffMapHydroSites,
   regionalProjectSites,
@@ -427,13 +428,13 @@ it.each([...SCENARIOS, ...LEGACY_SCENARIOS])(
 it("projects real facilities, reserves their cells and connects them to the city", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
   const views = regionalMapViews(game);
-  const city = views.find((view) => view.tile.city)!;
+  const city = views.find((view) => view.owned && view.tile.city)!;
   expect(city.tile.city?.name).toBe("Manassas");
   expect(city.owned).toBe(true);
   expect(city.ownerName).toBe("City of Manassas Electric Department");
   const developed = new Set(
     views
-      .filter((view) => view.developed)
+      .filter((view) => view.owned && view.developed)
       .map(({ tile }) => `${tile.q}:${tile.r}`),
   );
   const reachable = new Set(["0:0"]);
@@ -474,7 +475,7 @@ it("projects real facilities, reserves their cells and connects them to the city
 
 function expectConnectedBuildSites(game: GameType) {
   const views = regionalMapViews(game);
-  const city = views.find(({ tile }) => tile.city)!;
+  const city = views.find(({ tile, owned }) => owned && tile.city)!;
   const developed = new Set(
     views
       .filter((view) => view.developed && view.owned && !view.connection)
@@ -499,9 +500,19 @@ function expectConnectedBuildSites(game: GameType) {
 
 it("starts every regional map with two vacant connected sites even without a fleet", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
-  const empty = { ...game, facilities: [], commissionedHydroSiteIds: [] };
-  for (const location of Object.values(cities))
-    expectConnectedBuildSites({ ...empty, location });
+  for (const location of Object.values(cities)) {
+    const empty = {
+      ...game,
+      location,
+      municipalUtilities: undefined,
+      facilities: [],
+      commissionedHydroSiteIds: [],
+    };
+    expectConnectedBuildSites({
+      ...empty,
+      municipalUtilities: openingMunicipalities(empty),
+    });
+  }
 });
 
 it("excludes detached river tiles from Solar sites while retaining urban rivers and Hydro", () => {
@@ -525,10 +536,11 @@ it("excludes detached river tiles from Solar sites while retaining urban rivers 
   expect(detached.buildSite).toBe(false);
 });
 
-it("charges the outlying rate for a detached SF parcel", () => {
+it("keeps the outlying rate for a detached SF parcel in pre-municipal saves", () => {
   const game = {
     ...createGame({ scenarioId: 106, seed: 931 }),
     location: cities.SF,
+    municipalUtilities: undefined,
     facilities: [],
   };
   const views = regionalMapViews(game);
@@ -544,7 +556,16 @@ it("charges the outlying rate for a detached SF parcel", () => {
 it("keeps connected city land and surrounding ocean across the catalogue", () => {
   const game = createGame({ scenarioId: 106, seed: 931 });
   for (const location of Object.values(cities)) {
-    const views = regionalMapViews({ ...game, location, facilities: [] });
+    const empty = {
+      ...game,
+      location,
+      municipalUtilities: undefined,
+      facilities: [],
+    };
+    const views = regionalMapViews({
+      ...empty,
+      municipalUtilities: openingMunicipalities(empty),
+    });
     expectOuterOcean(location, views);
     const atHome = views.find(({ tile }) => tile.q === 0 && tile.r === 0)!;
     const owned = new Set(
@@ -553,15 +574,30 @@ it("keeps connected city land and surrounding ocean across the catalogue", () =>
         .map(({ tile }) => tile.id),
     );
     const city = connectedCityTiles(
-      views.map(({ tile }) => tile),
+      views.filter((view) => !view.acquisitionId).map(({ tile }) => tile),
       atHome.tile,
     );
     expect(city.map(({ id }) => id)).toEqual(
       expect.arrayContaining([atHome.tile.id]),
     );
+    const municipalities = views.filter((view) => view.acquisitionId);
+    for (const view of municipalities) {
+      expect(view.tile.city?.name || view.facility).toBeTruthy();
+      expect(view.owned || view.connectable || view.buildSite).toBeFalsy();
+    }
+    const urban = new Set(
+      views
+        .filter((view) => view.tile.city)
+        .flatMap(({ tile }) =>
+          connectedCityTiles(
+            views.map((view) => view.tile),
+            tile,
+          ),
+        ),
+    );
     expect(
       views
-        .filter(({ tile }) => isCityTerrain(tile) && !city.includes(tile))
+        .filter(({ tile }) => isCityTerrain(tile) && !urban.has(tile))
         .map(({ tile }) => [location.id, tile.id]),
     ).toEqual([]);
     expect(city.every(({ id }) => owned.has(id))).toBe(true);
@@ -577,10 +613,15 @@ it("keeps connected city land and surrounding ocean across the catalogue", () =>
     ).toBeGreaterThanOrEqual(2);
   }
   for (const id of ["LA", "SF", "NewYork", "Paris", "Delhi"]) {
-    const tiles = regionalMapViews({
+    const empty = {
       ...game,
       location: cities[id],
       facilities: [],
+      municipalUtilities: undefined,
+    };
+    const tiles = regionalMapViews({
+      ...empty,
+      municipalUtilities: openingMunicipalities(empty),
     });
     expect(
       tiles.filter(({ tile, owned }) => owned && tile.terrain === "city")

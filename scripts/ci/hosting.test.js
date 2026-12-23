@@ -1078,7 +1078,7 @@ test("deployment conflicts and incompatible cache policies abort before any AWS 
   }
 });
 
-test("Valley admission requires successful production publication of this build", async () => {
+test("Score season admission requires successful production publication of this build", async () => {
   const { steps } = parse(
     fs.readFileSync(".github/workflows/deploy-prod.yml", "utf8"),
   ).jobs.deploy;
@@ -1086,30 +1086,36 @@ test("Valley admission requires successful production publication of this build"
     ({ run }) => run === "./scripts/deploy.sh ci-prod",
   );
   const opening = steps.findIndex(
-    ({ run }) => run === "node scripts/hosting/open-valley.js",
+    ({ run }) => run === "node scripts/hosting/open-score-seasons.js",
   );
   assert.ok(
     publication >= 0 && opening > publication,
     "season opens after production publication",
   );
+  assert.ok(
+    steps.findIndex(({ run }) => run?.includes("deploy --only firestore")) <
+      publication,
+  );
   assert.equal(steps[opening].if, undefined);
   assert.equal(steps[publication]["continue-on-error"], undefined);
   assert.equal(steps[opening]["continue-on-error"], undefined);
-  const { openValley } = require("../hosting/open-valley");
-  let writes = 0;
-  const marker = {
+  const { openScoreSeasons } = require("../hosting/open-score-seasons");
+  const writes = [0, 0];
+  const markers = writes.map((_, i) => ({
     async get() {
-      return { exists: writes > 0 };
+      return { exists: writes[i] > 0 };
     },
     async create() {
-      writes++;
+      writes[i]++;
     },
-  };
+  }));
+  const [marker] = markers;
   const files = {
     "index.html": "release entry",
     "package.json": "release metadata",
   };
-  const publish = (read) => openValley(marker, (name) => files[name], read);
+  const publish = (read) =>
+    openScoreSeasons(markers, (name) => files[name], read);
   const live = async (url) =>
     new Response(
       url.endsWith("/") ? files["index.html"] : files["package.json"],
@@ -1123,19 +1129,24 @@ test("Valley admission requires successful production publication of this build"
   await assert.rejects(
     publish(async () => new Response("release entry", { status: 503 })),
   );
-  assert.equal(writes, 0);
+  assert.deepEqual(writes, [0, 0]);
   await publish(live);
   await publish(live);
-  assert.equal(writes, 1);
+  assert.deepEqual(writes, [1, 1]);
+  writes[1] = 0;
+  await publish(live);
+  assert.deepEqual(writes, [1, 1]);
   await assert.rejects(
-    openValley(
-      {
-        ...marker,
-        get: async () => ({ exists: false }),
-        create: async () => {
-          throw new Error("denied");
+    openScoreSeasons(
+      [
+        {
+          ...marker,
+          get: async () => ({ exists: false }),
+          create: async () => {
+            throw new Error("denied");
+          },
         },
-      },
+      ],
       (name) => files[name],
       live,
     ),

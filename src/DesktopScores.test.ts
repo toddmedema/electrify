@@ -55,7 +55,7 @@ it("waits for this run's submission before reading its Steam rank", async () => 
     scenarioId: 101,
     difficulty: "CEO",
     score: 812,
-    scoreVersion: 2,
+    scoreVersion: 3,
   });
   const rank = desktopGlobalRank(101, "CEO", 812);
   await Promise.resolve();
@@ -99,7 +99,7 @@ it.each(["bankrupt", "fired"] as const)(
       difficulty: "CEO",
       score: 9999,
       outcome,
-      scoreVersion: 2,
+      scoreVersion: 3,
     });
     expect(desktop.submitScore).not.toHaveBeenCalled();
   },
@@ -158,8 +158,8 @@ it.each([
 );
 
 it.each([
-  [101, 2],
-  [108, 3],
+  [101, 3],
+  [108, 4],
   [111, 3],
   [116, 3],
 ])(
@@ -170,7 +170,7 @@ it.each([
       scenarioId,
       scoreVersion,
       challengeId:
-        scenarioId === 116
+        scenarioId !== 111
           ? "score-season"
           : "rules-3-61385b64a33e14fdcff47e7184e749e58865182ade20dffc8a6186aa3c0c5815",
       difficulty: "CEO",
@@ -198,16 +198,20 @@ it.each([
   },
 );
 
-it.each([108, 116])(
+it.each([
+  [101, 2],
+  [108, 3],
+  [116, 2],
+])(
   "never sends a stale result to the native bridge for %i",
-  async (scenarioId) => {
+  async (scenarioId, scoreVersion) => {
     const desktop = bridge(() => []);
     await submitDesktopScore({
       scenarioId,
       difficulty: "CEO",
       score: 812,
       outcome: "completed",
-      scoreVersion: 2,
+      scoreVersion,
     });
     expect(desktop.submitScore).not.toHaveBeenCalled();
   },

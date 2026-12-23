@@ -1,3 +1,7 @@
+import { MAX_REGIONAL_PLACEMENT_RADIUS } from "./BoardGrowth";
+import { regionalTileCoordinates } from "./RegionalMap";
+import { landmarkPlant } from "./LandmarkPlants";
+import { neighborCities } from "./NeighborCities";
 import {
   MAX_FACILITY_EXPANSION_COST,
   validExpandedFacilityCapacity,
@@ -6,6 +10,7 @@ import {
   isStorage,
   type FacilityOperatingType,
   type GameType,
+  type TickPresentFutureType,
   type UtilityNetworkAsset,
   type UtilityMarketType,
   type UtilityTargetId,
@@ -35,6 +40,7 @@ import {
   marketCompetitor,
   marketUtility,
   utilityMarketFor,
+  acquisitionMarketFor,
 } from "./UtilityMarket";
 import { getScenario } from "../data/Scenarios";
 import { getScenarioLocation } from "./Locations";
@@ -129,19 +135,105 @@ function validMarketHeader(game: GameType, market: UtilityMarketType): boolean {
   );
 }
 
+// Municipal purchases transfer no contracts. Earlier saves can still carry
+// zero readings and empty settlement records on those frames.
+function validMunicipalMeters(tick: TickPresentFutureType): boolean {
+  const readings = [
+    tick.entitlementImportedW,
+    tick.entitlementImportCapacityW,
+    tick.agreementUnusedExpenses,
+    tick.agreementExportedW,
+  ];
+  const settlements = [
+    tick.agreementImportedW,
+    tick.agreementAvailableMWh,
+    tick.agreementUsefulMWh,
+    tick.agreementPayments,
+    tick.agreementUsefulValues,
+    tick.agreementClosingExpenses,
+  ];
+  return (
+    readings.every((value) => value === undefined || value === 0) &&
+    settlements.every((values) => {
+      if (values === undefined) return true;
+      if (!record(values)) return false;
+      const prototype = Object.getPrototypeOf(values);
+      return (
+        (prototype === Object.prototype || prototype === null) &&
+        Reflect.ownKeys(values).length === 0
+      );
+    })
+  );
+}
+
 /** Current saves contain one company and one bounded, receipt-owned acquisition ledger. */
 export function validUtilityExpansion(
   game: GameType,
   projectedCoop = false,
 ): boolean {
   if (obsoleteAreaState(game)) return false;
+  const municipal = game.municipalUtilities;
+  if (municipal !== undefined) {
+    if (
+      !record(municipal) ||
+      !game.location ||
+      Object.keys(municipal).length !== 2 ||
+      !Array.isArray(municipal.excludedTownIds) ||
+      !Array.isArray(municipal.openingTiles)
+    )
+      return false;
+    const tiles = new Set(municipal.openingTiles);
+    const cities = neighborCities(game.location);
+    if (
+      tiles.size !== municipal.openingTiles.length ||
+      tiles.size >
+        1 +
+          3 *
+            MAX_REGIONAL_PLACEMENT_RADIUS *
+            (MAX_REGIONAL_PLACEMENT_RADIUS + 1) ||
+      !tiles.has("frontier:0:0") ||
+      !municipal.openingTiles.every(
+        (tile) =>
+          typeof tile === "string" &&
+          (tile === "frontier:0:0" || !!regionalTileCoordinates(tile)),
+      ) ||
+      municipal.excludedTownIds.length !==
+        new Set(municipal.excludedTownIds).size ||
+      municipal.excludedTownIds.length !==
+        cities.filter((city) => tiles.has(`frontier:${city.q}:${city.r}`))
+          .length ||
+      !municipal.excludedTownIds.every((id) =>
+        cities.some(
+          (city) => city.id === id && tiles.has(`frontier:${city.q}:${city.r}`),
+        ),
+      )
+    )
+      return false;
+  }
+  if (
+    game.municipalUtilities !== undefined &&
+    (!game.regionalMapVersion ||
+      projectedCoop ||
+      game.multiplayer ||
+      utilityMarketFor(game) ||
+      getScenario(game.scenarioId, game.customScenario)?.tutorialSteps)
+  )
+    return false;
+  if (game.municipalUtilities && !game.timeline.every(validMunicipalMeters))
+    return false;
   const state = game.utilityExpansion;
-  const market = utilityMarketFor(game);
-  if (!market)
+  const market = acquisitionMarketFor(game);
+  if (!market || (game.municipalUtilities && !state))
     return (
       state === undefined &&
       game.facilities.every(
-        (facility) => facility.acquiredExpansion === undefined,
+        (facility) =>
+          facility.acquiredExpansion === undefined &&
+          !market?.competitors.some((seller) =>
+            seller.facilities.some(
+              ({ assetId }) => assetId && assetId === facility.startingAssetId,
+            ),
+          ),
       ) &&
       validTerritoryNetwork(game, projectedCoop)
     );
@@ -157,7 +249,9 @@ export function validUtilityExpansion(
     state.acquisitions.length > market.competitors.length ||
     state.networkAssets.length !== state.acquisitions.length ||
     state.loans.length > market.competitors.length * 2 ||
-    !validMarketHeader(game, market)
+    (game.municipalUtilities
+      ? !state.acquisitions.length
+      : !validMarketHeader(game, market))
   )
     return false;
   if (!validTerritoryNetwork(game, projectedCoop)) return false;
@@ -300,6 +394,11 @@ export function validUtilityExpansion(
       },
     ),
   );
+  if (game.municipalUtilities) {
+    const assetId = landmarkPlant(game.location.id, game.startingYear)?.facility
+      .assetId;
+    if (assetId) homeAssets.add(assetId);
+  }
   const assetIds = new Set<string>();
   for (const facility of game.facilities) {
     const id = facility.startingAssetId;
@@ -317,7 +416,12 @@ export function validUtilityExpansion(
       return false;
     assetIds.add(id);
     const expected = expectedAssets.get(id);
-    if (facility.acquiredExpansion !== undefined && !expected) return false;
+    if (
+      (facility.acquiredExpansion !== undefined ||
+        (game.municipalUtilities && seller)) &&
+      !expected
+    )
+      return false;
     const packageCost = market.coldPackageCosts?.[id];
     if (
       packageCost !== undefined &&
@@ -348,6 +452,7 @@ export function validUtilityExpansion(
         !validAcquiredFacilityExpansion(game, facility, expected) ||
         facility.minuteOperational !== expected.minuteOperational ||
         facility.minuteCreated !== expected.minuteCreated ||
+        (game.municipalUtilities && facility.tileId !== expected.tileId) ||
         facility.loanAmountLeft !== 0 ||
         facility.loanAmountTotal !== 0 ||
         facility.loanMonthlyPayment !== 0 ||
@@ -355,6 +460,8 @@ export function validUtilityExpansion(
     )
       return false;
   }
+  // Municipal sellers have inherited plants, but no authored firm contract meters.
+  if (game.municipalUtilities) return true;
   return game.timeline.every((tick) => {
     if (
       tick.entitlementImportedW === undefined ||
@@ -386,7 +493,7 @@ function validNetworkValue(
   game: GameType,
   network: UtilityNetworkAsset,
 ): boolean {
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const target = marketCompetitor(market, network.targetId);
   if (!market || !target) return false;
   const date = getDateFromMinute(network.activatedMinute, game.startingYear);

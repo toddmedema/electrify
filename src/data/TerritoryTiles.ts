@@ -46,7 +46,7 @@ export interface InheritedDam {
 export type TerritoryTileDefinition = TileBase &
   (
     | {
-        city: { size: CitySizeType; name?: string };
+        city: { size: CitySizeType; name?: string; municipal?: true };
         siteKind?: never;
         maxPeakW?: never;
         startingAssetId?: never;

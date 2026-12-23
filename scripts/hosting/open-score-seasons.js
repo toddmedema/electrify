@@ -3,8 +3,11 @@ const { createRequire } = require("node:module");
 const fs = require("node:fs");
 const path = require("node:path");
 
-async function openValley(marker, built, read) {
-  if ((await marker.get()).exists) return;
+async function openScoreSeasons(markers, built, read) {
+  const closed = [];
+  for (const marker of markers)
+    if (!(await marker.get()).exists) closed.push(marker);
+  if (!closed.length) return;
   for (const file of ["index.html", "package.json"]) {
     const url =
       "https://electrifygame.com/" + (file === "index.html" ? "" : file);
@@ -13,13 +16,15 @@ async function openValley(marker, built, read) {
       throw new Error("Production does not serve the expected " + file);
   }
   // Never replace an existing release record, including on a concurrent retry.
-  try {
-    await marker.create({ open: true });
-  } catch (error) {
-    if (error.code !== 6) throw error; // ALREADY_EXISTS
+  for (const marker of closed) {
+    try {
+      await marker.create({ open: true });
+    } catch (error) {
+      if (error.code !== 6) throw error; // ALREADY_EXISTS
+    }
+    if (!(await marker.get()).exists)
+      throw new Error("Score season activation was not confirmed");
   }
-  if (!(await marker.get()).exists)
-    throw new Error("Valley activation was not confirmed");
 }
 
 async function main() {
@@ -36,7 +41,12 @@ async function main() {
     throw new Error("Expected production Firebase identity");
   const credential = cert(account);
   const app = initializeApp({ credential, projectId: account.project_id });
-  const marker = getFirestore(app).doc("scoreSeasons/116-v3");
+  const {
+    scoreSeasonReleaseMarkers,
+  } = require("../../src/helpers/ScoreSeason");
+  const markers = scoreSeasonReleaseMarkers().map((id) =>
+    getFirestore(app).doc("scoreSeasons/" + id),
+  );
   const read = (url, options) =>
     fetch(url, {
       redirect: "error",
@@ -44,7 +54,12 @@ async function main() {
       ...options,
     });
   if (process.argv[2] === "--preflight") {
-    if ((await marker.get()).exists) return;
+    if (
+      (await Promise.all(markers.map((marker) => marker.get()))).every(
+        (snapshot) => snapshot.exists,
+      )
+    )
+      return;
     const permission = "datastore.entities.create";
     const token = await credential.getAccessToken();
     const result = await read(
@@ -60,25 +75,25 @@ async function main() {
     );
     if (!result.ok || !(await result.json()).permissions?.includes(permission))
       throw new Error(
-        "Cannot confirm permission to create the Valley release marker",
+        "Cannot confirm permission to create score season release markers",
       );
     return;
   }
   if (process.argv.length !== 2)
     throw new Error("Unexpected release arguments");
-  await openValley(
-    marker,
+  await openScoreSeasons(
+    markers,
     (file) => fs.readFileSync(path.join("build", file), "utf8"),
     read,
   );
-  process.stdout.write("Across the Valley v3 release marker confirmed.\n");
+  process.stdout.write("Score season release markers confirmed.\n");
 }
 
 if (require.main === module)
   main().catch(() => {
     console.error(
-      "Valley release verification failed. Check production identity, Firestore permissions and served build.",
+      "Score season release verification failed. Check production identity, Firestore permissions and served build.",
     );
     process.exitCode = 1;
   });
-module.exports = { openValley };
+module.exports = { openScoreSeasons };

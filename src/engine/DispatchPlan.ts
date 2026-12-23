@@ -154,7 +154,7 @@ export function preparePeerPlan(
     temperatureC: now.temperatureC,
     solarIrradianceWM2: now.solarIrradianceWM2,
     emissionsAt: (exportedW) => {
-      if (state.utilityExpansion) {
+      if (state.utilityExpansion && !state.municipalUtilities) {
         return pooledPeerExportEmissions(
           exportedW,
           exportSurplusW,
