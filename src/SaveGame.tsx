@@ -377,14 +377,13 @@ export function parseSave(
     return null;
   }
   const inheritedScenario = getScenario(game.scenarioId, game.customScenario);
+  // Rebuild the same seller fleet as live pricing, including campaign and demand scaling.
   const upgradeContext = {
-    location: game.location,
-    municipalUtilities: game.municipalUtilities,
+    ...game,
     date: game.date,
     seed: game.seed,
     startingYear: game.startingYear,
     scenarioId: game.scenarioId,
-    customScenario: game.customScenario,
     difficulty: game.difficulty,
   };
   if (inheritedScenario && !Array.isArray(inheritedScenario.facilities))

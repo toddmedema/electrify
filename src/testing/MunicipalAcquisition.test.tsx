@@ -455,46 +455,52 @@ it("keeps a town's running plants online when it is bought at midday", () => {
   expect(shortTicks(bought)).toBe(0);
 });
 
-it("resumes a paid retrofit on a municipal plant bought after inflation", () => {
-  const options = { scenarioId: 115, seed: 931 };
-  const targetId = regionalMapViews(createGame(options)).find(
-    ({ tile }) => tile.city?.name === "Meerut",
-  )!.acquisitionId!;
-  const game = borderingGame([targetId], { ...options, cash: 1e13 });
-  const quote = acquisitionQuote(game, targetId)!;
-  const bought = copyOfficialGame(
-    reducer(
-      game,
-      acquireUtility({ targetId, financed: true, quoteKey: quote.quoteKey }),
-    ),
-  );
-  runMonths(bought, 96);
-  const plant = bought.facilities.find(
-    (f) =>
-      f.name === "Coal" &&
-      f.minuteCreated === game.date.minute &&
-      f.minuteCreated > 0,
-  )!;
-  const quotedCost = retrofitCost(plant, bought)!;
-  expect(quotedCost).toBeGreaterThan(0);
-  expect(
-    parseSave(JSON.parse(JSON.stringify(serializeSave(bought)))),
-  ).not.toBeNull();
-  const started = reducer(
-    bought,
-    renewFacility({ facilityId: plant.id, quotedCost }),
-  );
-  const saved = JSON.parse(
-    JSON.stringify(serializeSave(started)),
-  ) as ReturnType<typeof serializeSave>;
-  const pending = saved.game.facilities.find(
-    (f) => f.id === plant.id,
-  )!.upgradeInProgress!;
-  expect(pending).toMatchObject({ upgrade: "renewal", cost: quotedCost });
-  expect(
-    parseSave(saved)?.game.facilities.find((f) => f.id === plant.id)
-      ?.upgradeInProgress,
-  ).toEqual(pending);
-  pending.cost++;
-  expect(parseSave(saved) === null).toBe(true);
-});
+it.each([
+  { name: "Coal", months: 96, seller: "mun-1263214" },
+  { name: "Wind", months: 72, seller: "mun-1275120" },
+])(
+  "resumes a paid retrofit on municipal $name bought after inflation",
+  ({ name, months, seller }) => {
+    const options = { scenarioId: 115, seed: 931 };
+    const targetId = regionalMapViews(createGame(options)).find(
+      ({ acquisitionId }) => acquisitionId === seller,
+    )!.acquisitionId!;
+    const game = borderingGame([targetId], { ...options, cash: 1e13 });
+    const quote = acquisitionQuote(game, targetId)!;
+    const bought = copyOfficialGame(
+      reducer(
+        game,
+        acquireUtility({ targetId, financed: true, quoteKey: quote.quoteKey }),
+      ),
+    );
+    runMonths(bought, months);
+    const plant = bought.facilities.find(
+      (f) =>
+        f.name === name &&
+        f.minuteCreated === game.date.minute &&
+        f.minuteCreated > 0,
+    )!;
+    const quotedCost = retrofitCost(plant, bought)!;
+    expect(quotedCost).toBeGreaterThan(0);
+    expect(
+      parseSave(JSON.parse(JSON.stringify(serializeSave(bought)))),
+    ).not.toBeNull();
+    const started = reducer(
+      bought,
+      renewFacility({ facilityId: plant.id, quotedCost }),
+    );
+    const saved = JSON.parse(
+      JSON.stringify(serializeSave(started)),
+    ) as ReturnType<typeof serializeSave>;
+    const pending = saved.game.facilities.find(
+      (f) => f.id === plant.id,
+    )!.upgradeInProgress!;
+    expect(pending).toMatchObject({ upgrade: "renewal", cost: quotedCost });
+    expect(
+      parseSave(saved)?.game.facilities.find((f) => f.id === plant.id)
+        ?.upgradeInProgress,
+    ).toEqual(pending);
+    pending.cost++;
+    expect(parseSave(saved) === null).toBe(true);
+  },
+);
