@@ -455,7 +455,8 @@ test("reviews a connection and project from the same tile", async ({
   await expect(summaryLine).toContainText(
     `${connection.purchases.length} tiles`,
   );
-  await expect(summaryLine).toContainText(`${connection.buildMonths} months`);
+  expect(connection.buildMonths).toBe(1);
+  await expect(summaryLine).toContainText("1 month to connect");
   await expect(summaryLine).toContainText(
     formatPurchasePrice(connection.price),
   );
