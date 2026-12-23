@@ -807,6 +807,8 @@ async function expectWorkspaceDock(page: Page) {
     });
     expect(map).toEqual(stage);
     expect(dock.height).toBeGreaterThanOrEqual(44);
+    // The dock floats over the map on every screen; it never sits below the stage as a bar.
+    expect(dock.y).toBeLessThan(stage.y + stage.height - 1);
     expect(dock.y + dock.height).toBeLessThanOrEqual(height + 1);
     expect(dock.x).toBeGreaterThanOrEqual(0);
     expect(dock.x + dock.width).toBeLessThanOrEqual(width + 1);
