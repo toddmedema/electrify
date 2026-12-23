@@ -1,4 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
+import cloneDeep from "lodash.clonedeep";
 import {
   fireEvent,
   render,
@@ -9,7 +10,7 @@ import {
 import { Provider, useSelector } from "react-redux";
 import type { GameType } from "../../Types";
 import type { AgreementForecast } from "../../helpers/AgreementForecast";
-import { getDateFromMinute } from "../../helpers/DateTime";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { formatMoneyFull, formatNumber } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import { utilityMarketFor } from "../../helpers/UtilityMarket";
@@ -24,7 +25,8 @@ import {
   intertieContextForGame,
 } from "../../helpers/Transmission";
 import { acceptPowerAgreement } from "../../reducers/GameActions";
-import gameReducer from "../../reducers/Game";
+import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
+import { regionalContractEndMinute } from "../../helpers/RegionalPowerContracts";
 import cardReducer from "../../reducers/Card";
 import settingsReducer from "../../reducers/Settings";
 import userReducer from "../../reducers/User";
@@ -477,3 +479,60 @@ it("displays exact converted agreement prices without changing the quoted terms"
     JSON.stringify(powerAgreementQuote(game, "champlain-quebec")!.receipt),
   ).toBe(before);
 });
+
+/** California's northern intertie, open with this many months left in the run. */
+function regionalFixture(monthsLeft: number) {
+  const game = cloneDeep(
+    gameReducer(
+      createGame({ scenarioId: 100, seed: 61 }),
+      buildTransmissionLine({
+        corridorId: "california-north",
+        financed: false,
+      }),
+    ),
+  );
+  game.transmission!.lines[0].yearsToBuildLeft = 0;
+  const minute =
+    regionalContractEndMinute(game) - monthsLeft * MINUTES_PER_MONTH;
+  const shift = minute - game.date.minute;
+  game.date = getDateFromMinute(minute, game.startingYear);
+  for (const tick of game.timeline) tick.minute += shift;
+  return game;
+}
+function reviewRegional(product: string, monthsLeft: number) {
+  render(
+    <Provider
+      store={configureStore({
+        reducer: {
+          game: gameReducer,
+          ui: uiReducer,
+          card: cardReducer,
+          settings: settingsReducer,
+          user: userReducer,
+        },
+      })}
+    >
+      <PowerAgreements game={regionalFixture(monthsLeft)} />
+    </Provider>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: `Review Pacific Northwest: ${product} trade`,
+    }),
+  );
+  return screen.getByRole("dialog");
+}
+
+it.each([
+  [20, false],
+  [60, true],
+])(
+  "shows a duration slider only when a regional trade has a choice (%i months left)",
+  (monthsLeft, choice) => {
+    const dialog = reviewRegional("Firm supply", monthsLeft);
+    expect(!!within(dialog).queryByRole("slider", { name: "Duration" })).toBe(
+      choice,
+    );
+    expect(within(dialog).getByText("1 year")).toBeInTheDocument();
+  },
+);

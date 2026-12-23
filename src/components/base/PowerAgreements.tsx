@@ -396,6 +396,9 @@ export default function PowerAgreements({
           now,
         )
       : undefined;
+  const minimumDurationYears = review?.product
+    ? REGIONAL_CONTRACT_PRODUCTS[review.product].minimumYears
+    : 1;
   const referencePrice =
     review &&
     (review.receipt.signingMarketPricePerMWh ??
@@ -746,23 +749,22 @@ export default function PowerAgreements({
                 <Typography variant="body2">
                   <strong>{years(review.durationYears)}</strong>
                 </Typography>
-                <Slider
-                  disabled={accepting || offerUnavailable}
-                  className="constructionCapacitySlider"
-                  aria-label="Duration"
-                  value={review.durationYears}
-                  min={
-                    review.product
-                      ? REGIONAL_CONTRACT_PRODUCTS[review.product].minimumYears
-                      : 1
-                  }
-                  max={review.maximumDurationYears}
-                  step={1}
-                  valueLabelDisplay="off"
-                  getAriaValueText={years}
-                  onChange={(_event, value) => changeDuration(value)}
-                  onChangeCommitted={() => setForecastCommitted(true)}
-                />
+                {/* Near the end of a run a regional trade can have only one length. */}
+                {review.maximumDurationYears > minimumDurationYears && (
+                  <Slider
+                    disabled={accepting || offerUnavailable}
+                    className="constructionCapacitySlider"
+                    aria-label="Duration"
+                    value={review.durationYears}
+                    min={minimumDurationYears}
+                    max={review.maximumDurationYears}
+                    step={1}
+                    valueLabelDisplay="off"
+                    getAriaValueText={years}
+                    onChange={(_event, value) => changeDuration(value)}
+                    onChangeCommitted={() => setForecastCommitted(true)}
+                  />
+                )}
               </Box>
               <Box className="powerAgreementTerms">
                 <BuildDetails
