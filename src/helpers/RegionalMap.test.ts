@@ -867,6 +867,21 @@ it("keeps all four historical reactors on adjacent, distinct plots north of Kyiv
   expect(regionalHexes(5)).toHaveLength(91);
 });
 
+it.each(SCENARIOS)("$name maps every available dam on distinct freshwater", (scenario) => {
+  const game = createGame({ scenarioId: scenario.id, scenario, seed: 931 });
+  const { status, remaining } = getHydroAvailability(game, 1e6);
+  if (status === "prohibited" || status === "unavailable") return;
+  const sites = regionalProjectSites(regionalMapViews(game), legacyHydroProject);
+  expect(sites.map(site => site.hydroSiteId).sort()).toEqual(
+    remaining.map(site => site.id).sort(),
+  );
+  for (const site of sites) {
+    expect(["lake", "river"]).toContain(site.terrain);
+    expect(site.damOutlet).toBeDefined();
+    expect(site.maxPeakW).toBe(getHydroSite(site.hydroSiteId!)!.maxPeakW);
+  }
+});
+
 it("keeps distant Pittsburgh dams available without pulling them onto the board", () => {
   const game = createGame({ scenarioId: 103, seed: 123 });
   const mapped = regionalProjectSites(regionalMapViews(game), {
