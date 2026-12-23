@@ -1700,45 +1700,37 @@ async function expectSeatChromeRemoved(seat: Page | Frame) {
     await expect(seat.getByRole("button", { name, exact: true })).toBeVisible();
 }
 
-// Two tests over one opening. As a single journey this took 47–84 of a test's 90 seconds on
-// CI, and ran out on a slow runner.
 for (const purchase of [
   { megawatts: 20, seed: 1, project: "tv-1080-light" }, // Fits every opening terrain, including mountains.
   { megawatts: 50, seed: 4242, project: "tv-1080-dark" }, // Both companies and the second review have room for 50 MW.
 ]) {
-  for (const [behavior, check] of [
-    ["keep independent dialogs and purchases", checkCouchDialogs],
-    ["save their purchases atomically and resume", checkCouchSaveAndResume],
-  ] as const) {
-    test(`TV couch companies ${behavior} (${purchase.megawatts} MW)`, async ({
-      context,
-      page,
-    }, info) => {
-      test.skip(
-        info.project.name !== purchase.project,
-        "One palette per purchase size",
-      );
-      await check(
-        await buyInBothSeats(
-          context,
-          page,
-          info,
-          purchase.megawatts,
-          purchase.seed,
-        ),
-      );
-    });
-  }
+  test(`TV couch companies keep independent dialogs and purchases through atomic save and resume (${purchase.megawatts} MW)`, async ({
+    context,
+    page,
+  }, info) => {
+    await checkCouchPurchases(context, page, info, purchase, "resume");
+  });
+
+  test(`TV couch companies can review another purchase beside a live forecast after Settings (${purchase.megawatts} MW)`, async ({
+    context,
+    page,
+  }, info) => {
+    await checkCouchPurchases(context, page, info, purchase, "review");
+  });
 }
 
-/** Buy Solar in both seats, then leave the shared menu open over P2's running forecast. */
-async function buyInBothSeats(
+async function checkCouchPurchases(
   context: BrowserContext,
   page: Page,
   info: TestInfo,
-  megawatts: number,
-  seed?: number,
+  {
+    megawatts,
+    seed,
+    project,
+  }: { megawatts: number; seed: number; project: string },
+  journey: "resume" | "review",
 ) {
+  test.skip(info.project.name !== project, "One palette per purchase size");
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
     // Separate pages need the same emulated motion preference as the shell.
@@ -1747,13 +1739,15 @@ async function buyInBothSeats(
   await startCouch(page, couch, { seed });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
-  for (const seat of [p1, p2]) {
-    await expect(seat.locator("#appbar:visible")).toBeVisible();
-    await expect(seat.locator(".gameStage")).toHaveAttribute(
-      "data-layout",
-      "map",
-    );
-  }
+  await Promise.all(
+    [p1, p2].map(async (seat) => {
+      await expect(seat.locator("#appbar:visible")).toBeVisible();
+      await expect(seat.locator(".gameStage")).toHaveAttribute(
+        "data-layout",
+        "map",
+      );
+    }),
+  );
   await expect(page.locator(".appFrameBody")).toBeHidden();
   await expect(speedControls(page)).toHaveCount(0);
   await expect(
@@ -1939,39 +1933,6 @@ async function buyInBothSeats(
   ]);
   const forecast = p2.locator(".insights:visible .uplot").first();
   await expect(forecast).toBeVisible();
-  return {
-    couch,
-    page,
-    info,
-    p1,
-    p2,
-    megawatts,
-    originalCounts,
-    solarSize,
-    build1,
-    capacity,
-    review1,
-    purchase1,
-    gameMenu,
-    forecast,
-  };
-}
-
-async function checkCouchDialogs({
-  couch,
-  page,
-  info,
-  p1,
-  p2,
-  megawatts,
-  solarSize,
-  build1,
-  capacity,
-  review1,
-  purchase1,
-  gameMenu,
-  forecast,
-}: Awaited<ReturnType<typeof buyInBothSeats>>) {
   await expect(
     page.getByRole("complementary", {
       name: "Controller controls",
@@ -1987,6 +1948,18 @@ async function checkCouchDialogs({
       })
       .getByRole("img", { name: /^(RT|R2)$/ }),
   ).toBeVisible();
+  // Both journeys reach the shared menu with the same paid sites. Resume
+  // directly from here so a second Build review cannot consume its deadline.
+  if (journey === "resume")
+    return saveAndResumePurchases(
+      page,
+      couch,
+      gameMenu,
+      p1,
+      p2,
+      originalCounts,
+    );
+
   await couch.input({ "202": ["down"] });
   await expect(
     gameMenu.getByRole("button", { name: "Manual", exact: true }),
@@ -2072,19 +2045,20 @@ async function checkCouchDialogs({
   }
   await couch.input({ "101": ["back"] });
   await expect(purchase1).toHaveCount(0);
-}
-
-async function checkCouchSaveAndResume({
-  couch,
-  page,
-  p1,
-  p2,
-  originalCounts,
-  gameMenu,
-}: Awaited<ReturnType<typeof buyInBothSeats>>) {
+  await couch.input({ "101": ["menu"] });
   await expect(
     gameMenu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
+}
+
+async function saveAndResumePurchases(
+  page: Page,
+  couch: CouchFixture<Page>,
+  gameMenu: Locator,
+  p1: Page,
+  p2: Page,
+  originalCounts: number[],
+) {
   const quit = gameMenu.getByRole("button", { name: "Main menu", exact: true });
   await couch.input({ "202": ["up"] });
   await expect(quit).toBeFocused();
