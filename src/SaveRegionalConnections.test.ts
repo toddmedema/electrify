@@ -1,8 +1,11 @@
 import { createNextState } from "@reduxjs/toolkit";
 import { currentTick } from "./helpers/GameSelectors";
 import { regionalConnectionQuotes } from "./helpers/RegionalConnections";
-import { regionalMapViews } from "./helpers/RegionalMap";
-import gameReducer, { tickState } from "./reducers/Game";
+import { createDataCenterScenario } from "./helpers/DataCenterScenario";
+import { projectSiteQuote } from "./helpers/ProjectBuild";
+import { getSimLocation } from "./testing/SimData";
+import { regionalMapViews, regionalProjectSites } from "./helpers/RegionalMap";
+import gameReducer, { buildFacility, tickState } from "./reducers/Game";
 import { acquireTile } from "./reducers/GameActions";
 import { parseSave, serializeSave } from "./SaveGame";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
@@ -89,4 +92,38 @@ it("rejects sampled terrain on the authored wildfire board", () => {
   const game = raw(createGame({ scenarioId: 111, seed: 4 }));
   Object.assign(game.game, { regionalMapVersion: 3 });
   expect(parseSave(game)).toBeNull();
+});
+
+it("cuts over saves when tidal channels replace offshore project sites", () => {
+  const scenario = createDataCenterScenario(
+    getSimLocation("Edinburgh")!,
+    2025,
+    5e6,
+  );
+  const opening = createGame({ scenarioId: scenario.id, scenario, seed: 931 });
+  const project = {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+    peakW: 20e6,
+  } as const;
+  // Schema 48 allowed this project on the Forth before the tidal survey.
+  expect(
+    projectSiteQuote(opening, project, "frontier:4:-6").facility,
+  ).toBeUndefined();
+  const site = regionalProjectSites(regionalMapViews(opening), project)[0];
+  const { facility } = projectSiteQuote(opening, project, site.id);
+  if (!facility) throw new Error("Expected a buildable offshore site");
+  const built = gameReducer(
+    opening,
+    buildFacility({ facility, financed: false, tileId: site.id }),
+  );
+  const plant = built.facilities.find(({ tileId }) => tileId === site.id)!;
+  expect(plant.name).toBe("Offshore Wind");
+  const save = raw(built);
+  const resumed = parseSave(save)!.game;
+  expect(
+    regionalMapViews(resumed).find(({ tile }) => tile.id === site.id)
+      ?.operatingFacility?.id,
+  ).toBe(plant.id);
+  expect(parseSave({ ...save, schemaVersion: 48 }) === null).toBe(true);
 });

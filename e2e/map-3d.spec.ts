@@ -479,18 +479,20 @@ for (const theme of ["dark"] as const) {
     }
 
     async function resumeAt(page: Page, minute: number, served: number) {
-      await editSavedGame(page, ({ game }) => {
+      // The paused board has the same city coordinates after Continue.
+      // Reuse the save we just wrote to avoid a second pagehide flush per frame.
+      const game = await editSavedGame(page, ({ game }) => {
         game.date = getDateFromMinute(minute, game.startingYear);
         game.speed = "PAUSED";
         const tick = currentTick(game)!;
         tick.supplyW = tick.demandW * served;
+        return game;
       });
       await page.goto("/");
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       const map = await returnToTerritoryMap(page);
       const canvas = map.locator("canvas.territory3DCanvas");
       await expect(canvas).toHaveAttribute("data-renderer", "ready");
-      const game = (await readSavedGame(page))!;
       // The seeded Valley forecast changes the header height after first paint.
       // Measure all three service states with the same map height.
       if (game.scenarioId === 116) {

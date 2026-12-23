@@ -108,6 +108,77 @@ test("Carbon Fee has one continuous delta channel from the Bay to the two rivers
   expect(live?.tile).toMatchObject({ terrain: "river", waterMask: 0b010101 });
 });
 
+// Surveyed faces in the packed atlas, including junctions and seaward exits.
+it.each([
+  ["Baltimore", 10, -2, 0b001001],
+  ["Belem", -15, 2, 0b001001],
+  ["Brisbane", 1, 0, 0b100001],
+  ["Chittagong", 1, 0, 0b001001],
+  ["Chittagong", -11, -5, 0b010001],
+  ["Chittagong", -8, -9, 0b010100],
+  ["Dhaka", -14, 18, 0b111000],
+  ["Dhaka", -6, 16, 0b010001],
+  ["Dhaka", -2, 6, 0b000101],
+  ["Dhaka", -2, 8, 0b001010],
+  ["Dhaka", -1, 7, 0b110100],
+  ["Dhaka", -4, 10, 0b001001],
+  ["Dhaka", -4, 13, 0b011000],
+  ["Edinburgh", -6, 13, 0b010011],
+  ["Edinburgh", 4, -6, 0b010010],
+  ["Georgetown", 0, 0, 0b001001],
+  ["Guangzhou", 2, 1, 0b000101],
+  ["Guangzhou", 4, 0, 0b011000],
+  ["Guangzhou", -5, 9, 0b001100],
+  ["Guayaquil", 2, -2, 0b000110],
+  ["Hanoi", 9, 1, 0b111000],
+  ["HoChiMinhCity", -9, 9, 0b100100],
+  ["HoChiMinhCity", -8, 11, 0b100100],
+  ["HoChiMinhCity", -1, 4, 0b001001],
+  ["HoChiMinhCity", -13, 12, 0b110000],
+  ["Hobart", 0, -2, 0b001100],
+  ["Hobart", 0, -1, 0b100100],
+  ["HongKong", -9, 0, 0b010101],
+  ["HongKong", -2, -9, 0b100001],
+  ["Kolkata", -6, 4, 0b100100],
+  ["Kolkata", 13, 5, 0b101100],
+  ["Kolkata", -5, 5, 0b010010],
+  ["Kolkata", -5, 6, 0b000101],
+  ["Kolkata", -6, 7, 0b000110],
+  ["Kolkata", 7, 9, 0b100010],
+  ["London", 5, 0, 0b110000],
+  ["Manchester", 12, -3, 0b011010],
+  ["Manchester", 14, -3, 0b010010],
+  ["NewYork", -16, 11, 0b010010],
+  ["NewYork", 3, -4, 0b101000],
+  ["Porto", 0, 0, 0b010010],
+  ["Riga", 0, -1, 0b100100],
+  ["Shanghai", -5, -10, 0b010001],
+  ["Shanghai", 4, -7, 0b010100],
+  ["Shanghai", -2, -10, 0b100010],
+  ["Shenzhen", -9, 0, 0b100100],
+  ["Shenzhen", -3, -7, 0b001010],
+  ["Taipei", -1, -1, 0b000011],
+  ["Yangon", 0, 1, 0b100001],
+  ["Yangon", 12, 6, 0b001001],
+  ["Yangon", 14, 4, 0b001010],
+] as const)(
+  "%s keeps the tidal channel at %i,%i and its surveyed faces",
+  (id, q, r, mask) => {
+    const map = geography(id);
+    const cell = { q, r };
+    expect(map.terrainAt(cell)).toBe("river");
+    expect(map.passageOnlyAt?.(cell)).toBe(true);
+    expect(map.waterMaskAt?.(cell)).toBe(mask);
+    for (const [edge, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+      if (!(mask & (1 << edge))) continue;
+      const next = { q: q + dq, r: r + dr };
+      expect((map.waterMaskAt?.(next) ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(
+        0,
+      );
+    }
+  },
+);
+
 it.each([
   [
     "Sacramento",
@@ -696,7 +767,9 @@ test("Kuwait's inland desert stays dry across the 30-degree bucket edge", () => 
   ).toEqual([false, false, false, false, false, false]);
   expect(terrainAt({ q: 0, r: -7 })).not.toBe("ocean");
   expect(terrainAt({ q: 0, r: -9 })).not.toBe("ocean");
+  // The Khor al-Zubair inlet remains marine on both sides of the bucket edge.
   expect(terrainAt({ q: 4, r: -8 })).toBe("ocean");
+  expect(terrainAt({ q: 4, r: -6 })).toBe("ocean");
 });
 
 test("Colombo keeps the mapped coastal outlet and a developed city", () => {
@@ -938,6 +1011,24 @@ it.each([
   },
 );
 
+it.each(["Porto", "Georgetown"])(
+  "%s opens with a developed river city and no tidal power site",
+  (id) => {
+    const board = openingBoard(id);
+    expect(board.find(({ tile }) => tile.city)).toMatchObject({
+      developed: true,
+      tile: { q: 0, r: 0, terrain: "river", passageOnly: true },
+    });
+    for (const fuel of ["Hydro", "Offshore Wind"] as const) {
+      expect(
+        regionalProjectSites(board, { name: fuel, fuel }).some(
+          ({ q, r }) => q === 0 && r === 0,
+        ),
+      ).toBe(false);
+    }
+  },
+);
+
 test("Guayaquil's upper Guayas estuary is visibly continuous past Isla Santay", () => {
   const sample = geography("Guayaquil");
   expect(sample.terrainAt({ q: 0, r: 0 })).toBe("ocean");
@@ -1092,6 +1183,11 @@ test("a shifted shared lattice preserves the Lagos lagoon outlet and Cần Giờ
   expect(saigon({ q: 0, r: 2 })).toMatchObject({
     terrain: "river",
     mask: 3,
+    passageOnly: true,
+  });
+  expect(saigon({ q: -1, r: 4 })).toMatchObject({
+    terrain: "river",
+    mask: 0b001001,
     passageOnly: true,
   });
   expect(saigon({ q: 1, r: 5 })).toMatchObject({ terrain: "ocean" });

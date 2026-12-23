@@ -178,6 +178,27 @@ Narrow tidal stretches also keep their surveyed river faces across the Delaware 
 These are local corrections. Bays, reservoir tiles and real forks remain water; a
 river touching another reach is not enough evidence to erase it or invent a junction.
 
+To audit other cities, decode each catalogue row with `packedWaterRow`. Check ocean
+cells with two or more river faces and follow restricted approaches from the last
+river face toward open water. Compare each candidate's projected coordinates with
+the survey. At 10 km per tile, a sea loch or [marine inlet](https://www.keybiodiversityareas.org/en/site/factsheet/8061)
+can have the same face pattern as a river. Preserve those inlets and the open
+water beyond river mouths. The [tidal layouts](../scripts/refine-tidal-layout.cjs)
+mark individual river cells as passage-only and keep the surveyed faces.
+
+The [regional supplement](../scripts/physical-water-supplement.geojson) records the
+Brisbane, Demerara, Derwent, Douro, Daugava and Tamsui approaches. Other references
+for interpreting the GRWL lines include the [Delaware Estuary report](https://www.delawareestuary.org/wp-content/uploads/2018/01/TREB-2017-complete.pdf#page=34),
+[inner Tay](https://www.dundeemaritime.co.uk/sites/default/files/2021-05/Inner_Tay_Leaflet.pdf#page=2),
+[Thames tide tables](https://pla.co.uk/sites/default/files/2025-12/PLA-Tide-Booklet-2026.pdf#page=11),
+[Guayas delta](https://nhess.copernicus.org/articles/23/3169/2023/nhess-23-3169-2023.html),
+[Pearl River distributaries](https://www.cedd.gov.hk/filemanager/eng/content_255/er106.pdf#page=12),
+[lower Yangtze](https://link.springer.com/article/10.1007/s44218-024-00050-0),
+[Padma system](https://en.banglapedia.org/index.php/Ganges-Padma_River_System),
+[Karnaphuli port](https://en.banglapedia.org/index.php?lang=en&title=Chittagong_Port),
+[Hải Phòng waterways](https://en.haiphong.gov.vn/social-and-natural-conditions/rivers-335493)
+and [Bago River survey](https://openjicareport.jica.go.jp/pdf/12304598_01.pdf#page=142).
+
 Run `node scripts/generate-solo-physical-water.cjs --refine-layout` to reapply the
 corrections without a full resample. The generated `refined` index lists the locally
 changed cells per region, including both ends of changed water faces and any removed
