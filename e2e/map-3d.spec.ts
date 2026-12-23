@@ -229,6 +229,20 @@ test("high quality graphics changes the live map and restores the saved choice",
       return gl.getParameter(gl.SAMPLES) as number;
     });
   expect(await samples()).toBe(0);
+  // High smooths edges on a GPU. A software rasterizer, as on hosted CI, skips
+  // multisampling because it costs more than the rest of the frame.
+  const software = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const gl = element.getContext("webgl2")!;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return (
+      !!info &&
+      /swiftshader|llvmpipe|softpipe|lavapipe|microsoft basic render/i.test(
+        String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)),
+      )
+    );
+  });
+  const expectHighSmoothing = async () =>
+    expect((await samples()) > 0).toBe(!software);
   // A town on dry ground. Burlington's lake bank moves its wire ends a hair with shore detail.
   const standardCity = standard.scene!.find(
     ({ modelKey }) =>
@@ -268,7 +282,7 @@ test("high quality graphics changes the live map and restores the saved choice",
     .toBe("high");
   expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
   const high = await readyDiagnostics(canvas, true);
-  expect(await samples()).toBeGreaterThan(0);
+  await expectHighSmoothing();
   expect(high.motionAllowed).toBe(false);
   const detailedCity = high.scene!.find(({ id }) => id === cityId)!;
   expect(detailedCity.triangles).toBeGreaterThan(standardCity.triangles);
@@ -285,7 +299,7 @@ test("high quality graphics changes the live map and restores the saved choice",
   await expect
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
     .toBe("high");
-  expect(await samples()).toBeGreaterThan(0);
+  await expectHighSmoothing();
 
   const savedGraphics = await openGraphics();
   await expect(
