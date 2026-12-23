@@ -2842,10 +2842,16 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
           ),
         };
       });
-    expect(
-      insightRows.dateControlAlignment,
-      "range and graph controls share a row center",
-    ).toBeLessThanOrEqual(1);
+    const alignment = "range and graph controls share a row center";
+    await test.step(alignment, async () => {
+      expect(insightRows.dateControlAlignment, alignment).toBeLessThanOrEqual(
+        1,
+      );
+      await testInfo.attach(`repair-proof:${alignment}`, {
+        body: String(insightRows.dateControlAlignment),
+        contentType: "text/plain",
+      });
+    });
     expect(
       insightRows.controlOverflow,
       "timeline controls fit their owning row",
