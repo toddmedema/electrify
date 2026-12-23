@@ -1,4 +1,3 @@
-import { reviewedRenewal, renewalTerms } from "../helpers/FacilityRenewal";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
@@ -7,7 +6,6 @@ import {
   multiplayerClaimQuote,
   multiplayerClaimReceipt,
 } from "../helpers/MultiplayerTerritory";
-import { currencyForLocation } from "../helpers/Currency";
 import {
   LEGACY_CAMPAIGN_ID,
   LEGACY_GENERATIONS,
@@ -80,7 +78,6 @@ import {
 } from "../helpers/Financials";
 import { getPrimeRate } from "../data/Economy";
 import { CUSTOMER_MARKET_MULTIPLIER } from "../helpers/Customers";
-import { formatMoneyConcise } from "../helpers/Format";
 import { newSeed } from "../helpers/Math";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { fleetCapacity } from "../helpers/Debrief";
@@ -177,7 +174,7 @@ import {
   applyTradingRule,
 } from "../engine/Interties";
 import {
-  recordRetrofitTransaction,
+  applyRenewFacility,
   applyRetrofitFacility,
   applyCancelRetrofit,
 } from "../engine/Upgrades";
@@ -883,39 +880,7 @@ export const gameSlice = createSlice({
       applyReprioritizeFacility(state, action.payload);
     },
     renewFacility: (state, action: PayloadAction<RenewFacilityAction>) => {
-      const reviewed = reviewedRenewal(state, action.payload);
-      const now = getTimeFromTimeline(state.date.minute, state.timeline);
-      if (!reviewed || !now) return;
-      const { facility, cost } = reviewed;
-      const minute = state.date.minute;
-      const { renewal, valueGain } = renewalTerms(facility, minute, cost);
-      facility.renewal = renewal;
-      now.cash -= cost;
-      now.netWorth += valueGain - cost;
-      now.expensesOM += cost;
-      facility.lifetimeExpenses += cost;
-      recordRetrofitTransaction(state, facility.id, "renewal", cost);
-      const price = formatMoneyConcise(
-        cost,
-        currencyForLocation(state.location, state.startingYear),
-      );
-      logGameEvent(
-        state,
-        "BUILD",
-        `Retrofitted ${facility.name} for ${price}. Age reset to zero.`,
-        {
-          importance: "NOTABLE",
-          actionTarget: { card: "FACILITIES", view: "FLEET" },
-        },
-      );
-      recordMeaningfulDecision(state, {
-        lever: `renewal:${facility.id}`,
-        label: `Retrofit ${facility.name}`,
-        kind: "asset",
-        before: "aged",
-        after: "renewed",
-      });
-      state.timeline = reforecastSupply(state, { simulated: true });
+      applyRenewFacility(state, action.payload);
     },
     retrofitFacility: (
       state,

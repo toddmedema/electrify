@@ -1548,9 +1548,11 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         </p>
         <p>
           Once a facility is past half its lifetime, open its details and choose{" "}
-          <strong>Retrofit</strong> to reset its age to zero. Larger and older
-          facilities cost more to retrofit. The work adds at most what you pay
-          to the facility's resale value. Loans and lifetime totals carry over.
+          <strong>Retrofit</strong> to renew its equipment. For one month it
+          runs at half of its usual capacity, then its age resets to zero.
+          Larger and older facilities cost more. The work adds at most what you
+          pay to the facility's resale value. Loans and lifetime totals carry
+          over. Cancel before completion for a full refund.
         </p>
         <p>
           A battery's cycles used counts total discharged energy divided by its

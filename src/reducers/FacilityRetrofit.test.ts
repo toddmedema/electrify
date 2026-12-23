@@ -1,16 +1,37 @@
 import cloneDeep from "lodash.clonedeep";
-import { DAYS_PER_YEAR } from "../Constants";
+import {
+  DAYS_PER_YEAR,
+  TICK_MINUTES,
+  GAME_TO_REAL_YEARS,
+  TICKS_PER_HOUR,
+  TICKS_PER_MONTH,
+} from "../Constants";
+import { initEconomyFromCsv } from "../data/Economy";
+import { loadSimData } from "../testing/SimData";
+import { isStorage } from "../Types";
 import { parseSave, serializeSave } from "../SaveGame";
 import {
   facilityAgeYears,
   facilityCashBack,
   facilityOutputFactor,
 } from "../helpers/Financials";
+import { MINUTES_PER_MONTH, getDateFromMinute } from "../helpers/DateTime";
+import { planStorageCharging } from "../engine/DispatchPlan";
+import { completeRetrofits } from "../engine/Conversions";
+import { generateForecastTimeline } from "../engine/Forecast";
+import { retrofitOutputMultiplier } from "../helpers/Hazards";
 import { currentTick } from "../helpers/GameSelectors";
 import { retrofitCost } from "../helpers/Retrofit";
 import { validateGameCommand } from "../multiplayer/Commands";
 import { createGame } from "../testing/Simulator";
-import reducer, { renewFacility, resume, tickState } from "./Game";
+import reducer, {
+  renewFacility,
+  resume,
+  tickState,
+  cancelRetrofit,
+  togglePauseFacility,
+  sellFacility,
+} from "./Game";
 
 const scenario = () => createGame({ scenarioId: 102, seed: 4242 });
 const year = DAYS_PER_YEAR * 1440;
@@ -28,14 +49,26 @@ it("renews equipment once, retains the original site and cannot generate instant
   });
   const after = reducer(game, renewFacility(request));
   const updated = after.facilities.find((f) => f.id === plant.id)!;
-  expect(facilityAgeYears(updated, minute)).toBe(0);
-  expect(facilityAgeYears(updated, minute + year)).toBe(1);
+  expect(updated.upgradeInProgress).toMatchObject({
+    upgrade: "renewal",
+    startsMinute: minute,
+  });
+  expect(facilityAgeYears(updated, minute)).toBe(
+    facilityAgeYears(plant, minute),
+  );
+  expect(updated.renewal).toBe(plant.renewal);
+  expect(retrofitOutputMultiplier(updated, minute)).toBe(0.5);
+  // On the original normal budget, the same opening now has less reserve when
+  // buying an overhaul rather than deferring it.
+  expect(currentTick(after)!.reserveW).toBeLessThan(
+    currentTick(game)!.reserveW!,
+  );
   expect(updated.minuteOperational).toBe(plant.minuteOperational);
   expect(updated.lifetimeExpenses).toBeCloseTo(plant.lifetimeExpenses + cost);
   expect(currentTick(after)!.cash).toBeCloseTo(cash - cost);
-  expect(
-    facilityCashBack(updated, minute) - facilityCashBack(plant, minute),
-  ).toBeCloseTo(cost);
+  expect(facilityCashBack(updated, minute)).toBeCloseTo(
+    facilityCashBack(plant, minute),
+  );
   expect(reducer(after, renewFacility(request))).toBe(after);
   expect(validateGameCommand(after, "renewFacility", request)).toHaveProperty(
     "error",
@@ -54,14 +87,84 @@ it("renews equipment once, retains the original site and cannot generate instant
   tickState(played);
   expect(currentTick(continued)?.cash).toBeCloseTo(currentTick(played)!.cash);
   expect(continued.facilities).toEqual(played.facilities);
+  expect(
+    played.facilities.find(({ id }) => id === plant.id)!.currentW,
+  ).toBeLessThanOrEqual(plant.peakW * 0.5);
   const edited = saved.game.facilities.find(
     (f: { id: number }) => f.id === plant.id,
   );
-  edited.renewal.minute = minute + 1;
+  const pending = edited.upgradeInProgress;
+  edited.upgradeInProgress = { ...pending, startsMinute: minute + 1 };
   expect(parseSave(saved)).toBeNull();
-  edited.renewal.minute = minute;
-  edited.renewal.retainedDepreciation = -1;
+  edited.upgradeInProgress = { ...pending, completesMinute: minute + 1 };
   expect(parseSave(saved)).toBeNull();
+  edited.upgradeInProgress = { ...pending, cost: -1 };
+  expect(parseSave(saved)).toBeNull();
+  edited.upgradeInProgress = { ...pending, cost: pending.cost + 1 };
+  expect(parseSave(saved)).toBeNull();
+
+  // Forecast dispatch advances its private equipment and cannot commission the live plant.
+  const completion = minute + MINUTES_PER_MONTH;
+  const observations: Array<{ minute: number; age: number; max: number }> = [];
+  generateForecastTimeline(
+    after,
+    currentTick(after)!.cash,
+    currentTick(after)!.customers,
+    26,
+    60,
+    (state, tick) => {
+      const f = state.facilities.find(({ id }) => id === plant.id)!;
+      observations.push({
+        minute: tick.minute,
+        age: facilityAgeYears(f, tick.minute),
+        max: retrofitOutputMultiplier(f, tick.minute),
+      });
+    },
+  );
+  expect(observations.find((v) => v.minute === completion - 60)?.max).toBe(0.5);
+  expect(observations.find((v) => v.minute === completion)?.age).toBe(0);
+  expect(observations.find((v) => v.minute === completion)?.max).toBe(1);
+  expect(updated.upgradeInProgress).toBeDefined();
+
+  // Resume and real ticks give identical progress, dispatch and financial settlement.
+  for (let i = 1; i < MINUTES_PER_MONTH / TICK_MINUTES; i++) {
+    tickState(continued);
+    tickState(played);
+  }
+  expect(played.date.minute).toBe(completion);
+  const finished = played.facilities.find(({ id }) => id === plant.id)!;
+  expect(finished.upgradeInProgress).toBeUndefined();
+  expect(facilityAgeYears(finished, completion)).toBe(0);
+  expect(facilityAgeYears(finished, completion + year)).toBe(1);
+  expect(finished.minuteOperational).toBe(plant.minuteOperational);
+  expect(finished.loanAmountTotal).toBe(plant.loanAmountTotal);
+  expect(finished.lifetimeExpenses).toBeGreaterThanOrEqual(
+    updated.lifetimeExpenses,
+  );
+  expect(continued.facilities).toEqual(played.facilities);
+  expect(currentTick(continued)!.cash).toBeCloseTo(currentTick(played)!.cash);
+  expect(reducer(played, cancelRetrofit(plant.id))).toBe(played);
+});
+
+it("reopens pending work before the price index has loaded, as Continue does", () => {
+  // A year in, so the quote differs from an unindexed one.
+  const game = cloneDeep(scenario());
+  for (let i = 0; i < TICKS_PER_MONTH * 12; i++) tickState(game);
+  const plant = game.facilities.find((f) => f.peakW === 200000000)!;
+  const cost = retrofitCost(plant, game)!;
+  currentTick(game)!.cash = cost;
+  const paid = reducer(
+    game,
+    renewFacility({ facilityId: plant.id, quotedCost: cost }),
+  );
+  const saved = JSON.parse(JSON.stringify(serializeSave(paid)));
+  // A fresh page reads the save before it downloads any simulation data.
+  initEconomyFromCsv("");
+  try {
+    expect(parseSave(saved)).not.toBeNull();
+  } finally {
+    loadSimData(game.location);
+  }
 });
 
 it("rejects a stale price or insufficient cash and restores age-related output at exact cash", () => {
@@ -87,6 +190,143 @@ it("rejects a stale price or insufficient cash and restores age-related output a
       after.facilities.find((f) => f.id === plant.id)!,
       game.date.minute,
     ),
-  ).toBe(1);
+  ).toBeLessThan(1);
   expect(currentTick(after)!.cash).toBeCloseTo(0);
+  const finished = cloneDeep(after);
+  finished.date = getDateFromMinute(
+    game.date.minute + MINUTES_PER_MONTH,
+    game.startingYear,
+  );
+  completeRetrofits(finished);
+  expect(
+    facilityOutputFactor(
+      finished.facilities.find((f) => f.id === plant.id)!,
+      finished.date.minute,
+    ),
+  ).toBe(1);
+});
+
+it("cancels and restarts a retrofit without granting any renewal or duplicate cash", () => {
+  const game = scenario();
+  const plant = game.facilities.find((f) => f.peakW === 200000000)!;
+  const request = {
+    facilityId: plant.id,
+    quotedCost: retrofitCost(plant, game)!,
+  };
+  const paid = reducer(game, renewFacility(request));
+  expect(reducer(paid, sellFacility(plant.id))).toBe(paid);
+  expect(validateGameCommand(paid, "sellFacility", plant.id)).toHaveProperty(
+    "error",
+  );
+  const canceled = reducer(paid, cancelRetrofit(plant.id));
+  expect(currentTick(canceled)!.cash).toBeCloseTo(currentTick(game)!.cash);
+  expect(canceled.facilities.find((f) => f.id === plant.id)?.renewal).toBe(
+    plant.renewal,
+  );
+  expect(reducer(canceled, cancelRetrofit(plant.id))).toBe(canceled);
+  const restarted = reducer(canceled, renewFacility(request));
+  expect(currentTick(restarted)!.cash).toBeCloseTo(currentTick(paid)!.cash);
+  const receipts = restarted.worldEvents.occurrences.filter(
+    (e) => e.attributes.upgrade === "renewal",
+  );
+  expect(new Set(receipts.map((e) => e.key)).size).toBe(receipts.length);
+  expect(receipts.reduce((n, e) => n + Number(e.attributes.cost), 0)).toBe(
+    request.quotedCost,
+  );
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(restarted)))),
+  ).not.toBeNull();
+  const forged = JSON.parse(JSON.stringify(serializeSave(restarted)));
+  const refund = forged.game.worldEvents.occurrences.find(
+    (e: { key: string }) => e.key.startsWith("retrofit-refund:"),
+  );
+  refund.attributes.cost = -request.quotedCost * 3;
+  expect(parseSave(forged)).toBeNull();
+});
+
+it("keeps storage energy and loans while capping charge and discharge power during renewal", () => {
+  const game = cloneDeep(createGame({ scenarioId: 108, seed: 4242 }));
+  const battery = game.facilities.find(isStorage)!;
+  battery.minuteOperational = game.date.minute - year * battery.lifespanYears;
+  const cost = retrofitCost(battery, game)!;
+  currentTick(game)!.cash = cost * 2;
+  const request = { facilityId: battery.id, quotedCost: cost };
+  const paid = reducer(game, renewFacility(request));
+  const pending = paid.facilities
+    .filter(isStorage)
+    .find((f) => f.id === battery.id)!;
+  expect(pending.currentWh).toBe(battery.currentWh);
+  expect(pending.peakWh).toBe(battery.peakWh);
+  expect(pending.loanAmountLeft).toBe(battery.loanAmountLeft);
+  expect(pending.upgradeInProgress?.upgrade).toBe("renewal");
+  const empty = { ...pending, currentWh: 0 };
+  const charges = new Map<number, number>();
+  const requestPlan = planStorageCharging(
+    [empty],
+    {},
+    game.date.minute,
+    TICKS_PER_HOUR,
+    false,
+    charges,
+  );
+  expect(requestPlan.totalChargeNeeded).toBeCloseTo(battery.peakW * 0.5);
+  expect(charges.get(battery.id)).toBeCloseTo(battery.peakW * 0.5);
+  const paused = reducer(paid, togglePauseFacility(battery.id));
+  expect(paused.facilities.find((f) => f.id === battery.id)?.paused).toBe(true);
+  const resumed = reducer(paused, togglePauseFacility(battery.id));
+  expect(
+    resumed.facilities.find((f) => f.id === battery.id)?.upgradeInProgress,
+  ).toEqual(pending.upgradeInProgress);
+  let observed = 0;
+  generateForecastTimeline(
+    resumed,
+    currentTick(resumed)!.cash,
+    currentTick(resumed)!.customers,
+    24,
+    60,
+    (state, _tick) => {
+      const storage = state.facilities.find((f) => f.id === battery.id)!;
+      expect(Math.abs(storage.currentW)).toBeLessThanOrEqual(
+        battery.peakW * 0.5 + 0.001,
+      );
+      observed++;
+    },
+  );
+  expect(observed).toBeGreaterThan(0);
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(resumed)))),
+  ).not.toBeNull();
+});
+
+it("bypasses mandatory water that cannot pass a derated dam turbine", () => {
+  const game = cloneDeep(createGame({ scenarioId: 108, seed: 4242 }));
+  const dam = game.facilities.find((f) => f.reservoirCapacityWh)!;
+  dam.minuteOperational = game.date.minute - year * dam.lifespanYears;
+  dam.reservoirWh = dam.reservoirCapacityWh!;
+  dam.currentW = 0;
+  dam.hydroMeanMonthlyInflowWh = dam.reservoirCapacityWh! * 10;
+  const cost = retrofitCost(dam, game)!;
+  currentTick(game)!.cash = cost * 2;
+  const paid = cloneDeep(
+    reducer(game, renewFacility({ facilityId: dam.id, quotedCost: cost })),
+  );
+  const before = paid.facilities.find((f) => f.id === dam.id)!.reservoirWh!;
+  tickState(paid);
+  const after = paid.facilities.find((f) => f.id === dam.id)!;
+  const generated = (after.currentW / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS;
+  expect(after.currentW).toBeLessThanOrEqual(dam.peakW * 0.5);
+  expect(after.hydroLastBypassWh).toBeGreaterThan(0);
+  expect(after.hydroLastBypassWh! + generated + 0.001).toBeGreaterThanOrEqual(
+    after.hydroLastMandatedReleaseWh!,
+  );
+  expect(after.reservoirWh).toBeCloseTo(
+    Math.max(
+      0,
+      before +
+        after.hydroLastInflowWh! -
+        after.hydroLastSpillWh! -
+        generated -
+        after.hydroLastBypassWh!,
+    ),
+  );
 });

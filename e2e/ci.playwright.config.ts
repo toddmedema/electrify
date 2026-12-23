@@ -40,6 +40,7 @@ const layout = [
   "left-bar.spec.ts",
   "grid-status.spec.ts",
   "project-build.spec.ts",
+  "plant-overhaul.spec.ts",
   "cities-capacity.spec.ts",
   "map-3d.spec.ts",
   "gameplay-polish.spec.ts",

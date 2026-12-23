@@ -101,7 +101,9 @@ function actionsFor(
   const operating = facilities.filter(
     (f) =>
       f.yearsToBuildLeft <= 0 &&
-      (!isUpgradingAt(f, game.date.minute) || coalRepowerInProgress(f)) &&
+      (!isUpgradingAt(f, game.date.minute) ||
+        coalRepowerInProgress(f) ||
+        f.upgradeInProgress?.upgrade === "renewal") &&
       !facilityPermanentlyShutdown(f, game.date.minute),
   );
   const upgrades: FleetAction[] = [
@@ -177,7 +179,10 @@ function actionsFor(
       label:
         facilities.length === 1 && coalRepowerInProgress(facilities[0])
           ? "Cancel conversion"
-          : "Cancel upgrade",
+          : facilities.length === 1 &&
+              facilities[0].upgradeInProgress?.upgrade === "renewal"
+            ? "Cancel retrofit"
+            : "Cancel upgrade",
       facilities: facilities.filter(
         (f) =>
           !!f.upgradeInProgress &&
@@ -199,7 +204,8 @@ function actionsFor(
         (f) =>
           f.yearsToBuildLeft <= 0 &&
           !f.saleRestricted &&
-          !coalRepowerInProgress(f),
+          !coalRepowerInProgress(f) &&
+          f.upgradeInProgress?.upgrade !== "renewal",
       ),
       confirm: true,
     },

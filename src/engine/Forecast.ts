@@ -1,3 +1,4 @@
+import { completeRenewal } from "../helpers/FacilityRenewal";
 import { expansionRetentionBaseline } from "../helpers/Expansion";
 import { completeGasConversion } from "../helpers/GasConversion";
 import {
@@ -61,6 +62,8 @@ function completeForecastConversion(
   };
   if (isCoalRepower(project.upgrade)) {
     if (!completeCoalRepower(facility, context, project)) return false;
+  } else if (project.upgrade === "renewal") {
+    completeRenewal(facility, project);
   } else if (
     project.upgrade === "combinedCycle" &&
     facility.gasCycle === "simple"
@@ -94,7 +97,9 @@ function advanceForecastConversions(
     }
     if (
       minute < work.completesMinute ||
-      (!repower && work.upgrade !== "combinedCycle")
+      (!repower &&
+        work.upgrade !== "combinedCycle" &&
+        work.upgrade !== "renewal")
     )
       continue;
     if (
@@ -356,7 +361,9 @@ export function reforecastSupply(
     const project = facility.upgradeInProgress;
     const repower = isCoalRepower(project?.upgrade);
     const conversionMinute =
-      project?.upgrade === "combinedCycle" || repower
+      project?.upgrade === "combinedCycle" ||
+      project?.upgrade === "renewal" ||
+      repower
         ? project?.completesMinute
         : undefined;
     const converted =

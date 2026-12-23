@@ -1422,6 +1422,54 @@ test.each([false, true])(
     expect(after.cash).toBeCloseTo(before.cash - quotedCost);
     expect(after.expensesOM).toBeCloseTo(before.expensesOM + quotedCost);
     expect(after.netWorth).toBeLessThanOrEqual(before.netWorth + 0.01);
+    const pending = world.grids[0].facilities.find((f) => f.id === wind.id)!;
+    expect(pending.upgradeInProgress).toMatchObject({
+      upgrade: "renewal",
+      cost: quotedCost,
+    });
+    expect(pending.renewal).toBeUndefined();
+    const reopened = hydrateWorld(checkpointWorld(world));
+    expect(
+      reopened.grids[0].facilities.find((f) => f.id === wind.id)
+        ?.upgradeInProgress,
+    ).toEqual(pending.upgradeInProgress);
+    expect(
+      command(reopened, 0, {
+        kind: "action",
+        name: "renewFacility",
+        payload: { facilityId: wind.id, quotedCost },
+      }),
+    ).toBeDefined();
+    expect(
+      command(reopened, 0, {
+        kind: "action",
+        name: "cancelRetrofit",
+        payload: wind.id,
+      }),
+    ).toBeUndefined();
+    expect(currentTick(reopened.grids[0])!.cash).toBeCloseTo(before.cash);
+    expect(
+      reopened.grids[0].facilities.find((f) => f.id === wind.id)
+        ?.upgradeInProgress,
+    ).toBeUndefined();
+    // The second same-tick start aggregates its purchase receipt rather than
+    // creating another key. Both settled cash and O&M must reflect the delta.
+    expect(
+      command(reopened, 0, {
+        kind: "action",
+        name: "renewFacility",
+        payload: { facilityId: wind.id, quotedCost },
+      }),
+    ).toBeUndefined();
+    expect(currentTick(reopened.grids[0])!.cash).toBeCloseTo(
+      before.cash - quotedCost,
+    );
+    expect(currentTick(reopened.grids[0])!.expensesOM).toBeCloseTo(
+      before.expensesOM + quotedCost,
+    );
+    expect(hydrateWorld(checkpointWorld(reopened)).grids[0].facilities).toEqual(
+      reopened.grids[0].facilities,
+    );
   },
 );
 

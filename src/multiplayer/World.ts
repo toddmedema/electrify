@@ -302,8 +302,8 @@ function commandResult(before: GameType, after: GameType): GameType {
             customers: updated.customers,
           }
         : {};
-    const previousReceipts = new Set(
-      before.worldEvents.occurrences.map((event) => event.key),
+    const previousReceipts = new Map(
+      before.worldEvents.occurrences.map((event) => [event.key, event]),
     );
     // Reforecasting estimates customer sales and peer energy again, but a response's new
     // receipts are actual company transfers. Retain those transfers in the settled frame so
@@ -311,15 +311,26 @@ function commandResult(before: GameType, after: GameType): GameType {
     const transfers = after.worldEvents.occurrences.reduce(
       (sum, event) => {
         if (
-          previousReceipts.has(event.key) ||
+          (previousReceipts.has(event.key) &&
+            !(
+              event.attributes.retrofit === true &&
+              event.attributes.upgrade === "renewal"
+            )) ||
           event.startsMinute !== after.date.minute ||
           (event.attributes.scenarioChoice !== true &&
             event.attributes.ruleEvent !== true &&
             event.attributes.retrofit !== true)
         )
           return sum;
-        sum.grant += Number(event.attributes.upfrontGrant ?? 0);
-        sum.cost += Number(event.attributes.cost ?? 0);
+        const previous = previousReceipts.get(event.key);
+        // Same-tick repeated renewal/cancel actions update a single paired
+        // receipt. Reconcile only its new transfer, not the full lifetime total.
+        sum.grant +=
+          Number(event.attributes.upfrontGrant ?? 0) -
+          Number(previous?.attributes.upfrontGrant ?? 0);
+        sum.cost +=
+          Number(event.attributes.cost ?? 0) -
+          Number(previous?.attributes.cost ?? 0);
         return sum;
       },
       { grant: 0, cost: 0 },
