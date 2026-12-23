@@ -59,7 +59,9 @@ test("forecast refresh leaves chart dates and navigation readable", async ({
   const zoom = toolbar.getByRole("button", { name: "Zoom in" });
   await expect(zoom).toBeEnabled();
   await page.getByRole("button", { name: "fast speed", exact: true }).click();
-  await expect(toolbar.getByText("Updating…", { exact: true })).toBeVisible();
+  await expect(
+    toolbar.locator('.insightsForecastStatus [role="progressbar"]'),
+  ).toBeVisible();
   await page.getByRole("button", { name: "pause", exact: true }).click();
 
   for (let step = 0; step < 5; step++) await zoom.click();
@@ -71,7 +73,7 @@ test("forecast refresh leaves chart dates and navigation readable", async ({
 
   const expectRefreshFits = async (navigation: Locator) => {
     await expect(
-      navigation.getByText("Updating…", { exact: true }),
+      navigation.locator('.insightsForecastStatus [role="progressbar"]'),
     ).toBeVisible();
     await expect(navigation.getByLabel(/Displayed date range/)).toBeInViewport({
       ratio: 1,
@@ -105,7 +107,7 @@ test("forecast refresh leaves chart dates and navigation readable", async ({
     window.dispatchEvent(new Event("release-forecast-refreshes")),
   );
   await expect(
-    expandedToolbar.getByText("Updating…", { exact: true }),
+    expandedToolbar.locator('.insightsForecastStatus [role="progressbar"]'),
   ).toBeHidden();
 });
 
@@ -672,9 +674,14 @@ for (const theme of ["light"] as const) {
       const date = element
         .querySelector('[aria-label^="Displayed date range:"]')!
         .getBoundingClientRect();
+      // At phone widths the date owns the row, so the status keeps its slot below it and
+      // the date's center sits half the reserved slot's height above the buttons'. Above
+      // that width the spinner shares the date's row, so the centers must still align.
+      const compact = element.getBoundingClientRect().width <= 700;
       return {
         center: date.y + date.height / 2,
-        targetSize: element.getBoundingClientRect().width <= 700 ? 44 : 40,
+        targetSize: compact ? 44 : 40,
+        rowTolerance: compact ? 8 : 1,
         buttons: Array.from(
           element.querySelectorAll(".insightsViewportButtons button"),
           (button) => {
@@ -689,7 +696,7 @@ for (const theme of ["light"] as const) {
       expect(
         Math.abs(button.center - controls.center),
         "date range and navigation buttons share one row",
-      ).toBeLessThanOrEqual(1);
+      ).toBeLessThanOrEqual(controls.rowTolerance);
       expect(button.width).toBe(controls.targetSize);
       expect(button.height).toBe(controls.targetSize);
     }
