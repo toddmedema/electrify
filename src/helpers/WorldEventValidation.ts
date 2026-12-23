@@ -1,5 +1,9 @@
 import { MINUTES_PER_MONTH } from "./DateTime";
-import type { ActiveWorldEventType, FacilityOperatingType } from "../Types";
+import type {
+  ActiveWorldEventType,
+  FacilityOperatingType,
+  TickPresentFutureType,
+} from "../Types";
 import { validRuleTargetBindings } from "./ScenarioRuleValidation";
 /** Resolved physical route availability shared by saved events and forecast ticks. */
 export function validTransmissionCapacityLimits(value: unknown): boolean {
@@ -191,7 +195,9 @@ export function validRenewalRefunds(
   occurrences: readonly ActiveWorldEventType[],
   minute: number,
   facilities: readonly FacilityOperatingType[],
+  timeline: readonly TickPresentFutureType[],
 ): boolean {
+  const transfers = new Map<number, number>();
   const paid = new Map<string, { amount: number; minute: number }>();
   const refunded = new Map<string, { amount: number; current: boolean }>();
   const keys = new Set<string>();
@@ -220,6 +226,11 @@ export function validRenewalRefunds(
       )
     )
       return false;
+    if (event.startsMinute >= (timeline[0]?.minute ?? minute))
+      transfers.set(
+        event.startsMinute,
+        (transfers.get(event.startsMinute) ?? 0) + cost,
+      );
     if (cost > 0) {
       if (
         event.key !==
@@ -249,6 +260,15 @@ export function validRenewalRefunds(
     )
   )
     return false;
+  // Receipts can outlive last month's timeline. Reconcile every retained
+  // settlement, including a cancellation with no project left to re-price.
+  for (const tick of timeline) {
+    const booked = tick.expensesRenewal;
+    if (booked !== undefined && !Number.isSafeInteger(booked)) return false;
+    if ((booked ?? 0) !== (transfers.get(tick.minute) ?? 0)) return false;
+    transfers.delete(tick.minute);
+  }
+  if (transfers.size) return false;
   const pending = new Map<string, number>(
     facilities.flatMap((facility) => {
       const work = facility.upgradeInProgress;

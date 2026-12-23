@@ -224,6 +224,9 @@ it("cancels and restarts a retrofit without granting any renewal or duplicate ca
     plant.renewal,
   );
   expect(reducer(canceled, cancelRetrofit(plant.id))).toBe(canceled);
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(canceled)))),
+  ).not.toBeNull();
   const restarted = reducer(canceled, renewFacility(request));
   expect(currentTick(restarted)!.cash).toBeCloseTo(currentTick(paid)!.cash);
   const receipts = restarted.worldEvents.occurrences.filter(
@@ -263,6 +266,15 @@ it("rejects a canceled renewal copied onto accounts that never paid for it", () 
   const forged = JSON.parse(JSON.stringify(serializeSave(unpaid)));
   forged.game.worldEvents.occurrences = saved.game.worldEvents.occurrences;
   expect(parseSave(forged) === null).toBe(true);
+
+  // Even a posted reversal needs its debit while the purchase tick is retained.
+  expect(currentTick(saved.game)!.expensesRenewal).toBe(-quotedCost);
+  const debit = saved.game.timeline.find(
+    (tick: { minute: number }) => tick.minute === game.date.minute,
+  );
+  expect(debit.expensesRenewal).toBe(quotedCost);
+  delete debit.expensesRenewal;
+  expect(parseSave(saved)).toBeNull();
 });
 
 it("keeps storage energy and loans while capping charge and discharge power during renewal", () => {

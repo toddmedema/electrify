@@ -87,6 +87,7 @@ export function applyRenewFacility(state: GameType, payload: unknown): boolean {
   now.cash -= cost;
   now.netWorth -= cost;
   now.expensesOM += cost;
+  now.expensesRenewal = (now.expensesRenewal ?? 0) + cost;
   facility.lifetimeExpenses += cost;
   recordRetrofitTransaction(state, facility.id, "renewal", cost);
   logGameEvent(
@@ -220,6 +221,8 @@ export function applyCancelRetrofit(
   if (!repower) {
     now.netWorth += refund;
     now.expensesOM -= refund;
+    if (upgrade.upgrade === "renewal")
+      now.expensesRenewal = (now.expensesRenewal ?? 0) - refund;
     facility.lifetimeExpenses = (facility.lifetimeExpenses || 0) - refund;
     recordRetrofitTransaction(
       state,

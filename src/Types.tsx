@@ -456,6 +456,8 @@ export type TickPresentFutureType = Partial<FuelPricesType> &
     agreementUsefulValues?: Record<string, number>;
     /** Already settled on this frame and retained across no-elapsed forecasts. */
     expensesExpansionInterest?: number;
+    /** Net overhaul payments already booked in this tick's O&M, including reversals. */
+    expensesRenewal?: number;
     /** This frame's payment for committed energy that was not imported. */
     agreementUnusedExpenses?: number;
     /** Closing minimum payments keyed by the elapsed month they settle. */
