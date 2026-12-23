@@ -231,6 +231,10 @@ for interpreting the GRWL lines include the [Delaware Estuary report](https://ww
 [Hải Phòng waterways](https://en.haiphong.gov.vn/social-and-natural-conditions/rivers-335493)
 and [Bago River survey](https://openjicareport.jica.go.jp/pdf/12304598_01.pdf#page=142).
 
+Co-op boards with tiles wider than 10 km can't resolve these channels, so they keep
+reading the sea that was there (`CITY_MAP_CHANNELS` in `src/data/PhysicalSoloWater.ts`). Add
+new city-map channels to that list too.
+
 Run `node scripts/generate-solo-physical-water.cjs --refine-layout` to reapply the
 corrections without a full resample. The generated `refined` index lists the locally
 changed cells per region, including both ends of changed water faces and any removed
