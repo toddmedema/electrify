@@ -856,6 +856,10 @@ function validRegionalAgreementMeters(
     (sum, line) => sum + line.capacityW,
     0,
   );
+  // Published utility snapshots can supply the home portfolio over an inherited
+  // interface until an operating intertie takes its place (see agreementSupplyOffers).
+  const inheritedHome =
+    market && !regionalContractLine(game, market.home.corridorId);
   const numeric = (n: unknown) =>
     typeof n === "number" && Number.isFinite(n) && n >= 0;
   return game.timeline.every((tick) => {
@@ -871,6 +875,7 @@ function validRegionalAgreementMeters(
       eligible.map((receipt) => [receipt.id, receipt.capacityW]),
     );
     let inheritedCapacity = 0;
+    let homeCapacity = 0;
     for (const { source, utility, acquired } of inherited) {
       if (!market || acquired > tick.minute || source.balancing) continue;
       const year = getDateFromMinute(
@@ -881,7 +886,10 @@ function validRegionalAgreementMeters(
         entitlementCapacityAt(market, source, year) * source.deliverability;
       if (watts > 0) limits.set(source.id, watts);
       if (utility.id !== market.home.id) inheritedCapacity += watts;
+      else homeCapacity += watts;
     }
+    if (market && inheritedHome)
+      inheritedCapacity += Math.min(homeCapacity, market.home.sourceInterfaceW);
     const signedCapacity = [...limits.values()].reduce(
       (sum, watts) => sum + watts,
       0,

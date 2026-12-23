@@ -1140,8 +1140,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         </p>
         <p>
           In <strong>Fleet</strong>, the Agreements section shows current
-          imports and exports and how much power each agreement supplies. Drag a
-          row higher to use that supply first.
+          imports and exports and how much power each agreement supplies.
+          Inherited and long-term supply come first. Firm and seasonal supply
+          cover shortages. Within each group, drag a row higher to use that
+          supply first.
         </p>
         <p>
           Where available, open{" "}
@@ -1152,9 +1154,9 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           and capacities. Manage approved interties in <strong>Fleet</strong>.
         </p>
         <p>
-          Choose one offer per operating intertie. You pay the monthly minimum
-          even if you use less. Firm and long-term agreements prevent you from
-          pausing the intertie until they end.
+          Choose one offer per operating intertie. Firm and long-term agreements
+          have a monthly energy minimum. You pay for it even if you use less,
+          and you can’t pause the intertie until the agreement ends.
         </p>
         <ul>
           <li>

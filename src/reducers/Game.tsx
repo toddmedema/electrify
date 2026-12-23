@@ -834,8 +834,10 @@ export const gameSlice = createSlice({
       if (
         LEGACY_GENERATIONS[nextIndex].startYear >= 1962 &&
         !state.transmission
-      )
+      ) {
         state.transmission = emptyTransmissionState();
+        if (canUseRegionalContracts(state)) state.regionalContracts = true;
+      }
       initializeGameObjectiveProgress(state);
       delete state.runIdentity;
       delete state.challenge;

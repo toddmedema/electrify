@@ -960,7 +960,10 @@ export function* supplyFacilitiesFinancesPhases(
     now.customerBatteryLossWh = batteryBefore.lossWh + batteryAfter.lossWh;
   }
   let grossLocalSupplyW =
-    supply - (peer?.importedW || 0) + (peer?.exportedW || 0);
+    supply -
+    entitlementDeliveredW -
+    (peer?.importedW || 0) +
+    (peer?.exportedW || 0);
   const peerStorageImportedW = peer?.storageImportedW || 0;
   const localSupplyW =
     supply - charge - peerStorageImportedW - batteryAfter.gridChargeW;
