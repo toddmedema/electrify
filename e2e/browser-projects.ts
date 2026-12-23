@@ -95,6 +95,7 @@ const minimumPhone = {
     "modal-layout",
     "multiline-text",
     "project-build",
+    "regional-contracts",
     "regional-map",
     "save-resume",
     "gameplay-polish",

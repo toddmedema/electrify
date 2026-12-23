@@ -37,7 +37,7 @@ const annualPurchases = (months: MonthlyHistoryType[]) => ({
 
 for (const seed of [12345, 1])
   for (const target of ["valley-electric", "ridge-electric"] as const) {
-    it(`${target} seed ${seed}: unprepared supply cannot buy unlimited replacement power after the 2020 coverage loss`, () => {
+    it(`${target} seed ${seed}: with spot buying off, inherited supply falls short after the 2020 coverage loss`, () => {
       const fixture = EXPANSION_BALANCE_CASES.find(
         (item) => item.id === `${target}-unprepared`,
       )!;
@@ -47,7 +47,10 @@ for (const seed of [12345, 1])
         seed,
         // Continue past the acquisition deadline to measure the physical supply failure.
         endOnDecidedObjective: false,
-        scheduledActions: expansionBalanceActions(fixture, seed),
+        scheduledActions: [
+          { month: 0, type: "buying", rule: "NONE" },
+          ...expansionBalanceActions(fixture, seed),
+        ],
       });
       expectNoViolations(result);
       expect(result.finalUtilityExpansion?.acquisitions).toHaveLength(1);
@@ -66,7 +69,9 @@ for (const seed of [12345, 1])
       expect(purchasesBefore.marketMeanMW).toBeCloseTo(0, 6);
       expect(purchasesAfter.marketMeanMW).toBeCloseTo(0, 6);
       expect(purchasesAfter.cost).toBeGreaterThan(0);
-      expect(result.finalTransmissionLines).toEqual([]);
+      expect(
+        result.finalTransmissionLines.map((line) => line.corridorId),
+      ).toEqual(["vt-champlain-regional"]);
       evidence.push({
         seed,
         target,

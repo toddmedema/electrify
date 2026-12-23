@@ -17,6 +17,7 @@ import {
 } from "../data/LegacyCampaign";
 import { initializeLegacyCampaign } from "../helpers/LegacyCampaign";
 import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { canUseRegionalContracts } from "../helpers/RegionalPowerContracts";
 import {
   acquireUtility,
   acceptPowerAgreement,
@@ -359,6 +360,7 @@ export const gameSlice = createSlice({
       delete state.tutorialIntertieStress;
       delete state.utilityExpansion;
       delete state.municipalUtilities;
+      delete state.regionalContracts;
       delete state.policies;
       delete state.policyPause;
       const a = action.payload;
@@ -492,6 +494,8 @@ export const gameSlice = createSlice({
       state.transmission = intertiesEnabledForScenario(scenario, a.location)
         ? emptyTransmissionState()
         : undefined;
+      if (!a.territorialStart && canUseRegionalContracts(state))
+        state.regionalContracts = true;
       state.timeline = generateNewTimeline(
         state,
         startingCash,
@@ -663,9 +667,14 @@ export const gameSlice = createSlice({
 
       if (state.transmission) {
         state.transmission.lines = (
-          a.startingInterties ??
-          scenario.startingInterties ??
-          []
+          a.startingInterties ?? [
+            ...new Set([
+              ...(scenario.startingInterties ?? []),
+              ...(scenario.startingAgreements
+                ? [scenario.startingAgreements.corridorId]
+                : []),
+            ]),
+          ]
         ).map((corridorId, index) => {
           const quote = effectiveCorridor(
             corridorId,
@@ -825,8 +834,10 @@ export const gameSlice = createSlice({
       if (
         LEGACY_GENERATIONS[nextIndex].startYear >= 1962 &&
         !state.transmission
-      )
+      ) {
         state.transmission = emptyTransmissionState();
+        if (canUseRegionalContracts(state)) state.regionalContracts = true;
+      }
       initializeGameObjectiveProgress(state);
       delete state.runIdentity;
       delete state.challenge;

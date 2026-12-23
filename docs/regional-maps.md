@@ -84,9 +84,45 @@ and scenarios with authored markets keep their existing boards.
 
 ### Authored markets
 
-A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Trade lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. On a board with too little land, a town or plant fills in the nearest free hex. The home city's wired urban area stops at a competitor's town and plants.
+A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Agreements lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. On a board with too little land, a town or plant fills in the nearest free hex. The home city's wired urban area stops at a competitor's town and plants.
 
 Competitor tiles can't be connected. They stay the competitor's until the company buys the utility: connected land beside any of its tiles lets **Acquire** confirm. The purchase moves the town, plants and customers to the company, and those tiles join its border. The deal's terms come from the scenario's data; see [Across the Valley](across-the-valley.md). No engine code names a scenario.
+
+### Agreements
+
+In new solo regional games, an existing, operating intertie makes three modeled agreements
+available. The contract reserves at most 35% of the smaller of that corridor's rating and its
+neighboring supply allocation; weather-adjusted physical delivery remains finite. The quoted
+maximum is 95% of that reserved block. These are commercial game assumptions rather than
+historical contracts. They rely on the same regional price trajectories, hourly/seasonal supply
+shapes, line derates and import emissions used by spot power.
+
+- **Seasonal surplus:** 80% of spot when signed, indexed to inflation. Delivery follows the
+  neighbor's seasonal and hourly availability, and adds no firm reserve.
+- **Firm supply:** 125% of the signing spot price, indexed to inflation. A 10% monthly minimum
+  pays for reserved access; unused accessible headroom can contribute to reserve. An outage or regional scarcity can still
+  reduce physical delivery.
+- **Long-term supply:** 95% of signing spot, indexed to inflation and discounted by term.
+  At least three years; pays for 70% of available energy each month even when less is used.
+  Firm and long-term contracted lines cannot be paused while committed.
+
+Long-term imports serve demand before dispatchable plants; seasonal and firm agreements fill
+residual shortfalls before optional spot purchases. One product may occupy the corridor at a
+time, and contracts and spot imports share the same physical line and regional market budget.
+Terms end by the end of the run. Saves with an existing transmission network and no regional contract marker
+keep their original catalog. When a Legacy campaign first opens transmission in 1962, it
+starts with regional agreements even if you resumed a save from before that opening.
+Across the Valley and Mission 7 use the same offers and spot controls.
+Wildfire Emergency applies the same outage limits to agreements and spot imports. Co-op keeps its peer trading rules.
+
+A scenario can set `startingAgreements` without declaring competitors. Set `corridorId` to
+the opening intertie and list the inherited purchases in `purchases`. The line starts in
+service. These purchases share its capacity with spot power and one new agreement.
+Each purchase has a unique ID, name, nominal watts, deliverability and price per MWh in
+opening-year dollars. Set `indexedPrice: true` to apply only inflation to that rate. Otherwise
+the inherited price is a ceiling subject to the term discount and spot price. Set `endYear`
+for a January expiry, or use `reductionYear` and `reducedNominalW` for a partial step down.
+The original dates stay in effect when the player acquires a utility.
 
 ## Tutorials
 

@@ -3,6 +3,7 @@ import {
   GAME_TO_REAL_YEARS,
   TICKS_PER_HOUR,
   TICKS_PER_YEAR,
+  YEARS_PER_TICK,
 } from "../Constants";
 import { getInflationIndex } from "../data/Economy";
 import { DEMAND_TYPES } from "../data/DemandProfiles";
@@ -188,7 +189,9 @@ it.each(["valley-electric", "ridge-electric"] as const)(
         (t) => !Object.prototype.hasOwnProperty.call(t, "areaTicks"),
       ),
     ).toBe(true);
-    expect(bought.transmission!.lines).toEqual([]);
+    expect(bought.transmission!.lines.map((line) => line.corridorId)).toEqual([
+      "vt-champlain-regional",
+    ]);
     expect(ownedUtility(bought, targetId)).toBe(true);
     expect(acquisitionQuote(bought, targetId)).toBeUndefined();
   },
@@ -227,13 +230,13 @@ it("serves acquired customers and obligations from the common pool without wires
   expect(ownedUtility(noWire, "ridge-electric")).toBe(true);
 });
 
-it("removes the acquired external pool and cannot resell unused source rights", () => {
+it("retains the regional intertie but cannot resell unused source rights", () => {
   const game = buy(ready());
   game.facilities = [];
   currentTick(game)!.customers = 1;
   const forecast = generateForecastTimeline(game, currentTick(game)!.cash, 1);
   expect(
-    forecast.every((t) => t.transmissionCapacityW === 0 && t.exportedW === 0),
+    forecast.every((t) => t.transmissionCapacityW! > 0 && t.exportedW === 0),
   ).toBe(true);
   expect(
     forecast.every(
@@ -262,18 +265,32 @@ it("keeps corporate debt after plant sales and never writes impaired network val
   ).toBeCloseTo(network.initialValue * 0.75 * 0.8, 4);
 });
 
-it("rejects obsolete line mutations after utility acquisition", () => {
+it("keeps intertie construction and pause available after utility acquisition", () => {
   const game = buy(ready());
+  const openingLine = game.transmission!.lines.find(
+    (line) => line.corridorId === "vt-champlain-regional",
+  )!;
+  expect(reducer(game, togglePauseTransmissionLine(openingLine.id))).toBe(game);
+  const corridorId = "vt-champlain-valley";
+  const built = copyOfficialGame(
+    reducer(game, buildTransmissionLine({ corridorId, financed: true })),
+  );
+  const line = built.transmission!.lines.find(
+    (item) => item.corridorId === corridorId,
+  )!;
+  expect(line.yearsToBuildLeft).toBeGreaterThan(0);
+  // Exercise commissioning on the last construction tick.
+  line.yearsToBuildLeft = YEARS_PER_TICK;
+  tickState(built);
+  expect(line.yearsToBuildLeft).toBe(0);
+  const paused = reducer(built, togglePauseTransmissionLine(line.id));
   expect(
-    reducer(
-      game,
-      buildTransmissionLine({
-        corridorId: "vt-champlain-valley",
-        financed: true,
-      }),
-    ),
-  ).toEqual(game);
-  expect(reducer(game, togglePauseTransmissionLine(1))).toEqual(game);
+    paused.transmission!.lines.find((item) => item.id === line.id)?.paused,
+  ).toBe(true);
+  expect(
+    paused.transmission!.lines.find((item) => item.id === openingLine.id)
+      ?.paused,
+  ).toBeFalsy();
 });
 
 it("ordinary builds join the common fleet and forecasts leave the live company untouched", () => {
