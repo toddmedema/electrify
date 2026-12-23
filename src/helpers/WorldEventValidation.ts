@@ -5,6 +5,7 @@ import type {
   TickPresentFutureType,
 } from "../Types";
 import { validRuleTargetBindings } from "./ScenarioRuleValidation";
+import { isRetrofitRefund } from "./RetrofitReceipts";
 /** Resolved physical route availability shared by saved events and forecast ticks. */
 export function validTransmissionCapacityLimits(value: unknown): boolean {
   return (
@@ -84,6 +85,8 @@ export function validWorldEvent(value: unknown): boolean {
   }
   if (
     NON_NEGATIVE_ATTRIBUTES.some((key) => {
+      // The one negative the reducer records; validRetrofitRefunds matches it to its charge.
+      if (key === "cost" && isRetrofitRefund(value)) return false;
       const amount = attributes[key];
       return (
         amount !== undefined &&
