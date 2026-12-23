@@ -663,12 +663,17 @@ it("updates the remaining connection duration while a project review stays open"
   const route = multiplayerClaimQuotes(buying).find(
     ({ purchases }) => purchases.length === 2,
   )!;
-  const game = at(withMultiplayerProjectClaims(buying, route.purchases), 1);
+  // A resumed older order may have an explicit upstream delay.
+  const delayed = buying.date.minute + 4 * MINUTES_PER_MONTH;
+  const claims = route.purchases.map((step, i) =>
+    i === 0 ? step : { ...step, connectionMinute: delayed },
+  );
+  const game = at(withMultiplayerProjectClaims(buying, claims), 1);
   const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
   const target = multiplayerClaimQuotes(game).find(
     ({ tileId, purchases, connectionMinute }) =>
       purchases.length === 1 &&
-      connectionMinute === route.connectionMinute &&
+      connectionMinute === delayed &&
       !!projectSiteQuote(game, project, tileId).facility,
   )!;
   const store = reviewProject(game, project, target.tileId);

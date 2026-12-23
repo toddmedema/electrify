@@ -866,9 +866,9 @@ it("starts construction along the inspected route and keeps building locked", ()
   expect(currentTick(store.getState().game)!.cash).toBe(before - quote.price);
   expect(ownsRegionalTile(store.getState().game, tile.id)).toBe(true);
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(quote.buildMonths).toBe(6);
+  expect(quote.buildMonths).toBe(2);
   expect(surface()).toHaveTextContent(
-    "Connection under construction · Connects Jul 2005",
+    "Connection under construction · Connects Mar 2005",
   );
   expect(
     within(surface()).queryByRole("button", { name: "Build here" }),

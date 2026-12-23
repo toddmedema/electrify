@@ -14,6 +14,7 @@ import { customerBatteryFleet } from "./CustomerBatteries";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { currentTick } from "./GameSelectors";
 import { emptyPolicies, programCustomers } from "./Policies";
+import { projectMapSites, projectReview } from "./ProjectBuild";
 import { regionalConnectionQuotes } from "./RegionalConnections";
 import { regionalMapViews } from "./RegionalMap";
 import { validTerritoryNetwork } from "./TerritoryValidation";
@@ -60,6 +61,79 @@ it.each([
     );
   },
 );
+
+it("bills three Intern towers but energizes a route in one month, together or separately", () => {
+  const initial = valley();
+  const sites = projectMapSites(
+    initial,
+    { name: "Solar", fuel: "Sun", peakW: 1e6 },
+    regionalMapViews(initial),
+  );
+  const site = [...sites.values()].find(
+    ({ connection }) => connection?.purchases.length === 3,
+  )!;
+  const route = site.connection!;
+  const review = projectReview(initial, site, false);
+  const id = site.tile.id;
+  const split = route.purchases.reduce(
+    (game, step) => connect(game, step.tileId),
+    initial,
+  );
+  const together = connect(initial, id);
+  expect(together.regionalConnections).toEqual(split.regionalConnections);
+  expect(currentTick(together)!.cash).toBeCloseTo(currentTick(split)!.cash, 5);
+  expect(route.buildMonths).toBe(1);
+  expect(review.connects?.minute).toBe(MINUTES_PER_MONTH);
+  const order = buildFacility({
+    facility: site.facility,
+    financed: false,
+    tileId: id,
+    reviewKey: review.buildKey,
+    connectionQuoteKey: route.quoteKey,
+  });
+  const partial = connect(initial, route.purchases[0].tileId);
+  expect(gameReducer(partial, order)).toBe(partial);
+  expect(view(partial, id).owned).toBe(false);
+  const built = gameReducer(initial, order);
+  expect(currentTick(built)!.cash).toBeCloseTo(
+    currentTick(split)!.cash - site.facility.buildCost,
+    5,
+  );
+  expect(built.regionalConnections).toEqual(split.regionalConnections);
+  const game = cloneDeep(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(built))))!.game,
+  );
+  const plant = game.facilities.find((f) => f.tileId === id)!;
+  advanceTo(game, MINUTES_PER_MONTH - TICK_MINUTES);
+  expect(view(game, id).developed).toBe(false);
+  expect(plant.minuteOperational).toBeUndefined();
+  tickState(game);
+  expect(view(game, id).developed).toBe(true);
+  expect(plant.minuteOperational).toBeUndefined();
+  const now = currentTick(game)!;
+  let forecast: number | undefined;
+  generateForecastTimeline(
+    game,
+    now.cash,
+    now.customers,
+    Math.ceil((review.online.minute - game.date.minute) / TICK_MINUTES) + 2,
+    TICK_MINUTES,
+    (state) => {
+      forecast ??= state.facilities.find(
+        (f) => f.id === plant.id,
+      )?.minuteOperational;
+    },
+  );
+  expect(plant.minuteOperational).toBeUndefined();
+  advanceTo(game, review.online.minute);
+  expect(plant.minuteOperational).toBeGreaterThan(MINUTES_PER_MONTH);
+  expect(plant.minuteOperational).toBe(forecast);
+  expect(
+    parseSave(
+      JSON.parse(JSON.stringify(serializeSave(game))),
+    )?.game.facilities.find((f) => f.id === plant.id)?.minuteOperational,
+  ).toBe(plant.minuteOperational);
+});
 
 it("starts a queued connection from a pending claim and unlocks construction at its own scheduled minute", () => {
   const initial = valley();

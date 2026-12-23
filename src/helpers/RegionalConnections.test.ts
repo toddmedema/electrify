@@ -215,10 +215,7 @@ describe("connecting tiles in every scenario", () => {
     );
     for (const quote of quotes.values())
       expect(quote.buildMonths).toBe(
-        quote.purchases.length *
-          { Intern: 1, Employee: 2, Manager: 3, VP: 4, CEO: 6 }[
-            game.difficulty
-          ],
+        { Intern: 1, Employee: 2, Manager: 3, VP: 4, CEO: 6 }[game.difficulty],
       );
   });
 
@@ -290,7 +287,7 @@ describe("connecting tiles in every scenario", () => {
     },
   );
 
-  it("buys the shortest route with the plant and adds every segment to cost and time", () => {
+  it("buys the shortest route with the plant and charges every segment for one shared construction interval", () => {
     const game = richGame(createGame({ scenarioId: 115, seed: 12345 }));
     const id = "frontier:-5:1";
     const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;

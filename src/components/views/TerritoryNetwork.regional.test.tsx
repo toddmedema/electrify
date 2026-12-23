@@ -211,7 +211,7 @@ it("shows Connect in an unconnected tile's inspector and starts its construction
   const connect = within(dialog).getByRole("button", { name: /^Connect \(/ });
   expect(connect).toBeEnabled();
   expect(
-    within(dialog).getByText(/3 tiles · 6 months to connect$/),
+    within(dialog).getByText(/3 tiles · 2 months to connect$/),
   ).toBeVisible();
   fireEvent.click(connect);
   expect(
