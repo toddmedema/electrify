@@ -53,6 +53,13 @@ export function regionalConnectionQuotes(
     return result;
   const duration = tileConnectionDuration(game.difficulty);
   const byId = new Map(views.map(({ tile }) => [tile.id, tile]));
+  // A lesson's compact map shows part of the board, and a route can leave it.
+  let board: typeof byId | undefined;
+  const tileAt = (id: TerritoryTileId) =>
+    byId.get(id) ??
+    (board ??= new Map(
+      regionalMapViews(game).map(({ tile }) => [tile.id, tile]),
+    )).get(id)!;
   const remaining =
     MAX_REGIONAL_CONNECTIONS - (game.regionalConnections?.length ?? 0);
   const candidates =
@@ -64,7 +71,7 @@ export function regionalConnectionQuotes(
   for (const { tile, route } of candidates) {
     if (!route || route.tileIds.length > remaining) continue;
     const quote = quoteRoute(route, game.date.minute, duration, (tileId) => {
-      const step = byId.get(tileId)!;
+      const step = tileAt(tileId);
       const connectionDistance = Math.max(1, hexDistance(CITY, step));
       return {
         connectionDistance,

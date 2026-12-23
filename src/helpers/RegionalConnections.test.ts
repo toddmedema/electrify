@@ -4,6 +4,7 @@ import { createNextState } from "@reduxjs/toolkit";
 import { hexRadius, REGIONAL_MAP_RADIUS } from "../data/RegionalGeography";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
+import { guidedMapViews } from "../data/TutorialMap";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
@@ -88,6 +89,18 @@ describe("connecting tiles in every scenario", () => {
       expect(bought).not.toBe(game);
       expect(ownsMapTile(bought, quote.tileId)).toBe(true);
       expect(currentTick(bought)!.cash).toBeCloseTo(cash - quote.price, 2);
+    },
+  );
+
+  it.each(everyScenario.filter(({ guidedMap }) => guidedMap))(
+    "prices $name's compact lesson map when a route leaves the view",
+    (scenario) => {
+      const game = richGame(createGame({ scenarioId: scenario.id, scenario }));
+      const board = regionalMapViews(game);
+      const shown = guidedMapViews(board);
+      const full = regionalConnectionQuotes(game, board);
+      for (const [tileId, quote] of regionalConnectionQuotes(game, shown))
+        expect(quote).toEqual(full.get(tileId));
     },
   );
 
