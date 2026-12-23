@@ -458,6 +458,8 @@ export type TickPresentFutureType = Partial<FuelPricesType> &
     expensesExpansionInterest?: number;
     /** Net overhaul payments already booked in this tick's O&M, including reversals. */
     expensesRenewal?: number;
+    /** Net winterization and gas conversion payments posted in this tick's O&M. */
+    expensesRetrofit?: number;
     /** This frame's payment for committed energy that was not imported. */
     agreementUnusedExpenses?: number;
     /** Closing minimum payments keyed by the elapsed month they settle. */

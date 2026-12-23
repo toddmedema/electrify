@@ -522,9 +522,13 @@ function generateTimeline(
     state.timeline[i] = {
       minute: state.date.minute + i * stepMinutes,
       ...(i === 0 &&
-        settledFrame?.minute === state.date.minute &&
-        settledFrame.expensesRenewal !== undefined && {
-          expensesRenewal: settledFrame.expensesRenewal,
+        settledFrame?.minute === state.date.minute && {
+          ...(settledFrame.expensesRenewal !== undefined && {
+            expensesRenewal: settledFrame.expensesRenewal,
+          }),
+          ...(settledFrame.expensesRetrofit !== undefined && {
+            expensesRetrofit: settledFrame.expensesRetrofit,
+          }),
         }),
       supplyW: 0,
       demandW: 0,

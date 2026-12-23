@@ -37,9 +37,8 @@ function retrofitLever(upgrade: FacilityUpgradeType): string {
 }
 
 /**
- * Records a retrofit payment (positive) or refund (negative) as a zero-length occurrence. Like an
- * authored scenario choice, it is booked immediately into this tick, and the occurrence lets a
- * re-forecast from the current tick re-add it to the new frame exactly once.
+ * Keep a receipt for each payment or refund. The tick's posted amount is authoritative
+ * when dispatch reforecasts the frame.
  */
 export function recordRetrofitTransaction(
   state: GameType,
@@ -157,6 +156,7 @@ export function applyRetrofitFacility(
   } else {
     now.netWorth -= cost;
     now.expensesOM += cost;
+    now.expensesRetrofit = (now.expensesRetrofit ?? 0) + cost;
     facility.lifetimeExpenses = (facility.lifetimeExpenses || 0) + cost;
     recordRetrofitTransaction(state, facility.id, upgrade, cost);
     facility.upgradeInProgress = {
@@ -223,6 +223,7 @@ export function applyCancelRetrofit(
     now.expensesOM -= refund;
     if (upgrade.upgrade === "renewal")
       now.expensesRenewal = (now.expensesRenewal ?? 0) - refund;
+    else now.expensesRetrofit = (now.expensesRetrofit ?? 0) - refund;
     facility.lifetimeExpenses = (facility.lifetimeExpenses || 0) - refund;
     recordRetrofitTransaction(
       state,

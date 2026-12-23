@@ -1,4 +1,6 @@
 import cloneDeep from "lodash.clonedeep";
+import { initEconomyFromCsv } from "../data/Economy";
+import { loadSimData } from "../testing/SimData";
 import { TICK_MINUTES } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
 import { coalRepowerQuote } from "../helpers/CoalRepower";
@@ -159,6 +161,28 @@ describe("edited retrofit receipts", () => {
     expect(pair[1].startsMinute).toBe(unpaid.game.date.minute);
     unpaid.game.worldEvents.occurrences.push(...cloneDeep(pair));
     expect(parseSave(unpaid) === null).toBe(true);
+  });
+
+  it("checks both postings and the original charge identity even before prices load", () => {
+    const valid = exported(canceled);
+    initEconomyFromCsv("");
+    try {
+      expect(parseSave(valid)).not.toBeNull();
+      const [charge, refund] = receipts(valid);
+      for (const receipt of [charge, refund]) {
+        const edited = cloneDeep(valid);
+        const tick = edited.game.timeline.find(
+          (t: { minute: number }) => t.minute === receipt.startsMinute,
+        );
+        expect(tick.expensesRetrofit).toBe(receipt.attributes.cost);
+        delete tick.expensesRetrofit;
+        expect(parseSave(edited)).toBeNull();
+      }
+      charge.key = charge.definitionId = "unrelated";
+      expect(parseSave(valid)).toBeNull();
+    } finally {
+      loadSimData(game.location);
+    }
   });
 
   it.each<[string, () => GameType, (save: Save) => void]>([

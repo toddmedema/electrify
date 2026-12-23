@@ -1400,6 +1400,65 @@ test("every difficulty can be chosen and mirrored for a co-op game", () => {
   }
 });
 
+test("co-op keeps ordinary retrofit and renewal settlements separate across a restart", () => {
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        startingYear: 2020,
+        facilities: [
+          { name: "Wind", fuel: "Wind", peakW: 60e6 },
+          { name: "Natural Gas Peaker", fuel: "Natural Gas", peakW: 50e6 },
+        ],
+      },
+    },
+    coopSeats(2),
+    "mixed-retrofits",
+    "first",
+  );
+  const grid = world.grids[0];
+  const wind = grid.facilities.find((f) => f.fuel === "Wind")!;
+  const gas = grid.facilities.find((f) => f.fuel === "Natural Gas")!;
+  wind.minuteOperational = -20 * 12 * MINUTES_PER_MONTH;
+  const quotedCost = retrofitCost(wind, grid)!;
+  const before = currentTick(grid)!;
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "renewFacility",
+      payload: { facilityId: wind.id, quotedCost },
+    }),
+  ).toBeUndefined();
+  const convert = () =>
+    command(world, 0, {
+      kind: "action",
+      name: "retrofitFacility",
+      payload: { facilityId: gas.id, upgrade: "combinedCycle" },
+    });
+  expect(convert()).toBeUndefined();
+  const conversion = world.grids[0].facilities.find((f) => f.id === gas.id)!
+    .upgradeInProgress!.cost;
+  expect(conversion).toBeGreaterThan(0);
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "cancelRetrofit",
+      payload: gas.id,
+    }),
+  ).toBeUndefined();
+  expect(currentTick(world.grids[0])!.expensesOM).toBeCloseTo(
+    before.expensesOM + quotedCost,
+  );
+  expect(convert()).toBeUndefined();
+  const restored = hydrateWorld(checkpointWorld(world)).grids[0];
+  const posted = currentTick(restored)!;
+  expect(posted.expensesOM).toBeCloseTo(
+    before.expensesOM + quotedCost + conversion,
+  );
+  expect(posted.cash).toBeCloseTo(before.cash - quotedCost - conversion);
+});
+
 test.each([false, true])(
   "settles a retrofit once in co-op (one tick in transit: %s)",
   (advance) => {

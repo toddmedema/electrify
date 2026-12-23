@@ -60,8 +60,7 @@ export function validWorldEvent(value: unknown): boolean {
     )
   )
     return false;
-  // Booked monetary attributes are non-negative except for a verified renewal
-  // refund. Its purchase receipt is cross-checked by the save reader.
+  // Only verified retrofit refunds may be negative. The save reader checks their purchases.
   const attributes = value.attributes;
   if (
     attributes.ruleEvent === true &&
@@ -85,15 +84,15 @@ export function validWorldEvent(value: unknown): boolean {
   }
   if (
     NON_NEGATIVE_ATTRIBUTES.some((key) => {
-      // The one negative the reducer records; validRetrofitRefunds matches it to its charge.
-      if (key === "cost" && isRetrofitRefund(value)) return false;
       const amount = attributes[key];
       return (
         amount !== undefined &&
         !(
           finite(amount) &&
           (amount >= 0 ||
-            (key === "cost" && validRenewalRefund(value, attributes)))
+            (key === "cost" &&
+              (isRetrofitRefund(value) ||
+                validRenewalRefund(value, attributes))))
         )
       );
     })
