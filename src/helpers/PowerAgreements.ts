@@ -36,7 +36,6 @@ import {
   REGIONAL_CONTRACT_PRODUCTS,
   regionalContractAvailable,
   regionalContractEndMinute,
-  regionalLineCommissionMinute,
   hasMinimumPurchaseCommitment,
   type RegionalContractProduct,
 } from "./RegionalPowerContracts";
@@ -911,15 +910,8 @@ export function validPowerAgreements(game: GameType): boolean {
   )
     return false;
   if (receipts?.length && !market) return false;
-  if (
-    game.regionalContracts &&
-    game.transmission?.lines.some(
-      (line) =>
-        line.yearsToBuildLeft <= 0 &&
-        regionalLineCommissionMinute(game, line) > game.date.minute,
-    )
-  )
-    return false;
+  // Commissioning is checked with each receipt below. A line no trade relies on keeps the
+  // ordinary line rules.
   if (
     game.regionalContracts &&
     game.transmission?.lines.some(
