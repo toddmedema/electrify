@@ -1,5 +1,6 @@
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS } from "../TerritoryHexGeometry";
+import { BEACH_WIDTH } from "./CoastModels";
 import {
   GROUND_HEX_CORNERS,
   GROUND_RADIUS,
@@ -16,6 +17,11 @@ const FOOTHILL_CORNER_ELEVATION = 0.155;
 const APPROACH_WIDTH = 0.72;
 const APRON_WIDTH = 0.28;
 export const FOOTHILL_APPROACH_SLOPE = 0.27;
+// Relief stays flat past the beach's deeper reaches (and the relief grid's
+// second row), then regains its height. The two together stay under half a
+// tile, so tile centers and far edges keep their elevation.
+const SHORE_FLAT = BEACH_WIDTH + 0.03;
+const SHORE_RISE = 0.23;
 const EDGES = GROUND_HEX_CORNERS.map(([ax, az], edge) => {
   const [bx, bz] = GROUND_HEX_CORNERS[(edge + 1) % HEX_NEIGHBORS.length];
   const [q, r] = HEX_NEIGHBORS[edge];
@@ -42,6 +48,28 @@ export function foothillCorner(
 }
 
 type GroundEdge = { ax: number; az: number; dx: number; dz: number };
+
+/** Distance from a ground point to one tile edge (length GROUND_RADIUS). */
+function edgeDistance({ ax, az, dx, dz }: GroundEdge, x: number, z: number) {
+  const px = x - ax;
+  const pz = z - az;
+  const t = Math.max(0, Math.min(1, 3 * (px * dx + pz * dz)));
+  return Math.hypot(px - dx * t, pz - dz * t);
+}
+
+/** Share of its natural height that relief keeps beside sea-facing edges: none
+ * across the beach, all of it inland. Both sides of a shared edge agree. */
+export function shoreGrade(
+  shores: readonly GroundEdge[],
+  x: number,
+  z: number,
+) {
+  return shores.reduce(
+    (grade, shore) =>
+      grade * smooth((edgeDistance(shore, x, z) - SHORE_FLAT) / SHORE_RISE),
+    1,
+  );
+}
 type FoothillEdge = GroundEdge & {
   nx: number;
   nz: number;
@@ -98,6 +126,7 @@ function hillSurface(site: HillSite | undefined, variant: number) {
   const r = site?.r ?? 0;
   const [worldX, , worldZ] = tilePosition3D({ q, r });
   const grades: (GroundEdge & { width: number })[] = [];
+  const shores: GroundEdge[] = [];
   const foothills: FoothillEdge[] = [];
   for (const [dq, dr] of HILL_NEIGHBORHOOD) {
     if ((dq || dr) && site?.terrainAt.get(`${q + dq},${r + dr}`) !== "hills")
@@ -129,11 +158,12 @@ function hillSurface(site: HillSite | undefined, variant: number) {
         Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) <= 1
       ) {
         grades.push({ ...edge, width: gradeWidth(neighbor) });
+        if (neighbor === "ocean") shores.push(edge);
       }
     }
   }
 
-  const height = (x: number, z: number) => {
+  const inlandHeight = (x: number, z: number) => {
     const wx = x + worldX + variant * 1.27;
     const wz = z + worldZ;
     // A broad wandering ridge carries smaller cross-slopes and shallow swales.
@@ -147,11 +177,8 @@ function hillSurface(site: HillSite | undefined, variant: number) {
       0.016 * Math.sin(9.5 * wx + 6.9 * wz + bend);
     let grade = 1;
     let flatDistance = Infinity;
-    for (const { ax, az, dx, dz, width } of grades) {
-      const px = x - ax;
-      const pz = z - az;
-      const t = Math.max(0, Math.min(1, 3 * (px * dx + pz * dz)));
-      const distance = Math.hypot(px - dx * t, pz - dz * t);
+    for (const { width, ...edge } of grades) {
+      const distance = edgeDistance(edge, x, z);
       flatDistance = Math.min(flatDistance, distance);
       grade *= smooth(distance / (width * (0.94 + 0.12 * bend)));
     }
@@ -196,6 +223,8 @@ function hillSurface(site: HillSite | undefined, variant: number) {
       ? turf * turfShare + (sum / totalWeight) * (1 - turfShare)
       : turf;
   };
+  const height = (x: number, z: number) =>
+    inlandHeight(x, z) * shoreGrade(shores, x, z);
   return { height, foothills };
 }
 

@@ -37,6 +37,7 @@ import type { TerritoryTileView } from "../../../helpers/TerritoryMapState";
 import { HEX_NEIGHBORS, hexWires } from "../TerritoryHexGeometry";
 import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
+import { PALETTE } from "./Palette";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
 import {
@@ -1335,11 +1336,29 @@ test.each(["plains", "hills", "mountain", "forest"] as const)(
     const ground = scene.find(
       ({ id }) => id === `terrain:${shore.tile.id}`,
     )!.model;
-    // The sand appears above the natural land at the seaward edge instead of
-    // being buried beneath the relief. The mountain/hill can still rise inland.
-    expect(surfaceHeight(coast, 0.49, 0)).toBeGreaterThan(
-      surfaceHeight(ground, 0.49, 0, true),
-    );
+    // Dry sand stays in view instead of being buried beneath the relief. The
+    // mountain/hill can still rise inland of an occasional deep reach.
+    const relief = {
+      ...ground,
+      parts: ground.parts.filter(
+        ({ material }) => material === "hill" || material === "mountain",
+      ),
+    };
+    const { positions, normals, colors } = coast.parts[0].mesh;
+    let sand = 0;
+    let buried = 0;
+    for (let i = 0; i < positions.length; i += 9) {
+      if (normals[i + 1] <= 0 || Math.abs(colors[i] - PALETTE.sand[0]) > 1e-4)
+        continue;
+      const [x, y, z] = [0, 1, 2].map(
+        (k) =>
+          (positions[i + k] + positions[i + k + 3] + positions[i + k + 6]) / 3,
+      );
+      sand++;
+      if (surfaceHeight(relief, x, z) > y) buried++;
+    }
+    expect(sand).toBeGreaterThan(10);
+    expect(buried / sand).toBeLessThan(0.1);
   },
 );
 

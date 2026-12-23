@@ -565,6 +565,7 @@ export class SceneBuilder {
               ? {
                   adjacentEdges: neighborEdges("mountain"),
                   foothillEdges: neighborEdges("hills"),
+                  shoreEdges: neighborEdges("ocean"),
                 }
               : tile.terrain === "forest"
                 ? { adjacentEdges: neighborEdges("forest") }

@@ -13,7 +13,7 @@ const SEGMENTS = 8;
 const SIN_60 = Math.sqrt(3) / 2;
 /** Above farm fields (0.0015) and below the projected shadow plane (0.003). */
 const SAND_Y = 0.0025;
-const BEACH_WIDTH = 0.14;
+export const BEACH_WIDTH = 0.14;
 const BEACH_JUT = 0.03;
 /** Mid-edge width of the narrow beach beside wide facilities. */
 const STRAND_WIDTH = 0.095;

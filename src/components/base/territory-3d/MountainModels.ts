@@ -4,6 +4,7 @@ import {
   foothillEdgeNormal,
   FOOTHILL_APPROACH_SLOPE,
   FOOTHILL_RIM_ELEVATION,
+  shoreGrade,
 } from "./HillModels";
 import type { MeshBuilder } from "./MeshBuilder";
 import { rgb } from "./Palette";
@@ -209,16 +210,23 @@ export function buildMountainRelief(
   variant: number,
   foothillEdges: number,
   turf: RGB,
+  shoreEdges = 0,
 ) {
   const { pad, elevation } = MOUNTAIN_PROFILES[profile];
   const { sample: rim, foothills } = mountainRim(adjacentEdges, foothillEdges);
   const crest = mountainCrest(adjacentEdges || foothillEdges, variant);
+  const shores = EDGES.filter((_, i) => shoreEdges & (1 << i));
   const height = (x: number, z: number) => {
     const edge = rim(x, z);
     const blend = smooth((1 - edge.radius) / (pad ? 1 - pad : 0.66));
     const apron =
       edge.height + (pad ? 0 : (edge.approach * (1 - edge.radius)) / 2);
-    return mix(apron, pad ? elevation : crest(x, z), blend);
+    // Make room for the beach, but keep the building terrace level.
+    const shore = shoreGrade(shores, x, z);
+    return (
+      mix(apron, pad ? elevation : crest(x, z), blend) *
+      (pad ? mix(shore, 1, blend) : shore)
+    );
   };
   const color = ([x, y, z]: Vec3): RGB => {
     const edge = rim(x, z);
