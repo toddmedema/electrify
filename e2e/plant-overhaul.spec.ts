@@ -92,6 +92,10 @@ test("an aging coal plant runs at half capacity during its planned retrofit", as
   await expect(
     inspector.getByRole("button", { name: /^Retrofit/ }),
   ).toBeVisible();
+  // The cancel button is gone, so focus moves to a control that stays.
+  await expect(
+    inspector.getByRole("button", { name: "Details", exact: true }),
+  ).toBeFocused();
   await expect
     .poll(
       async () =>

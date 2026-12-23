@@ -897,6 +897,29 @@ describe("weather hazards in the fleet", () => {
     expect(onCancelRetrofit).toHaveBeenCalledWith(gas.id);
   });
 
+  it("returns focus to the row when cancelling a retrofit removes its button", async () => {
+    const state = gameWithSolar();
+    const gas = state.facilities.find((f) => f.fuel === "Natural Gas")!;
+    (gas as { upgradeInProgress?: object }).upgradeInProgress = {
+      upgrade: "renewal",
+      cost: 1e6,
+      startsMinute: state.date.minute,
+      completesMinute: state.date.minute + MINUTES_PER_MONTH,
+    };
+    const { onCancelRetrofit } = renderFacilities(state, gas.id);
+
+    await user.click(
+      screen.getByRole("button", { name: `Cancel retrofit of ${gas.name}` }),
+    );
+
+    expect(onCancelRetrofit).toHaveBeenCalledWith(gas.id);
+    expect(
+      rows().find((row) =>
+        row.getAttribute("aria-label")?.startsWith(`Inspect ${gas.name}`),
+      ),
+    ).toHaveFocus();
+  });
+
   it("leads a hail-damaged row with the outage instead of a generic limit chip", async () => {
     const state = gameWithSolar();
     hailOn(state, 0.72, 9);

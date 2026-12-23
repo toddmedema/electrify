@@ -299,6 +299,17 @@ export default function ExpandedFacilityDetails({
   const detailId = React.useId();
   const operationSection = React.useRef<HTMLElement>(null);
   const detailToggle = React.useRef<HTMLButtonElement>(null);
+  const { onCancelRetrofit } = actions;
+  // The cancel button leaves with its project; the map inspector's Details stays.
+  const cancelRetrofit = React.useMemo(
+    () =>
+      onCancelRetrofit &&
+      ((id: number) => {
+        onCancelRetrofit(id);
+        detailToggle.current?.focus({ preventScroll: true });
+      }),
+    [onCancelRetrofit],
+  );
   const underConstruction = facility.yearsToBuildLeft > 0;
   const saleIntent = underConstruction ? "cancelConstruction" : "sell";
   const openSale = React.useCallback(
@@ -328,7 +339,7 @@ export default function ExpandedFacilityDetails({
     upgrading: !!installing && isUpgradingAt(facility, game.date.minute),
     permanentlyShutdown,
     onTogglePause: actions.onTogglePause,
-    onCancelRetrofit: actions.onCancelRetrofit,
+    onCancelRetrofit: cancelRetrofit,
     onOpenSell: openSale,
   };
   const details = (

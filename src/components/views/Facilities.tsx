@@ -668,7 +668,8 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 props.onCancelRetrofit &&
                 ((id) => {
                   props.onCancelRetrofit?.(id);
-                  if (repowering) disclosure.current?.focus();
+                  // The cancel button leaves with its project; the row stays.
+                  disclosure.current?.focus();
                 })
               }
             />
