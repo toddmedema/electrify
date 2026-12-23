@@ -244,6 +244,27 @@ it("cancels and restarts a retrofit without granting any renewal or duplicate ca
   expect(parseSave(forged)).toBeNull();
 });
 
+it("rejects a canceled renewal copied onto accounts that never paid for it", () => {
+  const game = scenario();
+  const plant = game.facilities.find((f) => f.peakW === 200000000)!;
+  const quotedCost = retrofitCost(plant, game)!;
+  const paid = cloneDeep(
+    reducer(game, renewFacility({ facilityId: plant.id, quotedCost })),
+  );
+  const unpaid = cloneDeep(game);
+  tickState(paid);
+  tickState(unpaid);
+  const canceled = reducer(paid, cancelRetrofit(plant.id));
+  expect(currentTick(canceled)!.cash).toBeCloseTo(
+    currentTick(paid)!.cash + quotedCost,
+  );
+  const saved = JSON.parse(JSON.stringify(serializeSave(canceled)));
+  expect(parseSave(saved)).not.toBeNull();
+  const forged = JSON.parse(JSON.stringify(serializeSave(unpaid)));
+  forged.game.worldEvents.occurrences = saved.game.worldEvents.occurrences;
+  expect(parseSave(forged) === null).toBe(true);
+});
+
 it("keeps storage energy and loans while capping charge and discharge power during renewal", () => {
   const game = cloneDeep(createGame({ scenarioId: 108, seed: 4242 }));
   const battery = game.facilities.find(isStorage)!;
