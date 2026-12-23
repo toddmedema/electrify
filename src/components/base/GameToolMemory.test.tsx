@@ -14,6 +14,7 @@ import {
   useToolFocusMemory,
   rememberToolInput,
 } from "./GameToolMemory";
+import { scrollControllerPane } from "../../desktop/InputMotion";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 
 let inputMemory: Map<string, unknown>;
@@ -286,15 +287,16 @@ test("Build shares the rail's first generator tick when the legacy default chang
 // Charts remount shorter than the position saved in them, so the pane reads as unscrolled
 // until they grow. Focus restoration has to wait for the scroll to settle before judging.
 test.each`
-  control                               | offset | regrownHeight | scrollTop | focused  | intent
-  ${"above the saved view"}             | ${66}  | ${1000}       | ${379}    | ${false} | ${undefined}
-  ${"inside the saved view"}            | ${400} | ${1000}       | ${379}    | ${true}  | ${undefined}
-  ${"in a pane that stays short"}       | ${66}  | ${200}        | ${0}      | ${true}  | ${undefined}
-  ${"after wheel scrolling to the top"} | ${250} | ${1000}       | ${0}      | ${false} | ${"wheel"}
-  ${"after touch scrolling to the top"} | ${250} | ${1000}       | ${0}      | ${false} | ${"touch"}
+  control                                     | offset | regrownHeight | scrollTop | focused  | intent       | clamp
+  ${"above the saved view"}                   | ${66}  | ${1000}       | ${379}    | ${false} | ${undefined} | ${0}
+  ${"inside the saved view"}                  | ${400} | ${1000}       | ${379}    | ${true}  | ${undefined} | ${0}
+  ${"in a pane that stays short"}             | ${66}  | ${200}        | ${0}      | ${true}  | ${undefined} | ${0}
+  ${"after wheel scrolling to the top"}       | ${250} | ${1000}       | ${0}      | ${false} | ${"wheel"}   | ${100}
+  ${"after touch scrolling to the top"}       | ${250} | ${1000}       | ${0}      | ${false} | ${"touch"}   | ${100}
+  ${"after right-stick scrolling to the top"} | ${250} | ${1000}       | ${0}      | ${false} | ${"stick"}   | ${24}
 `(
   "a remembered control $control is judged after its pane settles",
-  ({ offset, regrownHeight, scrollTop, focused, intent }) => {
+  ({ offset, regrownHeight, scrollTop, focused, intent, clamp }) => {
     jest.useFakeTimers();
     let contentHeight = 1000;
     let top = 0;
@@ -302,6 +304,7 @@ test.each`
       top = 0;
       Object.defineProperties(pane, {
         clientHeight: { configurable: true, get: () => 200 },
+        scrollHeight: { configurable: true, get: () => contentHeight },
         scrollTop: {
           configurable: true,
           get: () => top,
@@ -344,7 +347,7 @@ test.each`
       return (
         <div ref={ref}>
           <GameToolMemoryContext.Provider value={memory}>
-            <section key={tool} data-game-tool={tool}>
+            <section key={tool} data-game-tool={tool} aria-label={tool}>
               {tool === "INSIGHTS" && <Insights />}
             </section>
           </GameToolMemoryContext.Provider>
@@ -359,19 +362,28 @@ test.each`
     fireEvent.scroll(charts);
     view.rerender(<Workspace tool="PROGRAMS" />);
 
-    contentHeight = intent ? 300 : 200;
+    contentHeight = 200 + clamp;
     view.rerender(<Workspace tool="INSIGHTS" />);
     act(() => {
       jest.advanceTimersByTime(100);
     });
-    if (intent) {
-      const pane = screen.getByRole("region", { name: "Charts" });
-      expect(pane.scrollTop).toBe(100);
+    const pane = screen.getByRole("region", { name: "Charts" });
+    expect(pane.scrollTop).toBe(clamp);
+    const scroller =
+      intent === "stick"
+        ? scrollControllerPane(
+            screen.getByRole("region", { name: "INSIGHTS" }),
+            -1,
+          )
+        : undefined;
+    expect(scroller).toBe(intent === "stick" ? pane : undefined);
+    if (intent === "wheel" || intent === "touch") {
       if (intent === "wheel") fireEvent.wheel(pane, { deltaY: -100 });
       else fireEvent.touchStart(pane);
       pane.scrollTop = 0;
-      fireEvent.scroll(pane);
     }
+    expect(pane.scrollTop).toBe(0);
+    if (intent) fireEvent.scroll(pane);
     contentHeight = regrownHeight;
     act(() => {
       jest.advanceTimersByTime(5000);
