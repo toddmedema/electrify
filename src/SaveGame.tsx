@@ -1,5 +1,5 @@
 import { validGameTerritoryWeather } from "./helpers/AuthoredWildfire";
-import { utilityMarketFor } from "./helpers/UtilityMarket";
+import { legacyAgreementMarketFor } from "./helpers/UtilityMarket";
 import { isSoloRegionalGame, soloMapVersion } from "./helpers/SoloMapVersion";
 import { isUtilityLogo, isUtilityColor } from "./data/UtilityLogos";
 import { validFacilityExpansion } from "./helpers/FacilityExpansion";
@@ -851,6 +851,7 @@ export function parseSave(
       ? soloMapVersion(game as GameType)
       : undefined;
     if (
+      (projectedCoop && game.regionalContracts !== undefined) ||
       game.regionalMapVersion !== expectedMapVersion ||
       game.regionalHydroSitingVersion !== (soloRegional ? 1 : undefined) ||
       !validLegacyCampaign(game as GameType) ||
@@ -891,9 +892,9 @@ export function parseSave(
   )
     return null;
   if (!transmissionEnabled && transmission?.lines.length) return null;
-  // A market game trades through its agreements; only a co-op peer link can be saved as a line.
+  // Legacy utility games had no purchased lines; only a co-op peer link can be saved as a line.
   if (
-    utilityMarketFor(game as GameType) &&
+    legacyAgreementMarketFor(game as GameType) &&
     transmission?.lines.some((line) => !line.corridorId.startsWith("peer:"))
   )
     return null;

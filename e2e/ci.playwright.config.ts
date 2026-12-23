@@ -45,6 +45,7 @@ const layout = [
   "gameplay-polish.spec.ts",
   "ocean-shore-shader.spec.ts",
   "regional-map.spec.ts",
+  "regional-contracts.spec.ts",
   "transmission.spec.ts",
   "chernobyl-recovery.spec.ts",
   "difficulty-unlocks.spec.ts",

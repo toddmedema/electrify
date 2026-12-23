@@ -166,7 +166,7 @@ const messages = {
   "forecasting.failed":
     "Try a 50 MW Oil plant on a connected site. Check it comes online before August, then run the clock through August.",
   "trade.succeeded": "Your grid drew power from a neighboring utility.",
-  "trade.failed": "Keep the trade active and run the clock.",
+  "trade.failed": "Keep the agreement active and run the clock.",
   "pricing.blackout":
     "A blackout occurred. Add enough supply to serve your customers.",
   "pricing.missedTargetAndLoss":

@@ -1,4 +1,6 @@
+import { createLegacyAgreementGame } from "../../testing/LegacyAgreementFixture";
 import { configureStore } from "@reduxjs/toolkit";
+import cloneDeep from "lodash.clonedeep";
 import {
   fireEvent,
   render,
@@ -9,7 +11,7 @@ import {
 import { Provider, useSelector } from "react-redux";
 import type { GameType } from "../../Types";
 import type { AgreementForecast } from "../../helpers/AgreementForecast";
-import { getDateFromMinute } from "../../helpers/DateTime";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { formatMoneyFull, formatNumber } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import { utilityMarketFor } from "../../helpers/UtilityMarket";
@@ -23,8 +25,17 @@ import {
   adjacentMarketPricePerMWh,
   intertieContextForGame,
 } from "../../helpers/Transmission";
-import { acceptPowerAgreement } from "../../reducers/GameActions";
-import gameReducer from "../../reducers/Game";
+import { getTutorialStep } from "../../data/Scenarios";
+import { parseSave, serializeSave } from "../../SaveGame";
+import { tutorialPresentation } from "../tutorials/Presentation";
+import {
+  acceptPowerAgreement,
+  loaded,
+  resume,
+} from "../../reducers/GameActions";
+import gameReducer, { buildTransmissionLine } from "../../reducers/Game";
+import { regionalContractEndMinute } from "../../helpers/RegionalPowerContracts";
+import FleetAgreements from "../views/FleetAgreements";
 import cardReducer from "../../reducers/Card";
 import settingsReducer from "../../reducers/Settings";
 import userReducer from "../../reducers/User";
@@ -51,7 +62,7 @@ beforeEach(() =>
 );
 const rate = (value: number) => `${formatMoneyFull(value)}/MWh`;
 function fixture() {
-  const game = createGame({
+  const game = createLegacyAgreementGame({
     scenarioId: 116,
     difficulty: "Employee",
     seed: 12345,
@@ -139,7 +150,7 @@ it("keeps commitment and minimum exposure visible while disclosing secondary ter
     0,
   );
   expect(
-    within(agreement).getByRole("table", { name: "Trade details" }),
+    within(agreement).getByRole("table", { name: "Agreement details" }),
   ).toBeVisible();
   expect(within(agreement).queryByText("First month")).not.toBeInTheDocument();
 });
@@ -177,6 +188,34 @@ it("shows recorded usage as a labeled share of available energy in Details", () 
   expect(within(agreement).getByText(/65.0% used/)).toBeVisible();
 });
 
+it("targets Valley supply and Accept when resuming Mission 7 without a regional line", () => {
+  const game = createLegacyAgreementGame({ scenarioId: 112, seed: 249007 });
+  game.tutorialStep = 1;
+  const saved = parseSave(serializeSave(game))!;
+  const resumed = gameReducer(
+    gameReducer(undefined, resume(saved.game)),
+    loaded(),
+  );
+  expect(resumed.regionalContracts).toBeUndefined();
+  expect(resumed.transmission!.lines).toHaveLength(0);
+  const { store } = mount(resumed);
+  const step = getTutorialStep(resumed)!;
+  const { target, content } = tutorialPresentation(step);
+  expect(step.advanceOn!(store.getState())).toBe(false);
+  const offer = screen.getByRole("button", {
+    name: "Review Valley Electric supply agreement",
+  });
+  expect(offer.matches(target!)).toBe(true);
+  const { container } = render(<Provider store={store}>{content}</Provider>);
+  expect(container).toHaveTextContent("Valley Electric supply");
+  expect(container).toHaveTextContent("70%");
+  fireEvent.click(offer);
+  const accept = screen.getByRole("button", { name: "Accept agreement" });
+  expect(accept.matches(target!)).toBe(true);
+  fireEvent.click(accept);
+  expect(step.advanceOn!(store.getState())).toBe(true);
+});
+
 it("uses a short offer action with a unique accessible contract name", () => {
   mount();
   expect(screen.getAllByRole("article")[0]).toHaveAccessibleName(
@@ -184,20 +223,20 @@ it("uses a short offer action with a unique accessible contract name", () => {
   );
   const offers = screen.getByRole("region", { name: "Offers" });
   const offer = within(offers).getByRole("button", {
-    name: "Review Valley Electric supply trade",
+    name: "Review Valley Electric supply agreement",
   });
   expect(offer).toHaveTextContent(/^Review$/);
   expect(
     screen.queryByRole("heading", {
-      name: "Supply trades",
+      name: "Supply agreements",
     }),
   ).not.toBeInTheDocument();
   fireEvent.click(offer);
   const dialog = screen.getByRole("dialog", {
-    name: "Review Valley Electric supply trade",
+    name: "Review Valley Electric supply agreement",
   });
   expect(
-    within(dialog).getByRole("table", { name: "Trade terms" }),
+    within(dialog).getByRole("table", { name: "Agreement terms" }),
   ).toBeVisible();
 });
 
@@ -229,7 +268,7 @@ it("reviews the surplus terms and moves the signed sale from Offers to Active", 
   ).toHaveTextContent("Feb 2018");
   expect(
     within(dialog).queryByRole("row", {
-      name: /Discount|Min payment|Reference price/,
+      name: /Discount|Min purchase|Reference price/,
     }),
   ).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Accept sale" }));
@@ -286,7 +325,7 @@ it("retains expired recorded history without a live commitment or forecast", () 
   );
   expect(
     within(screen.getByRole("dialog")).getByRole("table", {
-      name: "Recorded trade history",
+      name: "Recorded agreement history",
     }),
   ).toBeVisible();
   expect(mockForecast.mock.lastCall?.[1]).toBeUndefined();
@@ -306,7 +345,7 @@ it("quotes the Ridge supplier's own reference price", () => {
   expect(reference).not.toBe(otherMarket);
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Review Ridge Electric supply trade",
+      name: "Review Ridge Electric supply agreement",
     }),
   );
   expect(
@@ -325,7 +364,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
       .getAllByRole("rowheader")
       .map((cell) => cell.textContent),
   ).toEqual([
-    "Trade price",
+    "Agreement price",
     "Reference price",
     "Discount",
     "Minimum purchase",
@@ -333,7 +372,7 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
     "First month",
     "Final month",
     "Forecasted savings",
-    "Forecasted demand served",
+    "Demand served",
   ]);
   const max = within(table).getByRole("row", { name: /Maximum supply/ });
   expect(max).toHaveTextContent("57 MW");
@@ -379,7 +418,7 @@ it("keeps the grid impact row mounted while the duration changes", () => {
 
   const { dialog } = review();
   const gridImpact = () =>
-    within(dialog).getByRole("row", { name: /^Forecasted demand served/ });
+    within(dialog).getByRole("row", { name: /^Demand served/ });
   const row = gridImpact();
   expect(row).toHaveTextContent("60 → 100%");
   const savings = within(dialog).getByRole("row", {
@@ -401,7 +440,7 @@ it.each([20, -40])(
     const { dialog, marketPrice, quote } = review(temperature);
     expect(quote.priceToday).toBeLessThan(marketPrice);
     expect(
-      within(dialog).getByRole("row", { name: /Trade price/ }),
+      within(dialog).getByRole("row", { name: /Agreement price/ }),
     ).toHaveTextContent(`${rate(quote.priceToday)}Follows inflation`);
     const comparison = within(dialog).getByRole("row", {
       name: /Reference price/,
@@ -422,7 +461,7 @@ it("changes price and end date with duration and signs that exact canonical quot
   fireEvent.change(slider, { target: { value: "1" } });
   const short = powerAgreementQuote(game, quote.id, 1)!;
   expect(
-    within(dialog).getByRole("row", { name: /Trade price/ }),
+    within(dialog).getByRole("row", { name: /Agreement price/ }),
   ).toHaveTextContent(rate(short.priceToday));
   expect(short.priceToday).toBeGreaterThan(quote.priceToday);
   expect(
@@ -446,7 +485,9 @@ it("changes price and end date with duration and signs that exact canonical quot
   expect(
     within(dialog).getByRole("row", { name: /^Final month/ }),
   ).toHaveTextContent("Dec 2024");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Accept trade" }));
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Accept agreement" }),
+  );
   expect(dispatch).toHaveBeenCalledWith(
     acceptPowerAgreement({
       blockId: selected.id,
@@ -476,4 +517,121 @@ it("displays exact converted agreement prices without changing the quoted terms"
   expect(
     JSON.stringify(powerAgreementQuote(game, "champlain-quebec")!.receipt),
   ).toBe(before);
+});
+
+/** California's northern intertie, open with this many months left in the run. */
+function regionalFixture(monthsLeft: number) {
+  const game = cloneDeep(
+    gameReducer(
+      createGame({ scenarioId: 100, seed: 61 }),
+      buildTransmissionLine({
+        corridorId: "california-north",
+        financed: false,
+      }),
+    ),
+  );
+  game.transmission!.lines[0].yearsToBuildLeft = 0;
+  const minute =
+    regionalContractEndMinute(game) - monthsLeft * MINUTES_PER_MONTH;
+  const shift = minute - game.date.minute;
+  game.date = getDateFromMinute(minute, game.startingYear);
+  for (const tick of game.timeline) tick.minute += shift;
+  return game;
+}
+function showRegionalOffers(monthsLeft: number) {
+  render(
+    <Provider
+      store={configureStore({
+        reducer: {
+          game: gameReducer,
+          ui: uiReducer,
+          card: cardReducer,
+          settings: settingsReducer,
+          user: userReducer,
+        },
+      })}
+    >
+      <PowerAgreements game={regionalFixture(monthsLeft)} />
+    </Provider>,
+  );
+}
+
+it("shows the share players must pay for before opening a regional offer", () => {
+  showRegionalOffers(60);
+  for (const [name, minimum] of [
+    ["Seasonal surplus", "None"],
+    ["Firm supply", "10%"],
+    ["Long-term supply", "70%"],
+  ]) {
+    const offer = screen.getByRole("article", { name: new RegExp(name) });
+    expect(offer).toHaveTextContent(`Monthly minimum${minimum}`);
+  }
+});
+
+function reviewRegional(product: string, monthsLeft: number) {
+  showRegionalOffers(monthsLeft);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: `Review Pacific Northwest: ${product} agreement`,
+    }),
+  );
+  return screen.getByRole("dialog");
+}
+
+it.each([
+  [20, false],
+  [60, true],
+])(
+  "shows a duration slider only when a regional agreement has a choice (%i months left)",
+  (monthsLeft, choice) => {
+    const dialog = reviewRegional("Firm supply", monthsLeft);
+    expect(!!within(dialog).queryByRole("slider", { name: "Duration" })).toBe(
+      choice,
+    );
+    expect(within(dialog).getByText("1 year")).toBeInTheDocument();
+  },
+);
+
+it.each([
+  ["Seasonal surplus", false],
+  ["Firm supply", true],
+  ["Long-term supply", true],
+])("discloses before signing whether %s locks the line", (product, locks) => {
+  const dialog = reviewRegional(product, 60);
+  expect(dialog).toHaveTextContent("One agreement at a time per intertie.");
+  expect(
+    !!dialog.textContent?.includes(
+      "You can't pause this intertie until the agreement ends.",
+    ),
+  ).toBe(locks);
+});
+
+it("drops the Fleet agreements list once every regional agreement has ended", () => {
+  const game = regionalFixture(60);
+  const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
+  game.transmission!.acceptedAgreements = [quote.receipt];
+  const view = (minute: number) => (
+    <FleetAgreements
+      game={{
+        ...game,
+        date: getDateFromMinute(minute, game.startingYear),
+      }}
+      sensors={[]}
+      onDragStart={jest.fn()}
+      onDragEnd={jest.fn()}
+    />
+  );
+  const { container, rerender } = render(view(game.date.minute));
+  expect(
+    screen.getByRole("region", { name: "Fleet agreements" }),
+  ).toBeVisible();
+  rerender(view(quote.receipt.endMinute));
+  expect(container).toBeEmptyDOMElement();
+});
+
+it("rounds a regional offer's maximum supply to whole megawatts", () => {
+  const dialog = reviewRegional("Firm supply", 60);
+  const max = within(dialog).getByRole("row", { name: /Maximum supply/ });
+  expect(max).toHaveTextContent("69 MW");
+  expect(max).not.toHaveTextContent(/\d\.\d MW(?!h)/);
 });

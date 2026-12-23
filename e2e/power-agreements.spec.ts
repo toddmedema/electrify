@@ -20,12 +20,12 @@ for (const theme of ["light"] as const) {
     await page.goto("/?scenario=116");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const agreements = page.getByRole("region", {
-      name: "Trade",
+      name: "Agreements",
       exact: true,
     });
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Trade", exact: true }),
+      page.getByRole("button", { name: "Agreements", exact: true }),
     );
     let line = agreements.locator(".territoryAgreements");
     const active = line.getByRole("region", { name: "Active", exact: true });
@@ -37,12 +37,12 @@ for (const theme of ["light"] as const) {
       line.getByRole("heading", { name: "Regional nuclear" }),
     ).toBeVisible();
     await expect(
-      agreements.getByRole("heading", { name: "Supply trades" }),
+      agreements.getByRole("heading", { name: "Supply agreements" }),
     ).toHaveCount(0);
     const inherited = active.getByRole("article", { name: "Regional nuclear" });
     await expect(inherited.getByText("95MW", { exact: true })).toBeVisible();
     await expect(inherited.getByText("Buy up to")).toBeVisible();
-    await expect(inherited.getByText("Min payment")).toBeVisible();
+    await expect(inherited.getByText("Min purchase")).toBeVisible();
     await expect(inherited.getByText("Dec 2019")).toBeVisible();
     await expect(inherited.getByText(/Market now/)).toBeHidden();
     await inherited
@@ -55,8 +55,14 @@ for (const theme of ["light"] as const) {
       .click();
     for (const control of await line.locator("button, summary").all()) {
       if (await control.isVisible()) {
-        const box = await control.boundingBox();
-        expect(box!.height).toBeGreaterThanOrEqual(
+        // Region links stretch their hit target over the whole metric using ::after.
+        const box = await control.evaluate((button) => {
+          const target = button.matches(".manual-link-region")
+            ? button.closest(".manual-help-region")!
+            : button;
+          return { height: target.getBoundingClientRect().height };
+        });
+        expect(box.height).toBeGreaterThanOrEqual(
           testInfo.project.name.includes("mobile") ? 44 : 40,
         );
       }
@@ -67,8 +73,24 @@ for (const theme of ["light"] as const) {
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     ).toBe(true);
     const opening = await readSavedGame(page);
-    expect(opening!.transmission!.lines).toEqual([]);
+    expect(opening!.transmission!.lines.map((line) => line.corridorId)).toEqual(
+      ["vt-champlain-regional"],
+    );
+    for (const product of [
+      "Seasonal surplus",
+      "Firm supply",
+      "Long-term supply",
+    ]) {
+      await expect(
+        offers.getByRole("button", {
+          name: "Review Valley Electric: " + product + " agreement",
+        }),
+      ).toBeVisible();
+    }
     await editSavedGame(page, ({ game }) => {
+      // Published saves predate regional interties. Keep checking their replacement offers.
+      delete game.regionalContracts;
+      game.transmission!.lines = [];
       // A paused continuation fixture enters the authored 24-month offer window. Historic
       // readings remain untouched; the continuation owner recalculates future prices/supply.
       const minute = 156 * 1440;
@@ -93,7 +115,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Trade", exact: true }),
+      page.getByRole("button", { name: "Agreements", exact: true }),
     );
     line = agreements.locator(".territoryAgreements");
     await expect(inherited.getByText("Inherited", { exact: true })).toHaveCount(
@@ -107,7 +129,7 @@ for (const theme of ["light"] as const) {
     });
     await expect(review).toBeVisible();
     const offer = offers.getByRole("button", {
-      name: "Review Valley Electric supply trade",
+      name: "Review Valley Electric supply agreement",
       exact: true,
     });
     await expect(offer).toHaveText("Review");
@@ -143,10 +165,10 @@ for (const theme of ["light"] as const) {
       "Local generation can reduce purchases",
     );
     const table = dialog.getByRole("table", {
-      name: "Replacement trade terms",
+      name: "Replacement agreement terms",
     });
     await expect(table.getByRole("rowheader")).toHaveText([
-      "Trade price",
+      "Agreement price",
       "Reference price",
       "Discount",
       "Minimum purchase",
@@ -154,7 +176,7 @@ for (const theme of ["light"] as const) {
       "First month",
       "Final month",
       "Forecasted savings",
-      "Forecasted demand served",
+      "Demand served",
     ]);
     const minimum = table.getByRole("row", { name: /^Minimum purchase/ });
     await expect(minimum).toContainText("MWh/month");
@@ -170,7 +192,7 @@ for (const theme of ["light"] as const) {
     ).not.toContainText("60 MW");
     const agreementRate = async () =>
       Number(
-        (await dialog.getByRole("row", { name: /Trade price/ }).innerText())
+        (await dialog.getByRole("row", { name: /Agreement price/ }).innerText())
           .match(/\$([\d,.]+)\/MWh/)![1]
           .replaceAll(",", ""),
       );
@@ -228,13 +250,13 @@ for (const theme of ["light"] as const) {
       timeout: 45000,
     });
     await expect(savings).not.toContainText(
-      "Compared with omitting this trade",
+      "Compared with omitting this agreement",
     );
     const impactLabel = dialog.getByRole("rowheader", {
-      name: "Forecasted demand served",
+      name: "Demand served",
     });
     const impact = dialog.getByRole("row").filter({
-      has: page.getByRole("rowheader", { name: "Forecasted demand served" }),
+      has: page.getByRole("rowheader", { name: "Demand served" }),
     });
     const comparison = impact.locator(".powerAgreementGridImpact");
     await expect(comparison).toContainText(/\d+ → \d+%/);
@@ -285,7 +307,7 @@ for (const theme of ["light"] as const) {
       "5 years",
     );
     const accept = dialog.getByRole("button", {
-      name: "Accept trade",
+      name: "Accept agreement",
       exact: true,
     });
     await accept.focus();
@@ -298,7 +320,7 @@ for (const theme of ["light"] as const) {
       .locator(".powerAgreement")
       .filter({ hasText: "Starts 1 Jan 2020" });
     const confirmation = page.locator(".snackbarContent");
-    await expect(confirmation).toContainText("Trade accepted");
+    await expect(confirmation).toContainText("Agreement accepted");
     const dismiss = confirmation.getByRole("button", {
       name: "Dismiss notification",
     });
@@ -324,7 +346,7 @@ for (const theme of ["light"] as const) {
       .getByRole("button", { name: /^Show .* details$/ })
       .click();
     const details = signedAgreement.getByRole("table", {
-      name: "Trade details",
+      name: "Agreement details",
     });
     await expect(
       details.getByRole("row", { name: /^First month/ }),
@@ -344,7 +366,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Trade", exact: true }),
+      page.getByRole("button", { name: "Agreements", exact: true }),
     );
     await expect(active).toContainText("Starts 1 Jan 2020");
     await expect(line).toContainText("Dec 2024");
@@ -383,7 +405,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Trade", exact: true }),
+      page.getByRole("button", { name: "Agreements", exact: true }),
     );
     await expect(
       active.getByRole("article", { name: "Regional nuclear" }),
@@ -404,7 +426,7 @@ for (const theme of ["light"] as const) {
       name: "Regional nuclear recorded history",
     });
     await expect(
-      history.getByRole("table", { name: "Recorded trade history" }),
+      history.getByRole("table", { name: "Recorded agreement history" }),
     ).toContainText("0 MWh used");
     await expectDialogToFit(history);
     await page.keyboard.press("Escape");
@@ -413,7 +435,7 @@ for (const theme of ["light"] as const) {
   });
 }
 
-test("a surplus sale moves to Active and stays signed after continuing", async ({
+test("a legacy surplus sale moves to Active and stays signed after continuing", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -422,8 +444,18 @@ test("a surplus sale moves to Active and stays signed after continuing", async (
   });
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
-  const trade = page.getByRole("region", { name: "Trade", exact: true });
-  const tradeButton = page.getByRole("button", { name: "Trade", exact: true });
+  await waitForSavedGame(page, (game) => !!game.transmission, "Saved opening");
+  await editSavedGame(page, ({ game }) => {
+    delete game.regionalContracts;
+    game.transmission!.lines = [];
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const trade = page.getByRole("region", { name: "Agreements", exact: true });
+  const tradeButton = page.getByRole("button", {
+    name: "Agreements",
+    exact: true,
+  });
   await openPane(trade, tradeButton);
   const offers = trade.getByRole("region", { name: "Offers", exact: true });
   const active = trade.getByRole("region", { name: "Active", exact: true });
@@ -445,7 +477,7 @@ test("a surplus sale moves to Active and stays signed after continuing", async (
     "Jan 2005",
   );
   await expect(
-    dialog.getByRole("row", { name: /Discount|Min payment|Reference price/ }),
+    dialog.getByRole("row", { name: /Discount|Min purchase|Reference price/ }),
   ).toHaveCount(0);
   await dialog
     .getByRole("button", { name: "Accept sale", exact: true })

@@ -36,11 +36,11 @@ it("preserves negative savings and the requested horizon without competing metri
   expect(savings).toHaveTextContent("-$1.3M over 5 years");
   expect(screen.getByRole("status")).toHaveTextContent("-$1.3M over 5 years");
   expect(
-    screen.queryByText("Compared with omitting this trade"),
+    screen.queryByText("Compared with omitting this agreement"),
   ).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("row", { name: /Forecasted demand served/ }),
-  ).toHaveTextContent("60 → 100%");
+  expect(screen.getByRole("row", { name: /Demand served/ })).toHaveTextContent(
+    "60 → 100%",
+  );
   expect(screen.queryByRole("heading")).not.toBeInTheDocument();
 });
 it("shows a forecasted gain as savings without a minus", () => {
@@ -75,7 +75,7 @@ it.each([
   );
   expect(screen.getByRole("status")).toHaveTextContent(value);
   expect(
-    screen.queryByText("Compared with omitting this trade"),
+    screen.queryByText("Compared with omitting this agreement"),
   ).not.toBeInTheDocument();
 });
 it.each([
@@ -128,7 +128,7 @@ it("keeps recorded payments separate and does not manufacture unavailable earlie
     />,
   );
   expect(
-    screen.getByRole("table", { name: "Recorded trade history" }),
+    screen.getByRole("table", { name: "Recorded agreement history" }),
   ).toHaveTextContent("50 MWh used · $1k paid");
   expect(screen.getByText("Earlier history unavailable")).toBeVisible();
   expect(screen.queryByRole("status")).not.toBeInTheDocument();

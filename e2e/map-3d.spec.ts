@@ -483,6 +483,8 @@ test.describe(() => {
       game.speed = "PAUSED";
       const tick = currentTick(game)!;
       tick.supplyW = tick.demandW * served;
+      // Keep Valley's forecast warning visible by declining optional spot purchases.
+      if (game.scenarioId === 116) game.transmission!.buyingRule = "NONE";
       return game;
     });
     await page.goto("/");
@@ -2097,12 +2099,12 @@ test("map windows move, resize, stack and remember their bounds", async ({
   const map = await startMap();
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const agreements = page.getByRole("region", {
-    name: "Trade",
+    name: "Agreements",
     exact: true,
   });
   const fleetAction = page.getByRole("button", { name: "Fleet", exact: true });
   const agreementsAction = page.getByRole("button", {
-    name: "Trade",
+    name: "Agreements",
     exact: true,
   });
   await fleetAction.click();
@@ -2190,7 +2192,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
           ?.getAttribute("aria-label"),
       overlap,
     );
-  await expect.poll(atOverlap).toBe("Trade");
+  await expect.poll(atOverlap).toBe("Agreements");
   await reviewScreenshot(page.locator(".gameStage"), {
     path: info.outputPath("stacked-map-windows.png"),
     animations: "disabled",
@@ -2204,7 +2206,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
   await expect(fleet).toHaveCount(0);
   await expect(agreements).toBeVisible();
   await expect(fleetAction).toBeFocused();
-  await agreements.getByRole("button", { name: "Pin Trade" }).click();
+  await agreements.getByRole("button", { name: "Pin Agreements" }).click();
   await fleetAction.click();
   await expect.poll(() => fleet.boundingBox()).toEqual(saved);
   await agreementsAction.click();
@@ -2579,11 +2581,11 @@ test("tile inspection shares the desktop window stack", async ({
   const capital = map.locator(`[data-map-target="${HOME_CITY}"]`);
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const agreements = page.getByRole("region", {
-    name: "Trade",
+    name: "Agreements",
     exact: true,
   });
   await page.getByRole("button", { name: "Fleet", exact: true }).click();
-  // Keep Burlington accessible between Fleet on the left and Trade on the right.
+  // Keep Burlington accessible between Fleet on the left and Agreements on the right.
   const initial = (await fleet.boundingBox())!;
   await dragWindow(
     page,
@@ -2592,7 +2594,7 @@ test("tile inspection shares the desktop window stack", async ({
     0,
   );
   await fleet.getByRole("button", { name: "Pin Fleet" }).click();
-  await page.getByRole("button", { name: "Trade", exact: true }).click();
+  await page.getByRole("button", { name: "Agreements", exact: true }).click();
   const fleetBounds = await fleet.boundingBox();
   const agreementsBounds = await agreements.boundingBox();
 
@@ -2680,7 +2682,10 @@ test("tile inspection shares the desktop window stack", async ({
   await capital.click();
   await expect(inspector).toHaveAttribute("data-map-window-front", "true");
 
-  const tradeTrigger = page.getByRole("button", { name: "Trade", exact: true });
+  const tradeTrigger = page.getByRole("button", {
+    name: "Agreements",
+    exact: true,
+  });
   await tradeTrigger.click();
   await expect(agreements).toHaveAttribute("data-map-window-front", "true");
   await page.keyboard.press("Escape");

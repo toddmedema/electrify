@@ -42,6 +42,20 @@ it("accepts an unchanged pair of real consecutive ticks", () => {
   expect(inspect().getViolations()).toEqual([]);
 });
 
+it("rejects unused minimum charges without a purchase obligation", () => {
+  expect(fixture.regionalContracts).toBe(true);
+  const collector = inspect((now) => {
+    now.importedW = 0;
+    now.expensesImports = 100;
+    now.agreementUnusedExpenses = 100;
+  });
+  expect(collector.getViolations()).toContainEqual(
+    expect.objectContaining({
+      rule: "import expenses match physical flows and minimum obligations",
+    }),
+  );
+});
+
 it("accepts a real minimum payment without imports and still rejects phantom or missing charges", () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });
 
