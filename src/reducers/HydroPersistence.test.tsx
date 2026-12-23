@@ -197,6 +197,11 @@ it.each(["paid", "commissioned"])(
     delete save.game.facilities.find((f: { id: number }) => f.id === dam.id)
       .tileId;
     expect(parseSave(save) === null).toBe(true);
+    const backdated = cloneDeep(save);
+    backdated.game.facilities.find(
+      (f: { id: number }) => f.id === dam.id,
+    ).minuteOperational = 0;
+    expect(parseSave(backdated) === null).toBe(true);
   },
 );
 

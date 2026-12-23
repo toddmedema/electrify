@@ -865,24 +865,23 @@ it("preserves the on-map hydro build and its site through a Legacy save round tr
   const untiled = createNextState(built, (draft) => {
     delete draft.facilities.find(({ tileId }) => tileId === site.id)!.tileId;
   });
-  const previousLayout = parseSave(
-    JSON.parse(JSON.stringify(serializeSave(untiled))),
-  )!;
-  expect(previousLayout).not.toBeNull();
-  const remote = previousLayout.game.facilities.find(
+  expect(
+    parseSave(JSON.parse(JSON.stringify(serializeSave(untiled)))) === null,
+  ).toBe(true);
+  const reopened = restored!.game;
+  const dam = reopened.facilities.find(
     ({ hydroSiteId }) => hydroSiteId === LEGACY_HYDRO_SITES[0].id,
   )!;
   expect(
-    regionalMapViews(previousLayout.game).find(
-      (view) => view.tile.id === site.id,
-    )?.operatingFacility?.id,
-  ).toBe(remote.id);
+    regionalMapViews(reopened).find((view) => view.tile.id === site.id)
+      ?.operatingFacility?.id,
+  ).toBe(dam.id);
   expect(
-    regionalProjectSites(regionalMapViews(previousLayout.game), project).some(
+    regionalProjectSites(regionalMapViews(reopened), project).some(
       ({ id }) => id === site.id,
     ),
   ).toBe(false);
-  const canceled = gameReducer(previousLayout.game, sellFacility(remote.id));
+  const canceled = gameReducer(reopened, sellFacility(dam.id));
   expect(
     regionalProjectSites(regionalMapViews(canceled), project),
   ).toContainEqual(
