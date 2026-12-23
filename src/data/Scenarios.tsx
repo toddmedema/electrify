@@ -589,7 +589,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 112,
-    name: "Mission 7: Trade",
+    name: "Mission 7: Agreements",
     icon: "transmission",
     summary: "Buy backup power from a neighbor",
     locationId: "BurlingtonVT",
@@ -603,9 +603,13 @@ export const SCENARIOS: ScenarioType[] = [
     cash: 120000000,
     feePerKgCO2e: 0,
     dollarsPerkWh: 0.105,
-    durationMonths: 24,
+    durationMonths: 60,
     intertiesEnabled: true,
     facilities: CHAMPLAIN_FACILITIES,
+    startingAgreements: {
+      corridorId: CHAMPLAIN.corridorId,
+      purchases: CHAMPLAIN.entitlements,
+    },
     utilityMarket: TRADE_TUTORIAL_MARKET,
     tutorialSteps: [
       {
@@ -1441,6 +1445,10 @@ export const SCENARIOS: ScenarioType[] = [
     cash: 120e6,
     feePerKgCO2e: 0,
     facilities: CHAMPLAIN_FACILITIES,
+    startingAgreements: {
+      corridorId: CHAMPLAIN.corridorId,
+      purchases: CHAMPLAIN.entitlements,
+    },
     utilityMarket: ACROSS_THE_VALLEY_MARKET,
     endTitle: "A company across the valley",
   },

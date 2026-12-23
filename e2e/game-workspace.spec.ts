@@ -885,7 +885,7 @@ test.describe(() => {
         }
       }
     }
-    const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
+    const labels = ["Fleet", "Build", "Agreements", "Programs", "Insights"];
     await expect(dock.getByRole("button")).toHaveCount(labels.length);
     for (const label of labels) {
       const action = dock.getByRole("button", { name: label, exact: true });
@@ -1000,7 +1000,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await startGame(page, "light");
   const dock = page.locator("#navfooter");
   const status = page.locator(".gridHealth");
-  const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
+  const labels = ["Fleet", "Build", "Agreements", "Programs", "Insights"];
   await expect(dock.getByRole("button")).toHaveCount(labels.length);
   for (const name of labels) {
     const action = dock.getByRole("button", { name, exact: true });
@@ -1107,7 +1107,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   }
   if (page.viewportSize()!.width < 700) {
     // Holding owns the slide preview; a quick swipe still scrolls the compact rail.
-    const actions = ["Build", "Trade", "Programs", "Insights"];
+    const actions = ["Build", "Agreements", "Programs", "Insights"];
     for (const label of actions) {
       const action = dock.getByRole("button", { name: label, exact: true });
       await expect(action).toContainText(label);
@@ -1161,7 +1161,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     ["buildNav", "Build"],
     ["programsNav", "Programs"],
     ["insightsNav", "Insights"],
-    ["agreementsNav", "Trade"],
+    ["agreementsNav", "Agreements"],
   ]) {
     const box = (await page.locator(`#${id}`).boundingBox())!;
     await session.send("Input.dispatchTouchEvent", {

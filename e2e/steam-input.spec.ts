@@ -1,5 +1,6 @@
 import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
+import { exposeValleyShortage } from "./layout";
 import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { emptyPolicies } from "../src/helpers/Policies";
@@ -1047,7 +1048,7 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await input(page, "build");
   await expect(build).toBeVisible();
   const programs = page.getByRole("region", { name: "Programs", exact: true });
-  for (const destination of ["Fleet", "Trade", "Programs"]) {
+  for (const destination of ["Fleet", "Agreements", "Programs"]) {
     await input(page, "nextPane");
     await expect(
       page.getByRole("region", { name: destination, exact: true }),
@@ -1991,7 +1992,7 @@ async function cycleTools(page: Page, floating: boolean) {
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
   for (const name of [
     "Fleet",
-    "Trade",
+    "Agreements",
     "Programs",
     "Insights",
     "Events",
@@ -2303,6 +2304,7 @@ test("TV saved display preferences style direct scenario links before play", asy
     "map",
   );
   await expect(page.locator("#appbar:visible")).toBeVisible();
+  await exposeValleyShortage(page);
   const warning = page.locator(".gridHealth.statusWarning");
   await expect(warning).toBeVisible();
   await expect(warning.locator(".gridStatusFuture")).toContainText("Short in");
@@ -2710,7 +2712,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(buildNav).toBeFocused();
     await input(page, "right");
     await expect(
-      page.getByRole("button", { name: "Trade", exact: true }),
+      page.getByRole("button", { name: "Agreements", exact: true }),
     ).toBeFocused();
     await input(page, "left");
     await expect(buildNav).toBeFocused();

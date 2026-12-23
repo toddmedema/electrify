@@ -6,7 +6,7 @@ import type {
 } from "../Types";
 import { generateForecastTimeline } from "../engine/Forecast";
 import { currentTick } from "./GameSelectors";
-import { utilityMarketFor } from "./UtilityMarket";
+import { agreementMarketFor } from "./RegionalPowerContracts";
 import { projectionSignature } from "./Projection";
 import { agreementIntervalMinutes } from "./PowerAgreements";
 
@@ -85,7 +85,7 @@ export function computeAgreementForecast(
 ): AgreementForecast {
   if (
     game.multiplayer ||
-    (!utilityMarketFor(game) && game.transmission?.buyingRule === "NONE")
+    (!agreementMarketFor(game) && game.transmission?.buyingRule === "NONE")
   )
     throw new Error("Comparison unavailable");
   const key = `${cacheEpoch}|${agreementForecastKey(game, offer)}`;
