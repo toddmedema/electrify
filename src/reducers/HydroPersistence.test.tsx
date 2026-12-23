@@ -587,6 +587,63 @@ function wildfireHydro() {
   return game;
 }
 
+it("buys the full Isabella route and keeps the land after cancellation and reload", () => {
+  const game = wildfireHydro();
+  const hydroSiteId = "isabella-hydro-project-us";
+  const tileId = regionalMapViews(game).find(
+    ({ tile }) => tile.hydroSiteId === hydroSiteId,
+  )!.tile.id;
+  const project = {
+    name: "Hydro",
+    fuel: "Hydro",
+    peakW: 1e6,
+    hydroSiteId,
+  } as const;
+  const site = projectSiteQuote(game, project, tileId);
+  expect(site.connection?.purchases.length ?? 0).toBeGreaterThan(1);
+  if (!site.facility || !site.connection) throw new Error("Missing route");
+  const review = projectReview(game, site, true);
+  const action = buildFacility({
+    tileId,
+    financed: true,
+    facility: site.facility,
+    connectionQuoteKey: site.connection.quoteKey,
+    reviewKey: review.buildKey,
+  });
+  const short = cloneDeep(game);
+  currentTick(short)!.cash = review.required - 1;
+  expect(gameReducer(short, action)).toBe(short);
+  const built = dispatch(game, action);
+  expect(currentTick(built)!.cash).toBeCloseTo(
+    currentTick(game)!.cash - review.required,
+    2,
+  );
+  expect(built.regionalConnections).toEqual(
+    site.connection.purchases.map((step) => ({
+      ...step,
+      minute: game.date.minute,
+    })),
+  );
+  const dam = built.facilities.find((f) => f.tileId === tileId)!;
+  const cancelled = dispatch(built, sellFacility(dam.id));
+  expect(currentTick(cancelled)!.cash).toBeCloseTo(
+    currentTick(game)!.cash - site.connection.price,
+    2,
+  );
+  for (const state of [built, cancelled]) {
+    const reopened = parseSave(
+      JSON.parse(JSON.stringify(serializeSave(state))),
+    )!.game;
+    const views = regionalMapViews(reopened);
+    for (const step of site.connection.purchases) {
+      expect(views.find((v) => v.tile.id === step.tileId)).toMatchObject({
+        owned: true,
+        ownerKey: "you",
+      });
+    }
+  }
+});
+
 it("does not give away Solar land when Isabella's construction is canceled", () => {
   const game = wildfireHydro();
   const hydroSiteId = "isabella-hydro-project-us";
