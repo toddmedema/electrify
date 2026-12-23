@@ -820,8 +820,10 @@ function layoutFor(
     [...cells.values()].filter((cell) => !competitorSites.has(tileId(cell))),
     HOME,
   );
-  // Survey the full footprint for municipal siting, then wire and paint only
+  // Survey the full footprint for the board and municipal siting, then wire and paint only
   // the streets reached by this CEO. Existing plants and receipts keep their lines.
+  // The board and its named dams are sized around the whole city, so they hold still as it grows.
+  const coreRings = core.map(hexRadius);
   if (isLegacyEraGame(game) && game.municipalUtilities) {
     for (const tile of core.splice(1 + game.scenarioId - LEGACY_CAMPAIGN_ID)) {
       if (tile.terrain === "city") tile.terrain = "plains";
@@ -916,6 +918,7 @@ function layoutFor(
   // on it: rings appended as the company grows never hold one, so buying land neither moves a
   // dam nor takes it off the map list.
   const surveyedRadius = grownBoardRadius(radius, [
+    ...coreRings,
     Math.max(...Array.from(developed, (id) => hexRadius(cells.get(id)!))),
   ]);
   // A bought company's town and plants are wired by the purchase itself.
@@ -930,6 +933,7 @@ function layoutFor(
   // beyond it. Paid sites stay on the board even after the fleet shrinks. Rings are appended
   // after siting plants and their connections, so growth never moves an existing tile.
   const boardRadius = grownBoardRadius(radius, [
+    ...coreRings,
     openingExtent,
     ...[...bought].flatMap((id) => {
       const position = regionalTileCoordinates(id);
