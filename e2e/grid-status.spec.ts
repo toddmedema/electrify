@@ -1,6 +1,7 @@
 /* eslint-disable testing-library/prefer-screen-queries -- Playwright owns browser queries. */
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openFleet, returnToTerritoryMap } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
 async function checkPhoneLayout(page: Page, status: Locator) {
@@ -75,7 +76,16 @@ for (const theme of ["dark"] as const) {
     await expect(status).toBeVisible();
     await expect(status).toContainText(/Supply.*Demand.*\d.*MW.*reserve/);
     await expect(status).toHaveAccessibleName(/Open Lowest reserve/);
-    if (page.viewportSize()!.width < 600) await checkPhoneLayout(page, status);
+    if (page.viewportSize()!.width < 600) {
+      // Spot purchases cover Valley's future shortage at this seed.
+      const fleet = await openFleet(page);
+      const buying = fleet.getByRole("combobox", { name: "Market buying" });
+      await buying.click();
+      await page.getByRole("option", { name: "None", exact: true }).click();
+      await expect(buying).toContainText("None");
+      await returnToTerritoryMap(page);
+      await checkPhoneLayout(page, status);
+    }
     const power = status.locator(".gridStatusNow .gridStatusPower");
     await expect(power).toBeVisible();
     for (const selector of [".gridStatusPower", ".gridStatusUnit"]) {

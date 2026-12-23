@@ -486,6 +486,8 @@ for (const theme of ["dark"] as const) {
         game.speed = "PAUSED";
         const tick = currentTick(game)!;
         tick.supplyW = tick.demandW * served;
+        // Keep Valley's forecast warning visible by declining optional spot purchases.
+        if (game.scenarioId === 116) game.transmission!.buyingRule = "NONE";
         return game;
       });
       await page.goto("/");
