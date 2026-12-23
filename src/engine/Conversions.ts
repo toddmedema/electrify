@@ -1,3 +1,5 @@
+import { completeRenewal } from "../helpers/FacilityRenewal";
+import { recordMeaningfulDecision } from "../helpers/MeaningfulDecisions";
 import { desktopSimulationHooks } from "../achievements/SimulationHooks";
 import { completeGasConversion } from "../helpers/GasConversion";
 import {
@@ -32,6 +34,16 @@ export function completeRetrofits(
     if (state.date.minute < upgrade.completesMinute) return;
     if (repower) {
       if (!completeCoalRepower(facility, state, upgrade)) return;
+    } else if (kind === "renewal") {
+      completeRenewal(facility, upgrade);
+      if (!simulated)
+        recordMeaningfulDecision(state, {
+          lever: `renewal:${facility.id}`,
+          label: `Retrofit ${facility.name}`,
+          kind: "asset",
+          before: "aged",
+          after: "renewed",
+        });
     } else if (kind === "combinedCycle") {
       completeGasConversion(facility, state);
       if (!simulated) desktopSimulationHooks()?.converted(state, facility.id);
@@ -41,11 +53,14 @@ export function completeRetrofits(
     delete facility.upgradeInProgress;
     if (simulated) return;
 
-    const message = repower
-      ? `Conversion complete: ${facility.name} replaces the coal plant.`
-      : kind === "coldWeatherPackage"
-        ? `Upgrade complete: ${facility.name} now has ${retrofitLabel(kind)}`
-        : `Upgrade complete: ${facility.name} is back online with ${retrofitLabel(kind)}`;
+    const message =
+      kind === "renewal"
+        ? `Retrofit complete: ${facility.name} equipment renewed.`
+        : repower
+          ? `Conversion complete: ${facility.name} replaces the coal plant.`
+          : kind === "coldWeatherPackage"
+            ? `Upgrade complete: ${facility.name} now has ${retrofitLabel(kind)}`
+            : `Upgrade complete: ${facility.name} is back online with ${retrofitLabel(kind)}`;
     logGameEvent(state, "CONSTRUCTION", message, {
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     });
@@ -59,7 +74,10 @@ export function completeRetrofits(
   return constructionKgco2e;
 }
 
-export function retrofitLabel(upgrade: FacilityUpgradeType): string {
+export function retrofitLabel(
+  upgrade: FacilityUpgradeType | "renewal",
+): string {
+  if (upgrade === "renewal") return "retrofit";
   if (isCoalRepower(upgrade)) return COAL_REPOWER_OPTIONS[upgrade].name;
   return upgrade === "combinedCycle"
     ? "combined-cycle generation"

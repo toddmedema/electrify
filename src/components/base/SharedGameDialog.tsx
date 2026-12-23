@@ -48,6 +48,11 @@ export default function SharedGameDialog(): React.JSX.Element {
           setError(
             "This game was shared from a newer version of Electrify. Refresh to update, then open it.",
           );
+        else if (
+          failure instanceof SaveRepositoryError &&
+          failure.code === "unsupported"
+        )
+          setError(failure.message);
         else
           setError(
             failure instanceof Error &&

@@ -120,40 +120,43 @@ describe("CloudSaveSync", () => {
     await repository.release(lease);
   }
 
-  it("identifies incompatible backups, keeps healthy uploads and skips unchanged payloads", async () => {
-    await create("old");
-    await sync.sync("alice");
-    await repository.delete("old");
-    // Model a backup from another device, with no local deletion queued for it.
-    for (const deletion of await repository.pendingCloudDeletes("alice"))
-      await repository.clearCloudDelete(deletion.key);
-    const read = jest
-      .spyOn(cloud, "read")
-      .mockRejectedValue(new SaveRepositoryError("incompatible", "old build"));
-    await create("healthy");
-    const result = await sync.sync("alice");
-    expect(result).toMatchObject({
-      failed: false,
-      incompatibleCloudSaves: [{ id: "old", version: "1" }],
-    });
-    expect(cloud.records.get("healthy")?.metadata.name).toBe("healthy");
-    expect(cloud.records.has("old")).toBe(true);
-    expect((await repository.list()).map((entry) => entry.id)).toEqual([
-      "healthy",
-    ]);
-    expect(await sync.sync("alice")).toMatchObject({
-      failed: false,
-      incompatibleCloudSaves: result.incompatibleCloudSaves,
-    });
-    expect(read).toHaveBeenCalledTimes(1);
-    // A newly committed cloud version is validated again and can be restored.
-    cloud.heads.get("old")!.version = "updated";
-    read.mockRestore();
-    expect((await sync.sync("alice")).incompatibleCloudSaves).toBeUndefined();
-    expect((await repository.list()).map((entry) => entry.name)).toContain(
-      "old",
-    );
-  });
+  it.each(["unsupported", "incompatible"] as const)(
+    "caches %s backups by version while uploading healthy saves",
+    async (code) => {
+      await create("old");
+      await sync.sync("alice");
+      await repository.delete("old");
+      // Model a backup from another device, with no local deletion queued for it.
+      for (const deletion of await repository.pendingCloudDeletes("alice"))
+        await repository.clearCloudDelete(deletion.key);
+      const read = jest
+        .spyOn(cloud, "read")
+        .mockRejectedValueOnce(new SaveRepositoryError(code, "wrong schema"));
+      await create("healthy");
+      const result = await sync.sync("alice");
+      expect(result).toMatchObject({
+        failed: false,
+        incompatibleCloudSaves: [{ id: "old", version: "1", code }],
+      });
+      expect(cloud.records.get("healthy")?.metadata.name).toBe("healthy");
+      expect(cloud.records.has("old")).toBe(true);
+      expect((await repository.list()).map((entry) => entry.id)).toEqual([
+        "healthy",
+      ]);
+      expect(await sync.sync("alice")).toMatchObject({
+        failed: false,
+        incompatibleCloudSaves: result.incompatibleCloudSaves,
+      });
+      expect(read).toHaveBeenCalledTimes(1);
+      // A newly committed cloud version is validated again and can be restored.
+      cloud.heads.get("old")!.version = "updated";
+      expect((await sync.sync("alice")).incompatibleCloudSaves).toBeUndefined();
+      expect(read).toHaveBeenCalledTimes(2);
+      expect((await repository.list()).map((entry) => entry.name)).toContain(
+        "old",
+      );
+    },
+  );
 
   it("retains the clean device copy when a newer cloud version is incompatible", async () => {
     await create();
@@ -198,7 +201,7 @@ describe("CloudSaveSync", () => {
       .spyOn(cloud, "read")
       .mockRejectedValue(new SaveRepositoryError("incompatible", "old build"));
     expect((await sync.sync("alice")).incompatibleCloudSaves).toEqual([
-      { id: "remote", version: "1" },
+      { id: "remote", version: "1", code: "incompatible" },
     ]);
     await sync.sync("bob");
     expect(read).toHaveBeenCalledTimes(2);
@@ -206,16 +209,17 @@ describe("CloudSaveSync", () => {
     expect((await sync.sync("bob")).incompatibleCloudSaves).toBeUndefined();
   });
 
-  it("continues retrying transient cloud read failures", async () => {
+  it.each([
+    new Error("unavailable"),
+    new SaveRepositoryError("invalid", "corrupt"),
+  ])("continues retrying cloud read failures: %s", async (error) => {
     cloud.heads.set("remote", {
       id: "remote",
       version: "1",
       deleted: false,
       chunks: [],
     });
-    const read = jest
-      .spyOn(cloud, "read")
-      .mockRejectedValue(new Error("unavailable"));
+    const read = jest.spyOn(cloud, "read").mockRejectedValue(error);
     expect((await sync.sync("alice")).failed).toBe(true);
     expect((await sync.sync("alice")).failed).toBe(true);
     expect(read).toHaveBeenCalledTimes(2);

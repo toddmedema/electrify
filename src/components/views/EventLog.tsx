@@ -1,7 +1,5 @@
 import "./EventLog.scss";
 import { CouchPlayerText } from "../../couch/PlayerColor";
-import { facilityDestination } from "../../helpers/RegionalMap";
-import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
 import * as React from "react";
 import {
   Button,
@@ -145,13 +143,11 @@ const EventHistoryList = React.memo(function EventHistoryList({
   details,
   onSelect,
   tutorialOpeningId,
-  offMapIds,
   flash,
 }: {
   events: GameEventType[];
   details?: ReadonlyMap<number, string>;
   tutorialOpeningId?: number;
-  offMapIds: ReadonlySet<number>;
   onSelect: (target?: StoryActionTargetType) => void;
   flash?: EventFlash;
 }): React.JSX.Element {
@@ -188,12 +184,7 @@ const EventHistoryList = React.memo(function EventHistoryList({
             event.actionTarget.facilityId !== undefined && (
               <>
                 {" "}
-                ·{" "}
-                <strong>
-                  {offMapIds.has(event.actionTarget.facilityId)
-                    ? "Show in Fleet"
-                    : "Show on map"}
-                </strong>
+                · <strong>Show on map</strong>
               </>
             )}
         </EventCard>
@@ -379,19 +370,6 @@ export default function EventLog(props: Props): React.JSX.Element {
     game &&
     getScenario(game.scenarioId, game.customScenario)
       ?.retainCustomersDuringShortages;
-  // Keep the history memo stable as per-tick facility output changes.
-  const offMapKey = game?.facilities
-    .filter(
-      (f) =>
-        facilityDestination(isSoloRegionalGame(game), f, game.startingMonth) ===
-        "FLEET",
-    )
-    .map((f) => f.id)
-    .join(",");
-  const offMapIds = React.useMemo(
-    () => new Set(offMapKey ? offMapKey.split(",").map(Number) : []),
-    [offMapKey],
-  );
   const visibleEvents = React.useMemo(() => {
     const filtered = events.filter(
       (event) =>
@@ -723,7 +701,6 @@ export default function EventLog(props: Props): React.JSX.Element {
             <EventHistoryList
               events={visibleEvents}
               details={props.historyDetails}
-              offMapIds={offMapIds}
               onSelect={onSelect}
               tutorialOpeningId={tutorialOpening?.id}
               flash={flash?.section === "history" ? flash : undefined}

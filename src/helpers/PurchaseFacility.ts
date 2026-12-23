@@ -92,7 +92,8 @@ export const purchaseFacility =
           paid: amount > 0 ? amount : undefined,
           open: true,
           timeout: 8000,
-          actionLabel: "Events",
+          actionLabel: "View events",
+          actionPlacement: "view",
           action: () => dispatch(navigate("EVENTS")),
         }),
       );

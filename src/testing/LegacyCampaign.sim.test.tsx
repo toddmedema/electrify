@@ -173,7 +173,8 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
         peakW: 1000000,
         financed: true,
       });
-      builds.set(936, { name: "Geothermal", peakW: 1000000, financed: false });
+      // Keep working cash after paying for the two dam routes.
+      builds.set(936, { name: "Geothermal", peakW: 1000000, financed: true });
       builds.set(1296, { name: "Oil", peakW: 3000000, financed: false });
       builds.set(1440, { name: "Geothermal", peakW: 6000000, financed: true });
       builds.set(1680, { name: "Geothermal", peakW: 10000000, financed: true });
@@ -197,7 +198,7 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       builds.set(2076, {
         name: "Enhanced Geothermal",
         peakW: 10000000,
-        financed: false,
+        financed: true,
       });
     }
     const savedHandovers: boolean[] = [];

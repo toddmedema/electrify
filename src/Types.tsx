@@ -456,6 +456,10 @@ export type TickPresentFutureType = Partial<FuelPricesType> &
     agreementUsefulValues?: Record<string, number>;
     /** Already settled on this frame and retained across no-elapsed forecasts. */
     expensesExpansionInterest?: number;
+    /** Net overhaul payments already booked in this tick's O&M, including reversals. */
+    expensesRenewal?: number;
+    /** Net winterization and gas conversion payments posted in this tick's O&M. */
+    expensesRetrofit?: number;
     /** This frame's payment for committed energy that was not imported. */
     agreementUnusedExpenses?: number;
     /** Closing minimum payments keyed by the elapsed month they settle. */
@@ -658,6 +662,8 @@ interface SharedOperatingType
   minuteCreated: number; // That the user clicked buy, not construction complete
   // Set when construction completes; absent while the facility is still being built.
   minuteOperational?: number;
+  /** Staged retrofit, renewal or conversion on this facility. */
+  upgradeInProgress?: FacilityUpgradeInProgressType;
   /** Renewal resets equipment age without changing the site's opening or purchase price.
    * Prior depreciation not covered by the work stays off the books. */
   renewal?: { minute: number; retainedDepreciation: number };
@@ -671,8 +677,6 @@ interface SharedOperatingType
 
 export interface GeneratorOperatingType
   extends GeneratorShoppingType, SharedOperatingType {
-  // A retrofit or repower under way on this facility.
-  upgradeInProgress?: FacilityUpgradeInProgressType;
   /** Separate project debt keeps any standing loan on its original terms. */
   repowerLoan?: LoanInfo;
   // Unit commitment is distinct from instantaneous output: a plant ramps through outputs below
@@ -1502,7 +1506,7 @@ export function isCoalRepower(upgrade: unknown): upgrade is CoalRepowerType {
  * Cancellation before then returns the project's equity.
  */
 export interface FacilityUpgradeInProgressType {
-  upgrade: FacilityUpgradeType;
+  upgrade: FacilityUpgradeType | "renewal";
   cost: number; // Capitalized project price before financing
   startsMinute: number;
   completesMinute: number;
@@ -2046,7 +2050,8 @@ export interface SnackbarType {
   paid?: number;
   action?: (e: React.MouseEvent<HTMLElement>) => void;
   actionLabel?: string;
-  actionPlacement?: "secondary";
+  /** View actions use the shared eye and keep their destination as an accessible name. */
+  actionPlacement?: "view" | "secondary";
   open: boolean;
   message: string;
   detail?: string;
@@ -2127,8 +2132,9 @@ export type SavedRunResult = Pick<
   | "debrief"
 > & { outcome: Exclude<SaveStatus, "inProgress"> };
 
-/** A cloud backup version in a newer save schema, retained in the account until an update. */
+/** A backup retained in the account because this build cannot read its schema. */
 export interface IncompatibleCloudSave {
+  code: "unsupported" | "incompatible";
   id: SaveId;
   version: string;
 }

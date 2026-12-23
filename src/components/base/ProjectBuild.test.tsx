@@ -551,18 +551,15 @@ function reviewProject(
   });
   function Workspace() {
     const current = useSelector((state: { game: GameType }) => state.game);
-    const [regionalHydroSiteId, selectRegionalHydro] = React.useState<string>();
     return (
       <TerritoryTilePurchasesProvider game={current}>
         <ProjectBuild
           game={current}
           project={project}
           candidate={tileId}
-          regionalHydroSiteId={regionalHydroSiteId}
           compatibleSites={tileId ? 1 : 0}
           catalogue={false}
           onProject={() => undefined}
-          onRegionalHydroSite={selectRegionalHydro}
           onClose={() => undefined}
           onBuilt={() => undefined}
           onBusy={() => undefined}
@@ -735,15 +732,11 @@ it("withholds cash when the hydro plant is too large for the named site", () => 
 
 it("keeps the dam limit in site selection and only the online date in the summary", () => {
   const game = createGame({ scenarioId: 100, seed: 931 });
-  reviewNamedHydro(game);
-  const disclosure = screen.getByRole("button", {
-    name: "Off-map hydro sites",
-  });
-  expect(disclosure).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(disclosure);
-  expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  fireEvent.click(
-    screen.getByRole("button", { name: "Union Valley 40MW max" }),
+  reviewNamedHydro(
+    game,
+    regionalMapViews(game).find(
+      (view) => view.tile.hydroSiteId === "union-valley-us",
+    )!.tile.id,
   );
   expect(screen.queryByText("Site max")).not.toBeInTheDocument();
   expect(screen.getByText("Online date")).toBeVisible();

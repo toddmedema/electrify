@@ -410,7 +410,7 @@ export function* supplyFacilitiesFinancesPhases(
       : (generator?.generatingLastRealTick ??
         generator?.committed ??
         previousW > 0);
-    // A retrofit holds the plant offline until it completes.
+    // Work can lower available capacity until the project completes.
     const availablePeakW =
       g.peakW *
       retrofitOutputMultiplier(g, now.minute) *
@@ -642,6 +642,19 @@ export function* supplyFacilitiesFinancesPhases(
         supplyByFuel[g.fuel] = (supplyByFuel[g.fuel] || 0) + g.currentW;
         if (hydro) {
           const generatedWh = (g.currentW / ticksPerHour) * GAME_TO_REAL_YEARS;
+          // Water rights are not suspended by a staged overhaul. Any portion of
+          // the mandatory release that cannot pass the derated/ramping turbine
+          // bypasses it rather than silently remaining in the reservoir.
+          if (g.upgradeInProgress?.upgrade === "renewal") {
+            const missingBypassWh = Math.max(
+              0,
+              (g.hydroLastMandatedReleaseWh ?? 0) -
+                generatedWh -
+                (g.hydroLastBypassWh ?? 0),
+            );
+            g.hydroLastBypassWh = (g.hydroLastBypassWh ?? 0) + missingBypassWh;
+            g.reservoirWh = Math.max(0, (g.reservoirWh || 0) - missingBypassWh);
+          }
           g.reservoirWh = Math.max(0, (g.reservoirWh || 0) - generatedWh);
           hydroMandatedReleaseW += Math.min(g.currentW, mandatedW);
         }
@@ -1355,15 +1368,19 @@ export function* supplyFacilitiesFinancesPhases(
       (total, event) => total + Number(event.attributes.upfrontGrant || 0),
       0,
     );
+  // A signed retrofit receipt documents a transfer. Only the amount actually
+  // posted to this frame's accounts may enter a fresh dispatch.
   const immediateCosts = transactionOccurrences
     .filter(
       (event) =>
         (event.attributes.scenarioChoice === true ||
-          event.attributes.ruleEvent === true ||
-          event.attributes.retrofit === true) &&
+          event.attributes.ruleEvent === true) &&
         bookedThisFrame(event),
     )
-    .reduce((total, event) => total + Number(event.attributes.cost || 0), 0);
+    .reduce(
+      (total, event) => total + Number(event.attributes.cost || 0),
+      (now.expensesRenewal ?? 0) + (now.expensesRetrofit ?? 0),
+    );
   const revenue =
     customerRevenue + revenueExports + (rebookingFrame ? 0 : choiceGrant);
 

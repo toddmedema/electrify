@@ -558,16 +558,16 @@ describe("facility commissioning pauses", () => {
   });
 
   it.each([
-    { sale: false, offMap: false },
-    { sale: true, offMap: false },
-    { sale: false, offMap: true },
+    { sale: false, hydro: false },
+    { sale: true, hydro: false },
+    { sale: false, hydro: true },
   ])(
-    "activates a queued commissioning action with sale $sale and offMap $offMap",
-    ({ sale, offMap }) => {
-      const game = richGame(offMap ? 103 : 100);
+    "activates a queued commissioning action with sale $sale and hydro $hydro",
+    ({ sale, hydro }) => {
+      const game = richGame(hydro ? 103 : 100);
       const built = buildFacilityWithDuration(
         game,
-        offMap ? quoteFor(game, "Hydro", 1e6) : quoteFor(game, "Wind", 20e6),
+        hydro ? quoteFor(game, "Hydro", 1e6) : quoteFor(game, "Wind", 20e6),
         1 / TICKS_PER_YEAR,
       );
       const plant = built.facilities.find(
@@ -605,20 +605,19 @@ describe("facility commissioning pauses", () => {
       );
       const after = store.getState();
       expect(after.ui.snackbar.id).not.toBe(notice.id);
-      const destination = sale ? "EVENTS" : offMap ? "FLEET" : "FACILITIES";
-      expect(notice.actionLabel).toBe(offMap ? "Show in Fleet" : "Show on map");
+      const destination = sale ? "EVENTS" : "FACILITIES";
+      expect(notice.actionLabel).toBe("Show on map");
+      expect(notice.actionPlacement).toBe("view");
       expect(after.card.name).toBe(destination);
-      expect(after.ui.selectedFacilityId).toBe(
-        offMap ? id : before.ui.selectedFacilityId,
-      );
+      expect(after.ui.selectedFacilityId).toBe(before.ui.selectedFacilityId);
       expect(after.ui.mapFocus).toEqual(
-        sale || offMap ? before.ui.mapFocus : { flashFacilityId: id },
+        sale ? before.ui.mapFocus : { flashFacilityId: id },
       );
       store.dispatch(navigate("EVENTS"));
       store.dispatch(openEvidence({ card: "FACILITIES", facilityId: id }));
       expect(store.getState().card.name).toBe(destination);
       expect(store.getState().ui.selectedFacilityId).toBe(
-        offMap ? id : before.ui.selectedFacilityId,
+        before.ui.selectedFacilityId,
       );
     },
   );

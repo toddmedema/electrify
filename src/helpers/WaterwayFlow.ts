@@ -169,7 +169,6 @@ export function bankDamSites<T extends TerritoryTileDefinition>(
   damSite: (tile: T) => boolean,
   downstream?: readonly [number, number],
   offMapEdges: ReadonlyMap<T["id"], number | null> = new Map(),
-  occupied: (tile: T) => boolean = () => false,
 ): T[] {
   const sites = tiles.filter((tile) => freshWater(tile) && damSite(tile));
   if (!sites.length) return [...tiles];
@@ -188,7 +187,6 @@ export function bankDamSites<T extends TerritoryTileDefinition>(
   const dams = new Set(sites.map(key));
   const layouts = new Map<string, { damOutlet: number; damBankMask: number }>();
   const landBanks = new Set<string>();
-  const offMap = new Set<string>();
   const closed = new Map<string, number>();
   const narrowed = new Map<string, number>();
   const mark = (edges: Map<string, number>, id: string, edge: number) =>
@@ -244,15 +242,12 @@ export function bankDamSites<T extends TerritoryTileDefinition>(
       });
     const fits = (banks: ReturnType<typeof banksAt>) =>
       banks.every(({ cost }) => cost < 2);
+    // On crowded waterways narrow a channel instead of dropping the dam.
     const outlet =
       [0, -1, 1, -2, 2, 3]
         .map((turn) => (preferred + turn + 6) % 6)
         .find((edge) => fits(banksAt(edge))) ?? preferred;
     const banks = banksAt(outlet);
-    if (!occupied(tile) && banks.some(({ cost }) => cost >= 2)) {
-      offMap.add(id);
-      continue;
-    }
     let damBankMask = 0;
     for (const { edge, cost } of banks) {
       const neighborId = key(nextAt(tile, edge));
@@ -277,10 +272,6 @@ export function bankDamSites<T extends TerritoryTileDefinition>(
   }
   return tiles.map((tile) => {
     const id = key(tile);
-    if (offMap.has(id)) {
-      const { hydroSiteId: _hydroSiteId, ...openWater } = tile;
-      return { ...openWater, siteKind: "general", maxPeakW: 0 } as T;
-    }
     if (landBanks.has(id)) {
       const {
         waterMask: _waterMask,

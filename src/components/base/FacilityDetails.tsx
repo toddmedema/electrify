@@ -1,7 +1,8 @@
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import CoalRepower from "./CoalRepower";
-import { renewalTerms } from "../../helpers/FacilityRenewal";
+import { getDateFromMinute } from "../../helpers/DateTime";
+import { renewalTerms, scheduledRenewal } from "../../helpers/FacilityRenewal";
 import { retrofitCost as renewalCost } from "../../helpers/Retrofit";
 import FacilityUpgradeAction from "./FacilityUpgradeAction";
 import { currentCash, currentTick } from "../../helpers/GameSelectors";
@@ -35,6 +36,8 @@ import {
   facilityResilienceSummary,
   FacilityResilienceSummaryType,
   retrofittedResilience,
+  retrofitOutputMultiplier,
+  RENEWAL_OUTPUT_FRACTION,
   trackerOutputMultiplier,
   upgradeInProgress,
   upgradeProgress,
@@ -216,7 +219,10 @@ function WeatherResilienceSection(props: {
     : undefined;
   const hazard = facilityHazardStatus(game, facility);
   const project = upgradeInProgress(facility);
-  const installing = isCoalRepower(project?.upgrade) ? undefined : project;
+  const installing =
+    isCoalRepower(project?.upgrade) || project?.upgrade === "renewal"
+      ? undefined
+      : project;
   const activeOutage =
     hazard?.hazard === "EXTREME_COLD"
       ? "Doesn't end this month's cold outage."
@@ -357,10 +363,38 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
   const [review, setReview] = React.useState<RenewFacilityAction>();
   const price =
     props.game && props.onRenew ? renewalCost(facility, props.game) : undefined;
-  const valueGain =
-    price === undefined
-      ? 0
-      : renewalTerms(facility, date.minute, price).valueGain;
+  const scheduled =
+    price === undefined ? undefined : scheduledRenewal(date.minute, price);
+  const renewalProject =
+    facility.upgradeInProgress?.upgrade === "renewal"
+      ? facility.upgradeInProgress
+      : undefined;
+  const finishing = props.game && (renewalProject ?? scheduled);
+  const finishDate =
+    finishing && props.game
+      ? getDateFromMinute(finishing.completesMinute, props.game.startingYear)
+      : undefined;
+  const finishMonth = finishDate
+    ? `${finishDate.month} ${finishDate.year}`
+    : "";
+  const normalCapacity =
+    facility.peakW * facilityOutputFactor(facility, date.minute);
+  // This is the existing forecast, before the decision; it is not a promise of the
+  // post-retrofit reserve (weather, dispatch and storage still matter).
+  const lowestReserve =
+    review && props.game
+      ? props.game.timeline.reduce(
+          (lowest, tick) =>
+            tick.minute < date.minute
+              ? lowest
+              : Math.min(lowest, tick.reserveW ?? tick.supplyW - tick.demandW),
+          Infinity,
+        )
+      : undefined;
+  const valueGain = scheduled
+    ? renewalTerms(facility, scheduled.completesMinute, scheduled.cost)
+        .valueGain
+    : 0;
   const shortfall =
     price !== undefined && props.game
       ? Math.max(0, price - currentCash(props.game))
@@ -384,7 +418,9 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
     ),
   );
   const maxOutputFactor =
-    outputFactor * storyOutputMultiplier(facility, activeEffects, date.minute);
+    outputFactor *
+    (renewalProject ? retrofitOutputMultiplier(facility, date.minute) : 1) *
+    storyOutputMultiplier(facility, activeEffects, date.minute);
   const maxOutputPercent =
     maxOutputFactor < 1 && Math.round(maxOutputFactor * 100) === 100
       ? "<100%"
@@ -463,16 +499,25 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               concept="supply"
               value={formatWatts(facility.peakW)}
             />
-            {!storage && maxOutputFactor < 1 && (
+            {(!storage || renewalProject) && maxOutputFactor < 1 && (
               <Stat
                 label="Current max output"
                 // Wear from age remains when no hazard is active, so its help explains that
                 entry={
-                  hazard
-                    ? MANUAL_ENTRY.WEATHER_DAMAGE
-                    : MANUAL_ENTRY.OUTPUT_DEGRADATION
+                  renewalProject
+                    ? MANUAL_ENTRY.ACCOUNTING_LIFETIME
+                    : hazard
+                      ? MANUAL_ENTRY.WEATHER_DAMAGE
+                      : MANUAL_ENTRY.OUTPUT_DEGRADATION
                 }
                 value={`${formatWatts(facility.peakW * maxOutputFactor)} (${maxOutputPercent})`}
+              />
+            )}
+            {renewalProject && (
+              <Stat
+                label="Retrofit"
+                entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
+                value={`50% capacity when running · finishes ${finishMonth}`}
               />
             )}
             <Stat
@@ -580,6 +625,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                   open
                   isolateClicks
                   title={`Retrofit ${facility.name}?`}
+                  contentClassName="facilityRetrofitDialog"
                   aria-describedby={renewalDescription}
                   confirmLabel={`Pay ${formatPurchasePrice(review.quotedCost)}`}
                   confirmDisabled={shortfall > 0 || review.quotedCost !== price}
@@ -590,27 +636,48 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                     props.onRenew?.(review);
                   }}
                 >
-                  <DialogContentText id={renewalDescription}>
+                  <div id={renewalDescription}>
                     {review.quotedCost !== price ? (
-                      `The price changed to ${formatMoneyFull(price, 0)}. Cancel and reopen Retrofit to review it.`
+                      <DialogContentText>
+                        The price changed to {formatMoneyFull(price, 0)}. Cancel
+                        and reopen Retrofit to review it.
+                      </DialogContentText>
                     ) : (
                       <>
-                        Pay {formatMoneyFull(price, 0)} to reset the age from{" "}
-                        {formatNumber(ageYears)} years to zero now.{" "}
-                        {outputFactor < 1 &&
-                          `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} of capacity lost to aging. `}
-                        {facility.saleRestricted
-                          ? "You still can’t sell this facility."
-                          : valueGain > 0
-                            ? `Resale value rises by ${formatPurchasePrice(valueGain)}.`
-                            : "Resale value stays the same."}
-                        {loanBalance > 0 &&
-                          " Your loan balance stays the same."}
-                        {shortfall > 0 &&
-                          ` You need ${formatPurchasePrice(shortfall)} more cash.`}
+                        <DialogContentText>
+                          Runs at {formatPercent(RENEWAL_OUTPUT_FRACTION)} of
+                          normal capacity (
+                          {formatWatts(
+                            normalCapacity * RENEWAL_OUTPUT_FRACTION,
+                          )}{" "}
+                          maximum) for one month, until {finishMonth}.{" "}
+                          {lowestReserve !== undefined &&
+                            Number.isFinite(lowestReserve) &&
+                            `Lowest reserve this month without retrofit: ${formatWatts(lowestReserve)}.`}
+                          {facility.paused &&
+                            " Remains paused until you resume it."}
+                        </DialogContentText>
+                        <DialogContentText>
+                          Then its age resets from {formatNumber(ageYears)}{" "}
+                          years to zero.{" "}
+                          {outputFactor < 1 &&
+                            `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
+                          {facility.saleRestricted
+                            ? "You still can’t sell this facility."
+                            : valueGain > 0
+                              ? `Resale value rises by ${formatPurchasePrice(valueGain)}.`
+                              : ""}
+                          {loanBalance > 0 && " Existing loans continue."}
+                        </DialogContentText>
+                        <DialogContentText>
+                          Cancel before completion for a refund of the retrofit
+                          cost.
+                          {shortfall > 0 &&
+                            ` You need ${formatPurchasePrice(shortfall)} more cash.`}
+                        </DialogContentText>
                       </>
                     )}
-                  </DialogContentText>
+                  </div>
                 </ConfirmDialog>
               )}
             </>

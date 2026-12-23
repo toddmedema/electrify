@@ -197,11 +197,21 @@ for (const theme of ["dark"] as const) {
       cloudUid: "review-fixture",
       cloudState: "synced",
       incompatibleCloudSaves: [
-        { id: "old-austin", version: "old" },
-        { id: "old-pittsburgh", version: "old" },
+        { id: "austin", version: "1", code: "incompatible" },
+        { id: "pittsburgh", version: "1", code: "unsupported" },
       ],
     });
-    const warning = page.getByRole("alert");
+    const older = page.getByRole("alert").filter({ hasText: "older format" });
+    await expect(older).toBeVisible();
+    await expect(older.getByRole("button")).toHaveCount(0);
+    expect(
+      await older.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    const warning = page
+      .getByRole("alert")
+      .filter({ hasText: "Some backups need the latest version" });
     await expect(warning).toContainText("Some backups need the latest version");
     await expect(warning).toContainText("safe in your account");
     await expect(

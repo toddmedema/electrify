@@ -314,15 +314,21 @@ function commandResult(before: GameType, after: GameType): GameType {
           previousReceipts.has(event.key) ||
           event.startsMinute !== after.date.minute ||
           (event.attributes.scenarioChoice !== true &&
-            event.attributes.ruleEvent !== true &&
-            event.attributes.retrofit !== true)
+            event.attributes.ruleEvent !== true)
         )
           return sum;
         sum.grant += Number(event.attributes.upfrontGrant ?? 0);
         sum.cost += Number(event.attributes.cost ?? 0);
         return sum;
       },
-      { grant: 0, cost: 0 },
+      {
+        grant: 0,
+        cost:
+          (updated.expensesRenewal ?? 0) -
+          (recorded.expensesRenewal ?? 0) +
+          (updated.expensesRetrofit ?? 0) -
+          (recorded.expensesRetrofit ?? 0),
+      },
     );
     // The reducer froze the recorded tick's nested objects; the live grid is mutated in place.
     Object.assign(updated, cloneDeep(recorded), {
@@ -331,6 +337,12 @@ function commandResult(before: GameType, after: GameType): GameType {
       revenue: recorded.revenue + transfers.grant,
       revenueGrants: (recorded.revenueGrants ?? 0) + transfers.grant,
       expensesOM: recorded.expensesOM + transfers.cost,
+      ...(updated.expensesRenewal !== undefined && {
+        expensesRenewal: updated.expensesRenewal,
+      }),
+      ...(updated.expensesRetrofit !== undefined && {
+        expensesRetrofit: updated.expensesRetrofit,
+      }),
       ...ownership,
     });
   }

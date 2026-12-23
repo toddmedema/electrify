@@ -1,4 +1,6 @@
 import cloneDeep from "lodash.clonedeep";
+import { initEconomyFromCsv } from "../data/Economy";
+import { loadSimData } from "../testing/SimData";
 import { TICK_MINUTES } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
 import { coalRepowerQuote } from "../helpers/CoalRepower";
@@ -129,6 +131,59 @@ describe("edited retrofit receipts", () => {
     receipt.attributes.cost = -Math.abs(Number(receipt.attributes.cost));
     return receipt;
   };
+
+  it("rejects a current refund backed only by a future charge", () => {
+    const save = exported(canceled);
+    expect(parseSave(save)).not.toBeNull();
+    const [charge, refund] = receipts(save);
+    expect(refund.startsMinute).toBe(save.game.date.minute);
+    const minute = save.game.date.minute + TICK_MINUTES;
+    const key = `retrofit:${facilityId}:coldWeatherPackage:${minute}`;
+    Object.assign(charge, {
+      key,
+      definitionId: key,
+      startsMinute: minute,
+      endsMinute: minute,
+    });
+    expect(parseSave(save) === null).toBe(true);
+  });
+
+  it("rejects a current cancellation copied onto an unpaid company", () => {
+    const unpaid = exported(later(game));
+    const paid = exported(canceled);
+    expect(parseSave(unpaid)).not.toBeNull();
+    expect(parseSave(paid)).not.toBeNull();
+    expect(unpaid.game.date.minute).toBe(paid.game.date.minute);
+    expect(receipts(unpaid)).toHaveLength(0);
+    const pair = receipts(paid);
+    expect(pair).toHaveLength(2);
+    expect(pair[0].startsMinute).toBeLessThan(pair[1].startsMinute);
+    expect(pair[1].startsMinute).toBe(unpaid.game.date.minute);
+    unpaid.game.worldEvents.occurrences.push(...cloneDeep(pair));
+    expect(parseSave(unpaid) === null).toBe(true);
+  });
+
+  it("checks both postings and the original charge identity even before prices load", () => {
+    const valid = exported(canceled);
+    initEconomyFromCsv("");
+    try {
+      expect(parseSave(valid)).not.toBeNull();
+      const [charge, refund] = receipts(valid);
+      for (const receipt of [charge, refund]) {
+        const edited = cloneDeep(valid);
+        const tick = edited.game.timeline.find(
+          (t: { minute: number }) => t.minute === receipt.startsMinute,
+        );
+        expect(tick.expensesRetrofit).toBe(receipt.attributes.cost);
+        delete tick.expensesRetrofit;
+        expect(parseSave(edited)).toBeNull();
+      }
+      charge.key = charge.definitionId = "unrelated";
+      expect(parseSave(valid)).toBeNull();
+    } finally {
+      loadSimData(game.location);
+    }
+  });
 
   it.each<[string, () => GameType, (save: Save) => void]>([
     [

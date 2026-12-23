@@ -162,6 +162,7 @@ export function facilitySignature(game: GameType): string {
         facility.yearsToBuildLeft > 0,
         facility.peakW,
         facility.gasCycle,
+        facility.renewal?.minute,
         facility.expansionInProgress?.quoteKey,
         facility.expansionInProgress?.targetSize,
         facility.upgradeInProgress?.upgrade,

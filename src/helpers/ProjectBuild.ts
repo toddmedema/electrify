@@ -112,9 +112,16 @@ export function projectSiteQuote(
     ? withMultiplayerProjectClaims(game, [claim])
     : game;
   const views = territorial ? [] : regionalMapViews(game);
-  const connectedSite = territorial
-    ? multiplayerTerritoryTile(game, tileId)
-    : regionalProjectSite(views, project, tileId);
+  const needsDamRoute =
+    project.fuel === "Hydro" &&
+    project.peakWh === undefined &&
+    isSoloRegionalGame(game) &&
+    !views.find((v) => v.tile.id === tileId)?.owned;
+  const connectedSite = needsDamRoute
+    ? undefined
+    : territorial
+      ? multiplayerTerritoryTile(game, tileId)
+      : regionalProjectSite(views, project, tileId);
   const regionalConnection = connectedSite
     ? undefined
     : regionalConnectionQuote(game, tileId, views);
@@ -158,29 +165,6 @@ export type ReadyProjectSite = Extract<
   { facility: FacilityShoppingType }
 >;
 
-/** Quote a named Hydro project away from the visible map with no connection purchase. */
-export function regionalHydroProjectQuote(
-  game: GameType,
-  project: ProjectSelection,
-  hydroSiteId: string,
-) {
-  const facility = getBuildFacilityQuote(game, { ...project, hydroSiteId });
-  if (!facility)
-    return { reason: "This technology or size is unavailable at this site." };
-  return {
-    facility,
-    tile: undefined,
-    owned: true,
-    connection: undefined,
-    connectionCost: 0,
-  };
-}
-
-export type ReadyRegionalHydroProject = Extract<
-  ReturnType<typeof regionalHydroProjectQuote>,
-  { facility: FacilityShoppingType }
->;
-
 /** Price the displayed sites for all map modes using their authoritative placement rules. */
 export function projectMapSites(
   game: GameType,
@@ -191,35 +175,6 @@ export function projectMapSites(
   if (!territorial) {
     const conventionalHydro =
       project.fuel === "Hydro" && project.peakWh === undefined;
-    if (conventionalHydro && isSoloRegionalGame(game)) {
-      // Each named site is quoted on its own cap. A small site must not
-      // blank the price of a larger one, or paint a price where it cannot fit.
-      return new Map<TerritoryMapTileKey, ReadyProjectSite>(
-        regionalProjectSites(views, project).flatMap((tile) => {
-          if (!(project.peakW <= tile.maxPeakW)) return [];
-          const facility = getBuildFacilityQuote(
-            game,
-            project,
-            undefined,
-            tile.id,
-          );
-          return facility && facility.viableLocationsRemaining !== 0
-            ? [
-                [
-                  territoryMapTileKey(tile),
-                  {
-                    facility,
-                    tile,
-                    owned: true,
-                    connection: undefined,
-                    connectionCost: 0,
-                  },
-                ],
-              ]
-            : [];
-        }),
-      );
-    }
     // Ordinary regional sites share an engineering price and vary by urban land cost.
     // Named dams on older shared maps can also have different capacity limits.
     const quotes = new Map<
@@ -227,7 +182,9 @@ export function projectMapSites(
       FacilityShoppingType | undefined
     >();
     const connected = new Set(
-      regionalProjectSites(views, project).map(({ id }) => id),
+      conventionalHydro && isSoloRegionalGame(game)
+        ? views.filter((v) => v.owned).map((v) => v.tile.id)
+        : regionalProjectSites(views, project).map(({ id }) => id),
     );
     const regionalConnections = regionalConnectionQuotes(game, views);
     return new Map<TerritoryMapTileKey, ReadyProjectSite>(
@@ -278,9 +235,7 @@ export function projectMapSites(
 }
 
 /** Total capital price, before choosing cash or loan terms in the final review. */
-export function projectSiteCapitalCost(
-  quote: ReadyProjectSite | ReadyRegionalHydroProject,
-): number {
+export function projectSiteCapitalCost(quote: ReadyProjectSite): number {
   return quote.connectionCost + quote.facility.buildCost;
 }
 
@@ -312,10 +267,7 @@ export function projectBuildMonths(game: GameType, site: ReadyProjectSite) {
 
 export function projectReview(
   game: GameType,
-  quote: Pick<
-    ReadyProjectSite | ReadyRegionalHydroProject,
-    "facility" | "tile" | "connection"
-  >,
+  quote: Pick<ReadyProjectSite, "facility" | "tile" | "connection">,
   financed: boolean,
   availableCash = currentTick(game)?.cash ?? 0,
 ) {

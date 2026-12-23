@@ -60,6 +60,48 @@ it("acknowledges a purchase in the dispatching store, but not a rejected build",
   expect(state.ui.snackbar.message).toContain(facility.name.toLowerCase());
 });
 
+it("opens Events from the Legacy Hydro construction receipt using a view action", async () => {
+  const game = createGame({ scenarioId: 118, seed: 931 });
+  const store = configureStore({
+    reducer: {
+      game: gameReducer,
+      card: cardReducer,
+      ui: uiReducer,
+      user: userReducer,
+      settings: settingsReducer,
+      saves: savesReducer,
+    },
+    preloadedState: { game },
+    middleware: (getDefault) =>
+      getDefault({ serializableCheck: false, immutableCheck: false }),
+  });
+  const project = {
+    name: "Hydro",
+    fuel: "Hydro",
+    peakW: 750_000,
+    hydroSiteId: "legacy-sierra-first-falls",
+  } as const;
+  const tileId = regionalProjectSites(regionalMapViews(game), project).find(
+    (site) => site.hydroSiteId === project.hydroSiteId,
+  )!.id;
+  const quote = getBuildFacilityQuote(game, project, undefined, tileId)!;
+  expect(quote).toMatchObject(project);
+  expect(
+    await store.dispatch(purchaseFacility(quote, true, undefined, tileId)),
+  ).toMatchObject({ status: "accepted" });
+  expect(store.getState().game.facilities).toContainEqual(
+    expect.objectContaining({ ...project, tileId, buildCost: quote.buildCost }),
+  );
+  const { snackbar } = store.getState().ui;
+  expect(snackbar.message).toMatch(/^Construction started: hydro plant/);
+  expect(snackbar).toMatchObject({
+    actionLabel: "View events",
+    actionPlacement: "view",
+  });
+  snackbar.action?.({} as React.MouseEvent<HTMLElement>);
+  expect(store.getState().card.name).toBe("EVENTS");
+});
+
 it("requires fresh consent after a tile-less price change and books the approved loan exactly", async () => {
   const game = createGame({ scenarioId: 103 });
   const oldQuote = getBuildFacilityQuote(game, { name: "Wind", peakW: 20e6 })!;

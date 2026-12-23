@@ -15,7 +15,6 @@ import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import { getHydroAvailability } from "../../data/HydroSites";
 import {
   regionalMapViews,
-  regionalOffMapHydroSites,
   regionalProjectSites,
 } from "../../helpers/RegionalMap";
 import { LEGACY_CAMPAIGN_ID } from "../../data/LegacyCampaign";
@@ -158,12 +157,11 @@ it("shows the full storage description only in Advanced", () => {
   expect(preview.getByText(battery.description)).toBeVisible();
 });
 
-it("can plan Hydro from the rail when all available dams are off the map", () => {
+it("can plan Hydro from the rail at a named reservoir", () => {
   const { game, onProject } = show(undefined, undefined, undefined, 100);
   const project = { name: "Hydro", fuel: "Hydro" as const, peakW: 20e6 };
-  expect(regionalProjectSites(regionalMapViews(game), project)).toHaveLength(0);
-  expect(regionalOffMapHydroSites(game)).toContainEqual(
-    expect.objectContaining({ id: "union-valley-us", maxPeakW: 40e6 }),
+  expect(regionalProjectSites(regionalMapViews(game), project)).toContainEqual(
+    expect.objectContaining({ hydroSiteId: "union-valley-us", maxPeakW: 40e6 }),
   );
   const choose = screen.getByRole("button", { name: "Choose sites for Hydro" });
   expect(choose).toBeEnabled();

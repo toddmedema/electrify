@@ -1,3 +1,4 @@
+import type { IncompatibleCloudSave } from "./Types";
 import type { AppStore } from "./Store";
 import { firebaseAppAuth } from "./Globals";
 import { sessionChanged } from "./SaveLibrary";
@@ -239,11 +240,13 @@ export function startCloudSaves(store: AppStore): () => void {
               "incompatibleCloudSaves" in value &&
               Array.isArray(value.incompatibleCloudSaves)
                 ? value.incompatibleCloudSaves.filter(
-                    (issue): issue is { id: string; version: string } =>
+                    (issue): issue is IncompatibleCloudSave =>
                       !!issue &&
                       typeof issue === "object" &&
                       typeof issue.id === "string" &&
-                      typeof issue.version === "string",
+                      typeof issue.version === "string" &&
+                      (issue.code === "unsupported" ||
+                        issue.code === "incompatible"),
                   )
                 : [],
             cloudError:

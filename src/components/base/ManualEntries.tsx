@@ -1565,9 +1565,11 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         </p>
         <p>
           Once a facility is past half its lifetime, open its details and choose{" "}
-          <strong>Retrofit</strong> to reset its age to zero. Larger and older
-          facilities cost more to retrofit. The work adds at most what you pay
-          to the facility's resale value. Loans and lifetime totals carry over.
+          <strong>Retrofit</strong> to renew its equipment. For one month it
+          runs at half of its usual capacity, then its age resets to zero.
+          Larger and older facilities cost more. The work adds at most what you
+          pay to the facility's resale value. Loans and lifetime totals carry
+          over. Cancel before completion for a full refund.
         </p>
         <p>
           A battery's cycles used counts total discharged energy divided by its
@@ -1611,11 +1613,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           build time and output. Conventional geothermal needs a geothermal
           site, offshore wind needs an offshore site, and{" "}
           <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>dams</EntryLink> need a named
-          hydro site. On new solo maps, choose a highlighted site or open{" "}
-          <strong>Off-map hydro sites</strong> to see other available dams. A
-          smaller plant still uses the whole site. Canceling construction or
-          selling the dam frees the site for another plant. Pumped hydro and
-          conventional geothermal need hills or mountains.
+          hydro site. Choose a highlighted site on the map. A smaller plant
+          still uses the whole site. Canceling construction or selling the dam
+          frees the site for another plant. Pumped hydro and conventional
+          geothermal need hills or mountains.
         </p>
         <section>
           <h4>Site power limits</h4>

@@ -35,13 +35,10 @@ import {
   projectReview,
   projectSiteQuote,
   projectTitle,
-  regionalHydroProjectQuote,
   selectProject,
   type ProjectSelection,
   type ReadyProjectSite,
-  type ReadyRegionalHydroProject,
 } from "../../helpers/ProjectBuild";
-import { regionalOffMapHydroSites } from "../../helpers/RegionalMap";
 import {
   resilienceBuildOptions,
   resilienceSelection,
@@ -118,13 +115,10 @@ function quoteProject(
   game: GameType,
   project: ProjectSelection | undefined,
   candidate: TerritoryTileId | undefined,
-  regionalHydroSiteId: string | undefined,
 ) {
   if (!project) return undefined;
   if (candidate !== undefined)
     return projectSiteQuote(game, project, candidate);
-  if (regionalHydroSiteId !== undefined)
-    return regionalHydroProjectQuote(game, project, regionalHydroSiteId);
 }
 
 export default function ProjectBuild({
@@ -132,7 +126,6 @@ export default function ProjectBuild({
   project,
   candidate,
   siteLabel,
-  regionalHydroSiteId,
   compatibleSites,
   siteConstructionMonths,
   catalogue,
@@ -142,7 +135,6 @@ export default function ProjectBuild({
   onCategoryChange,
   onProject,
   onUpdateProject,
-  onRegionalHydroSite,
   onClose,
   onBusy,
   onBuilt,
@@ -151,7 +143,6 @@ export default function ProjectBuild({
   project?: ProjectSelection;
   candidate?: TerritoryTileId;
   siteLabel?: string;
-  regionalHydroSiteId?: string;
   compatibleSites: number;
   siteConstructionMonths?: string;
   catalogue: boolean;
@@ -162,13 +153,9 @@ export default function ProjectBuild({
   onProject: (project: ProjectSelection) => void;
   /** Update options without discarding the chosen geographic site. */
   onUpdateProject?: (project: ProjectSelection) => void;
-  onRegionalHydroSite?: (siteId: string) => void;
   onClose: (dismissedBy?: KeyboardEvent) => void;
   onBusy: (busy: boolean) => void;
-  onBuilt: (
-    site: ReadyProjectSite | ReadyRegionalHydroProject,
-    facilityId: number,
-  ) => void;
+  onBuilt: (site: ReadyProjectSite, facilityId: number) => void;
 }) {
   const dispatch = useAppDispatch();
 
@@ -185,8 +172,6 @@ export default function ProjectBuild({
   const { formatMoneyConcise: money, formatPurchasePrice: price } = useMoney();
   const [message, setMessage] = React.useState("");
   const [progress, setProgress] = React.useState("");
-  const [showRegionalHydro, setShowRegionalHydro] = React.useState(false);
-  const regionalHydroListId = React.useId();
   const cashLeftId = React.useId();
   const loanTermsId = React.useId();
   const lock = React.useRef(false);
@@ -199,34 +184,16 @@ export default function ProjectBuild({
   }, []);
   React.useEffect(() => {
     setMessage("");
-  }, [candidate, regionalHydroSiteId, project, catalogue]);
+  }, [candidate, project, catalogue]);
   const pricingKey = `${signature(game)}|${game.interestRate}|${JSON.stringify(game.multiplayer?.tileOwners)}|${game.multiplayer?.territorial?.claims.length ?? 0}`;
   const quote = React.useMemo(
-    () => quoteProject(game, project, candidate, regionalHydroSiteId),
+    () => quoteProject(game, project, candidate),
     // The shared planning signature tracks fleet, date, rules and economics without repricing on every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      pricingKey,
-      project,
-      candidate,
-      regionalHydroSiteId,
-      game.tutorialStep,
-      startingGrid,
-    ],
+    [pricingKey, project, candidate, game.tutorialStep, startingGrid],
   );
   const ready = quote?.facility ? quote : undefined;
-  const siteSelected =
-    candidate !== undefined || regionalHydroSiteId !== undefined;
-  const regionalHydroSites =
-    onRegionalHydroSite &&
-    !catalogue &&
-    !buildGuide &&
-    project?.fuel === "Hydro"
-      ? regionalOffMapHydroSites(game)
-      : [];
-  const hasRegionalHydroSiteThatFits = regionalHydroSites.some(
-    (site) => project && site.maxPeakW >= project.peakW,
-  );
+  const siteSelected = candidate !== undefined;
   const distance =
     ready?.facility.fuel === "Offshore Wind"
       ? offshoreDistance(game, candidate)
@@ -244,12 +211,7 @@ export default function ProjectBuild({
       return;
     const shown = payment && (financed ? payment.loan : payment.cash);
     const initial = store.getState();
-    const latest = quoteProject(
-      initial.game,
-      project,
-      candidate,
-      regionalHydroSiteId,
-    );
+    const latest = quoteProject(initial.game, project, candidate);
     const details = latest?.facility
       ? projectReview(initial.game, latest, financed, readAvailableCash())
       : undefined;
@@ -308,12 +270,8 @@ export default function ProjectBuild({
       catalogue={catalogue}
       title={catalogue ? "Build" : title}
       siteLabel={catalogue ? siteLabel : undefined}
-      focusKey={`${catalogue}:${candidate ?? regionalHydroSiteId ?? "sites"}`}
-      selectingSite={
-        !catalogue &&
-        !siteSelected &&
-        (compatibleSites > 0 || regionalHydroSites.length > 0)
-      }
+      focusKey={`${catalogue}:${candidate ?? "sites"}`}
+      selectingSite={!catalogue && !siteSelected && compatibleSites > 0}
       onClose={(dismissedBy) => {
         if (!lock.current) onClose(dismissedBy);
       }}
@@ -346,7 +304,7 @@ export default function ProjectBuild({
               </dd>
             </dl>
           )}
-          <div className="projectCandidateScroll" key={regionalHydroSiteId}>
+          <div className="projectCandidateScroll">
             {payment && ready?.connection && (
               <p className="projectSiteEstimate">
                 Includes {price(ready.connection.price)}
@@ -414,48 +372,12 @@ export default function ProjectBuild({
                   : `Estimated construction: ${siteConstructionMonths} mo`}
               </p>
             )}
-            {!siteSelected &&
-              compatibleSites === 0 &&
-              !hasRegionalHydroSiteThatFits && (
-                <Alert severity="info">
-                  No compatible sites are available for this project. Change the
-                  technology or size.
-                </Alert>
-              )}
-            {!siteSelected &&
-              project &&
-              regionalHydroSites.length > 0 &&
-              onRegionalHydroSite && (
-                <div className="projectRegionalHydroSites">
-                  <Button
-                    aria-expanded={showRegionalHydro}
-                    aria-controls={
-                      showRegionalHydro ? regionalHydroListId : undefined
-                    }
-                    onClick={() => setShowRegionalHydro((open) => !open)}
-                  >
-                    Off-map hydro sites
-                  </Button>
-                  {showRegionalHydro && (
-                    <ul
-                      id={regionalHydroListId}
-                      aria-label="Off-map hydro sites"
-                    >
-                      {regionalHydroSites.map((site) => (
-                        <li key={site.id}>
-                          <Button
-                            disabled={site.maxPeakW < project.peakW}
-                            onClick={() => onRegionalHydroSite(site.id)}
-                          >
-                            <span>{site.name}</span>
-                            <span>{formatWatts(site.maxPeakW, 6)} max</span>
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
+            {!siteSelected && compatibleSites === 0 && (
+              <Alert severity="info">
+                No compatible sites are available for this project. Change the
+                technology or size.
+              </Alert>
+            )}
             {siteSelected && !ready && (
               <Alert severity="info">{quote?.reason}</Alert>
             )}

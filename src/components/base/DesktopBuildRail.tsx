@@ -10,7 +10,7 @@ import { getLegacyBuildBounds } from "../../data/LegacyEra";
 
 import { regionalLandPricePerAcre } from "../../data/RegionalLandValues";
 import { GENERATORS, STORAGE } from "../../data/Facilities";
-import { getHydroAvailability, getHydroSite } from "../../data/HydroSites";
+import { getHydroAvailability } from "../../data/HydroSites";
 import {
   isStorage,
   type FacilityShoppingType,
@@ -223,12 +223,7 @@ function hydroSliderMaxW(
   game: GameType,
   watts: number,
   siteId?: TerritoryTileId,
-  regionalHydroSiteId?: string,
 ): number | undefined {
-  if (regionalHydroSiteId !== undefined) {
-    const site = getHydroSite(regionalHydroSiteId);
-    return site?.maxPeakW;
-  }
   const availability = game.multiplayer?.territorial
     ? multiplayerHydroAvailability(game, watts, siteId)
     : getHydroAvailability(game, watts, undefined, siteId);
@@ -243,7 +238,6 @@ export default function DesktopBuildRail({
   onWidthChange,
   game,
   project,
-  regionalHydroSiteId,
   siteId,
   buildGuide,
   busy,
@@ -257,7 +251,6 @@ export default function DesktopBuildRail({
 }: {
   game: GameType;
   project?: ProjectSelection;
-  regionalHydroSiteId?: string;
   siteId?: TerritoryTileId;
   buildGuide?: TutorialBuildGuide;
   busy: boolean;
@@ -354,7 +347,7 @@ export default function DesktopBuildRail({
   const hydroWatts =
     hydroProject?.peakW ?? hydroSize ?? power.sizeAt(generatorSize);
   const hydroCapW = hydroEngaged
-    ? hydroSliderMaxW(game, hydroWatts, siteId, regionalHydroSiteId)
+    ? hydroSliderMaxW(game, hydroWatts, siteId)
     : undefined;
   // A site limit between standard steps gets a final position of its own.
   const hydroCapTick =

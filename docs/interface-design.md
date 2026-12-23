@@ -33,4 +33,5 @@ Guidance for UI work in Electrify, referenced from [AGENTS.md](../AGENTS.md#inte
   and distinguish chart series with direct labels, patterns, or line styles as well as color.
   In toasts, use an outlined eye for “Show on map” and “View …” actions. Keep the destination
   in the button’s accessible name and link the visible message to the button as its description
-  and tap target. Place text actions first, then the eye, then Close.
+  and tap target. Mark snackbar view actions with `actionPlacement: "view"` instead of inferring
+  their appearance from the destination wording. Place text actions first, then the eye, then Close.
