@@ -1,5 +1,6 @@
 import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
+import { exposeValleyShortage } from "./layout";
 import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { emptyPolicies } from "../src/helpers/Policies";
@@ -2300,6 +2301,7 @@ test("TV saved display preferences style direct scenario links before play", asy
     "map",
   );
   await expect(page.locator("#appbar:visible")).toBeVisible();
+  await exposeValleyShortage(page);
   const warning = page.locator(".gridHealth.statusWarning");
   await expect(warning).toBeVisible();
   await expect(warning.locator(".gridStatusFuture")).toContainText("Short in");

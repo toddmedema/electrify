@@ -534,6 +534,16 @@ export async function openPane(
   return true;
 }
 
+export async function exposeValleyShortage(page: Page) {
+  // Spot purchases cover Valley's future shortage at this seed.
+  const fleet = await openFleet(page);
+  const buying = fleet.getByRole("combobox", { name: "Market buying" });
+  await buying.click();
+  await page.getByRole("option", { name: "None", exact: true }).click();
+  await expect(buying).toContainText("None");
+  await returnToTerritoryMap(page);
+}
+
 export async function openCustomSetup(page: Page) {
   await page.addInitScript(() => {
     window.localStorage.clear();

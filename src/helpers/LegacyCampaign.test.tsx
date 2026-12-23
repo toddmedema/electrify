@@ -407,16 +407,18 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
       if (index < 8) {
         const before = game;
         game = cloneDeep(reducer(game, continueLegacyCampaign()));
-        if (game.date.year === 1962) {
-          expect(before.transmission).toBeUndefined();
-          expect(
-            agreementMarketFor(game)?.agreementBlocks.length,
-          ).toBeGreaterThan(0);
-        }
         handovers.push({ before, after: game });
       }
     }
     expect(handovers).toHaveLength(8);
+    const intertieOpening = handovers.find(
+      ({ after }) => after.date.year === 1962,
+    )!;
+    expect(intertieOpening).toBeDefined();
+    expect(intertieOpening.before.transmission).toBeUndefined();
+    expect(
+      agreementMarketFor(intertieOpening.after)?.agreementBlocks.length,
+    ).toBeGreaterThan(0);
     for (const { before, after } of handovers) {
       expect(after.facilities).toEqual(before.facilities);
       expect(after.date).toEqual(before.date);
