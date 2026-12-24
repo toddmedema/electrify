@@ -1,3 +1,4 @@
+const { acceptanceReader, reviewDelivery } = require("./pr-repair-acceptance");
 const { execFile } = require("node:child_process");
 const { createHash, randomUUID } = require("node:crypto");
 const { appendFileSync, readFileSync } = require("node:fs");
@@ -21,6 +22,8 @@ const {
   githubPullRequest,
   GitHubPullUnavailableError,
   maxBundleBytes,
+  PrePushDeliveryError,
+  RepairBaseGoneError,
 } = require("./pr-repair-delivery");
 
 const sessionsPath = "/agents/sessions";
@@ -46,6 +49,27 @@ class OpenAIHttpError extends Error {
     super(`OpenAI ${status} for ${route.split("?")[0]}`);
     this.status = status;
   }
+}
+
+// These responses reject the request before a session can be created. Any other
+// outcome is unknown and must be reconciled against a receipt.
+const notCreated = (error) =>
+  error instanceof OpenAIHttpError &&
+  [400, 401, 403, 404].includes(error.status);
+
+// Model text for a log line that also lands in the step summary: one line, no
+// markup or links, and short.
+function describe(text) {
+  const clean =
+    typeof text === "string"
+      ? text
+          .replace(/https?:\/\/\S+/g, " ")
+          .replace(/[^\w .,;:'"()#/=+-]+/g, " ")
+          .replace(/ {2,}/g, " ")
+          .trim()
+          .slice(0, 300)
+      : "";
+  return clean ? ` Reason: ${clean}` : "";
 }
 
 function openaiRequest(apiKey, fetchImpl = fetch) {
@@ -152,7 +176,7 @@ function repairRequest(record) {
   };
 }
 
-async function readCheckpoint(request, sessionId, turnId) {
+async function readCheckpoint(request, sessionId, turnId, review) {
   const { data } = await request(
     `${sessionsPath}/${sessionId}/turns/${turnId}/items?order=desc&limit=20`,
   );
@@ -171,6 +195,7 @@ async function readCheckpoint(request, sessionId, turnId) {
         .map((part) => part.text)
         .join(""),
     );
+    if (review) return result;
     if (
       !["repaired", "validated", "blocked", "skipped"].includes(result?.status)
     )
@@ -267,7 +292,7 @@ async function knownSessions(request, scope, history, listed) {
 
 // An idle session can still be provisioning. Only its single root turn can
 // distinguish a pending session from one that ended without a checkpoint.
-async function readTerminalTurn(request, id) {
+async function readTerminalTurn(request, id, review = false) {
   const {
     data: [turn],
   } = await request(`${sessionsPath}/${id}/turns?order=asc&limit=1`);
@@ -276,13 +301,22 @@ async function readTerminalTurn(request, id) {
     turnStatus: turn.status,
     checkpoint:
       turn.status === "completed"
-        ? await readCheckpoint(request, id, turn.id)
+        ? await readCheckpoint(request, id, turn.id, review)
         : null,
   };
 }
 
-function describeOutcome(session, base, checkpoint, turnStatus, runner) {
+function describeOutcome(
+  session,
+  base,
+  checkpoint,
+  turnStatus,
+  runner,
+  lastDelivered,
+) {
   if (!session) return;
+  // A delivery moves the head, so its own session no longer matches it.
+  if (checkpoint?.commit && checkpoint.commit === lastDelivered) return;
   if (runner && checkpoint?.status === "validated" && checkpoint.commit)
     return (
       `Validated commit ${checkpoint.commit} remains in ${session.id}` +
@@ -293,11 +327,15 @@ function describeOutcome(session, base, checkpoint, turnStatus, runner) {
       `Repair blocked${checkpoint.blocker ? ` (${checkpoint.blocker})` : ""} in ${session.id}.` +
       (checkpoint.candidateRetained && checkpoint.commit
         ? ` Unvalidated candidate ${checkpoint.commit} was retained; not delivered.`
-        : "")
+        : "") +
+      describe(checkpoint.summary)
     );
   if (!checkpoint || checkpoint.status === "repaired")
     return `Session ${session.id} ended without a usable validation checkpoint (${turnStatus || session.status}).`;
-  return `Session ${session.id} ended with ${checkpoint.status}; no new commit delivered.`;
+  return (
+    `Session ${session.id} ended with ${checkpoint.status}; no new commit delivered.` +
+    (checkpoint.status === "validated" ? "" : describe(checkpoint.summary))
+  );
 }
 
 function activeInvestigation({ status, environment, created_at }) {
@@ -322,6 +360,7 @@ async function dispatchRepair({
   deliver,
   resolveReviews,
   authorize,
+  readAcceptance,
   readCiEvidence,
   readCiBaseline,
   instructions,
@@ -382,6 +421,48 @@ async function dispatchRepair({
     }
   }
 
+  // The digest includes settled PRs with no ordinary repair trigger. Only a
+  // verified previous delivery can opt one into independent review.
+  const followUps = new Set();
+  const failedCandidates = new Set();
+  if (readAcceptance) {
+    records = [...records];
+    for (const snapshot of snapshots) {
+      if (
+        snapshot.running !== 0 ||
+        snapshot.reviewing !== 0 ||
+        snapshot.unknown !== false ||
+        snapshot.conflict !== false ||
+        !Array.isArray(snapshot.failed) ||
+        snapshot.threadIds?.length !== 0 ||
+        snapshot.ownerThreadIds?.length !== 0
+      )
+        continue;
+      try {
+        if (!(await state.read(snapshot.pr)).lastDelivered) continue;
+      } catch {
+        // The outcome sweep below reports unreadable state without failing.
+        continue;
+      }
+      const ordinary = records.find((r) => r.pr === snapshot.pr);
+      if (
+        ordinary &&
+        (ordinary.head !== snapshot.head ||
+          ordinary.base !== snapshot.base ||
+          ordinary.conflict ||
+          ordinary.threadIds?.length ||
+          ordinary.ownerThreadIds?.length)
+      )
+        continue;
+      if (!ordinary) {
+        followUps.add(snapshot.pr);
+        records.push(snapshot);
+      } else if (snapshot.failed.length) {
+        // An optional failure may have put a green delivery in the repair list.
+        failedCandidates.add(snapshot.pr);
+      }
+    }
+  }
   if (retry) {
     if (
       !Number.isSafeInteger(retry.pr) ||
@@ -435,6 +516,7 @@ async function dispatchRepair({
       ownerThreadIds,
       reviewThreads = [],
     } = repair;
+    let followUp = followUps.has(pr);
     async function authorizedScope() {
       const scope = await authorize(repair);
       if (!scope)
@@ -445,15 +527,9 @@ async function dispatchRepair({
     }
     // Keep unapproved PRs out of OpenAI lookups and the repair state ledger.
     // Recheck at the point of dispatch or delivery after any slow CI lookups.
-    if (!(await authorizedScope())) return;
+    const sourceScope = await authorizedScope();
+    if (!sourceScope || (followUp && sourceScope !== "same-repository")) return;
     const scope = { workflow: version, repository, pr: String(pr) };
-    const key = hash([
-      head,
-      conflict ? base : null,
-      failed,
-      threadIds,
-      ...(ownerThreadIds.length ? [ownerThreadIds] : []),
-    ]);
     let history = await state.read(pr);
     async function finishReviews(current) {
       try {
@@ -471,6 +547,16 @@ async function dispatchRepair({
       await finishReviews(history);
       return;
     }
+    if (
+      failedCandidates.has(pr) &&
+      sourceScope === "same-repository" &&
+      history.lastDelivered
+    ) {
+      const live = await readAcceptance(repair, history.lastDelivered);
+      if (live?.checks === "green") followUp = true;
+    }
+    // The digest failure list is not an acceptance finding.
+    if (followUp) failed.length = 0;
     const { data: listed, has_more: hasMore } = await request(
       `${sessionsPath}?${listParams(scope)}`,
     );
@@ -540,10 +626,111 @@ async function dispatchRepair({
       latest.metadata.head === head
         ? checkpoint
         : null;
+    async function freshFollowUp() {
+      const live = await readAcceptance(repair, history.lastDelivered);
+      if (
+        live?.checks !== "green" ||
+        (repair.updateBase && !(live.autoMerge && live.behind)) ||
+        (await authorizedScope()) !== "same-repository"
+      ) {
+        log(
+          `#${pr}: acceptance deferred. Required CI or scope changed (${live?.checks ?? "unknown"}).`,
+        );
+        return null;
+      }
+      return live;
+    }
+    if (followUp) {
+      const live = await freshFollowUp();
+      if (!live) return;
+      if (live.autoMerge && live.behind) repair.updateBase = true;
+      if (live.testedBase !== base)
+        log(
+          `#${pr}: integration ${live.testedBase ? "stale" : "unconfirmed"} for ${base}.`,
+        );
+      const verdict = await reviewDelivery({
+        repair,
+        history,
+        state,
+        repository,
+        request,
+        readTerminalTurn,
+        retry,
+        notCreated,
+        describe,
+        log,
+        prepare: async () => {
+          tools ??= restrictedTools(
+            (await request(`/agents/${agentId}`)).tools ?? [],
+          );
+          return freshFollowUp();
+        },
+        start: async (metadata, instructions, format) => {
+          return request(sessionsPath, {
+            key: hash([scope, metadata.dispatch]),
+            body: {
+              agent_id: agentId,
+              agent: {
+                instructions,
+                tools,
+                multi_agent: { enabled: false },
+                text: { format, verbosity: "low" },
+              },
+              environment: {
+                type: "openai_hosted",
+                environment_template_id: templateId,
+                container_size: "large",
+              },
+              metadata,
+              input: JSON.stringify({
+                repository,
+                pr,
+                head,
+                base,
+                requiredCI: live.checks,
+                testedBase: live.testedBase ?? null,
+                priorValidation:
+                  checkpoint?.commit === history.lastDelivered
+                    ? checkpoint.summary
+                    : undefined,
+              }),
+            },
+          });
+        },
+      });
+      if (!["accepted", "rejected"].includes(verdict?.status)) return;
+      if (verdict.status === "accepted" && !repair.updateBase) {
+        log(
+          `#${pr}: ${!live.autoMerge ? "held for owner. Auto-merge is off." : live.blocked ? "needs owner. Branch protection is blocking the merge." : "awaiting GitHub protected auto-merge."}`,
+        );
+        return;
+      }
+      if (verdict.status === "rejected") repair.acceptance = verdict;
+      history = await state.read(pr);
+    }
+    // A review's findings belong to the head. Only conflict and base-integration
+    // work is new again when the base moves.
+    const key = hash([
+      head,
+      conflict || repair.updateBase ? base : null,
+      ...(followUp ? [repair.acceptance?.status, repair.updateBase] : []),
+      failed,
+      threadIds,
+      ...(ownerThreadIds.length ? [ownerThreadIds] : []),
+    ]);
     const runnerCandidate =
       runnerCheckpoint?.status === "validated" &&
       Boolean(runnerCheckpoint.commit);
-    if (runnerCandidate && latest.metadata.base === base) {
+    const sameJob =
+      (!followUp && !latest?.metadata.followUp) ||
+      (followUp && latest?.metadata.followUp && latest.metadata.key === key);
+    // The base may have advanced since dispatch; the writer verifies that the
+    // session's base is still on the branch.
+    if (runnerCandidate && sameJob) {
+      if (followUp && !(await freshFollowUp())) {
+        log(`#${pr}: follow-through scope changed. Withholding candidate.`);
+        return;
+      }
       const alreadyAttempted =
         history.deliveryAttempt === latest.id ||
         history.pendingDeliveryRestore === latest.id;
@@ -578,15 +765,20 @@ async function dispatchRepair({
         pushed = await deliver({
           pr,
           head,
-          base,
+          base: latest.metadata.base,
           commit: checkpoint.commit,
           bundle,
+          ...(repair.updateBase ? { updateBase: true } : {}),
         });
       } catch (error) {
-        // Delivery's PR reads are both before push. Only this typed error
-        // proves that no push was attempted. Restore the old claim so a
-        // normal wake can try again without replaying an earlier attempt.
-        if (error instanceof GitHubPullUnavailableError && !alreadyAttempted) {
+        // These typed errors prove no push was attempted. A base rewrite
+        // can precede the next digest, so release the claim even when
+        // this wake cannot yet dispatch against the replacement base.
+        const beforePush =
+          error instanceof RepairBaseGoneError ||
+          error instanceof GitHubPullUnavailableError ||
+          error instanceof PrePushDeliveryError;
+        if (!alreadyAttempted && beforePush) {
           // A ref update can succeed even if its response is lost. Keep a
           // replay guard in the restored state until that write is confirmed.
           let restored;
@@ -602,7 +794,7 @@ async function dispatchRepair({
             );
           }
           try {
-            await state.write(pr, restored, history);
+            history = await state.write(pr, restored, history);
           } catch (releaseError) {
             throw new Error(
               `${error.message}; delivery attempt restored but guard release was not confirmed: ${releaseError.message}`,
@@ -610,28 +802,46 @@ async function dispatchRepair({
             );
           }
         }
-        throw error;
+        if (!beforePush) {
+          warn(
+            `#${pr}: inspect the branch and runner before retrying. Push of ${checkpoint.commit} was not confirmed.`,
+          );
+        }
+        if (!(error instanceof RepairBaseGoneError)) throw error;
+        if (alreadyAttempted) history = attempted;
+        log(
+          `#${pr}: ${error.message}; candidate ${checkpoint.commit} is unused.`,
+        );
       }
-      const coveredReviews =
-        history.reviewScope &&
-        history.reviewScope.dispatch === latest.metadata.dispatch
-          ? history.reviewScope.threads.filter(
-              ({ id }) =>
-                threadIds.includes(id) &&
-                checkpoint.addressedThreadIds.includes(id),
-            )
-          : [];
-      const delivered = await state.write(pr, attempted, {
-        ...attempted,
-        lastDelivered: pushed,
-        ...(coveredReviews.length && pushed === checkpoint.commit
-          ? { pendingReview: { commit: pushed, threads: coveredReviews } }
-          : {}),
-      });
-      log(`#${pr}: delivered and verified ${pushed}.`);
-      if (delivered.pendingReview && resolveReviews)
-        await finishReviews(delivered);
-      return;
+      if (pushed) {
+        const coveredReviews =
+          history.reviewScope &&
+          history.reviewScope.dispatch === latest.metadata.dispatch
+            ? history.reviewScope.threads.filter(
+                ({ id }) =>
+                  threadIds.includes(id) &&
+                  checkpoint.addressedThreadIds.includes(id),
+              )
+            : [];
+        const delivered = await state
+          .write(pr, attempted, {
+            ...attempted,
+            lastDelivered: pushed,
+            ...(coveredReviews.length && pushed === checkpoint.commit
+              ? { pendingReview: { commit: pushed, threads: coveredReviews } }
+              : {}),
+          })
+          .catch((error) => {
+            warn(
+              `#${pr}: runner confirmed push of ${pushed} but the delivery receipt is uncertain. Inspect the state ref before retrying.`,
+            );
+            throw error;
+          });
+        log(`#${pr}: delivered and verified ${pushed}.`);
+        if (delivered.pendingReview && resolveReviews)
+          await finishReviews(delivered);
+        return;
+      }
     }
     const disposition = describeOutcome(
       latest,
@@ -639,6 +849,7 @@ async function dispatchRepair({
       checkpoint,
       turnStatus,
       Boolean(runnerCheckpoint),
+      history.lastDelivered,
     );
     const attemptLimit =
       previous.length >= maxAttemptsPerPr
@@ -653,7 +864,9 @@ async function dispatchRepair({
       previous.length <= maxAttemptsPerPr,
     );
     if (attemptLimit && !extraAttempt) {
-      log(`#${pr}: ${attemptLimit}${disposition ? ` ${disposition}` : ""}`);
+      log(
+        `#${pr}: ${followUp ? "needs owner. " : ""}${attemptLimit}${disposition ? ` ${disposition}` : ""}`,
+      );
       return;
     }
     // A moved base invalidates a validated bundle and can explain a skipped turn.
@@ -683,7 +896,7 @@ async function dispatchRepair({
       )
     ) {
       log(
-        `#${pr}: this repair snapshot was already dispatched.${disposition ? ` ${disposition}` : ""}`,
+        `#${pr}: ${followUp ? "needs owner. Inspect before exact-head retry. " : ""}this repair snapshot was already dispatched.${disposition ? ` ${disposition}` : ""}`,
       );
       return;
     }
@@ -781,6 +994,7 @@ async function dispatchRepair({
     }
     const source = await authorizedScope();
     if (!source) return;
+    if (followUp && !(await freshFollowUp())) return;
     const dispatch = randomUUID();
     history = await state.write(pr, history, {
       pending: dispatch,
@@ -807,6 +1021,7 @@ async function dispatchRepair({
       key,
       dispatch,
       delivery: "runner",
+      ...(followUp ? { followUp: "true" } : {}),
       ...(shareable
         ? { sharedBase: base, sharedFailures: fingerprints.join(",") }
         : {}),
@@ -845,12 +1060,7 @@ async function dispatchRepair({
         }),
       },
     }).catch(async (error) => {
-      // These responses reject the request before a session can be created. An
-      // unknown transport outcome must still be reconciled against a receipt.
-      if (
-        error instanceof OpenAIHttpError &&
-        [400, 401, 403, 404].includes(error.status)
-      ) {
+      if (notCreated(error)) {
         try {
           await state.write(pr, history, {
             pending: null,
@@ -938,7 +1148,7 @@ async function main(filename, env, digest) {
     ping || !digest ? [] : JSON.parse(readFileSync(digest, "utf8"));
   if ((ping || records.length || snapshots.length) && !apiKey)
     throw new Error("Set OPENAI_API_KEY");
-  if (records.length && !env.PR_REPAIR_DELIVERY_TOKEN)
+  if ((records.length || snapshots.length) && !env.PR_REPAIR_DELIVERY_TOKEN)
     throw new Error(
       "Configure the repository-only GitHub App for repair delivery",
     );
@@ -979,13 +1189,15 @@ async function main(filename, env, digest) {
     repository,
     agentId,
     templateId,
-    deliver: records.length
-      ? delivery(
-          repository,
-          readPullRequest,
-          githubGitTransport(repository, env.PR_REPAIR_DELIVERY_TOKEN),
-        )
-      : undefined,
+    readAcceptance: acceptanceReader(repository, runGh),
+    deliver:
+      records.length || snapshots.length
+        ? delivery(
+            repository,
+            readPullRequest,
+            githubGitTransport(repository, env.PR_REPAIR_DELIVERY_TOKEN),
+          )
+        : undefined,
     authorize: repairAuthorization({
       repository,
       readPull: readPullRequest,

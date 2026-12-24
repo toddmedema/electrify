@@ -192,16 +192,20 @@ test("covers the playable catalog once, plus the dedicated Golden Gate crossing"
     expect(landmarkOffsets.get(name)).toEqual([site.setting, ...site.offset]);
 });
 const registeredSites = [...landmarkSites.values()];
-function landmarkScene(locationId: string) {
+function landmarkScene(locationId: string, year = 2023) {
   const scenario = {
     ...SCENARIOS.find((s) => s.id === 101)!,
     locationId,
     location: getSimLocation(locationId)!,
     id: CUSTOM_SCENARIO_ID,
   };
-  const views = regionalMapViews(
-    createGame({ scenarioId: CUSTOM_SCENARIO_ID, scenario, seed: 12345 }),
-  );
+  const game = createGame({
+    scenarioId: CUSTOM_SCENARIO_ID,
+    scenario,
+    seed: 12345,
+  });
+  game.date.year = year;
+  const views = regionalMapViews(game);
   const builder = new SceneBuilder({
     sites: landmarkSites,
     terrain: getTerrainModel,
@@ -219,6 +223,22 @@ function landmarkScene(locationId: string) {
   return { scene, views, landmarks, site };
 }
 
+test.each([
+  ["Toronto", 1976],
+  ["Dubai", 1999],
+] as const)(
+  "%s reserves its site before opening and draws it from %i",
+  (id, year) => {
+    const before = landmarkScene(id, year - 1);
+    const after = landmarkScene(id, year);
+    expect(before.landmarks).toHaveLength(0);
+    const parcel = before.views.find((v) => v.tile.id === after.site.tile.id)!;
+    expect(parcel.reserved).toBe(true);
+    expect(parcel.tile.landmarkCity).toBeUndefined();
+    expect(terrainLabel(parcel.tile)).not.toBe(terrainLabel(after.site.tile));
+    expect(after.landmarks.map((i) => i.model.key)).toEqual([id]);
+  },
+);
 test.each([
   ["Anchorage", ["forest"]],
   ["Albuquerque", ["plains"]],

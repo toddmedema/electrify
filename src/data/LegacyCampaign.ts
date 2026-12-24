@@ -238,6 +238,23 @@ const portfolios: ScenarioType["facilities"][] = [
   ],
 ];
 
+/**
+ * One score point per listed GWh, dollars of closing net worth or tonnes emitted. Calibrated
+ * against the nine successive terms of the same company, including the unusually high heat
+ * rate of the first steam engines.
+ */
+const scoreScales = [
+  [0.4, 150000, 10000],
+  [1, 500000, 5000],
+  [1.5, 750000, 5000],
+  [3, 1000000, 10000],
+  [5, 1500000, 10000],
+  [10, 3000000, 10000],
+  [20, 5000000, 10000],
+  [60, 20000000, 20000],
+  [150, 100000000, 50000],
+] as const;
+
 export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
   (generation) => ({
     id: generation.scenarioId,
@@ -263,6 +280,11 @@ export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
     feePerKgCO2e: 0,
     intertiesEnabled: generation.startYear >= 1962,
     facilities: portfolios[generation.index],
+    scoreScale: {
+      supplyGWh: scoreScales[generation.index][0],
+      netWorthDollars: scoreScales[generation.index][1],
+      emissionsTonnes: scoreScales[generation.index][2],
+    },
   }),
 );
 

@@ -21,6 +21,7 @@ import { isCityTerrain } from "../../helpers/CityTerrain";
 import {
   sliderTickToW,
   wToSliderTick,
+  forecastOrderTick,
   STORAGE_SLIDER_BOUNDS,
 } from "../../helpers/BuildSizing";
 import { formatWatts, formatWattHours } from "../../helpers/Format";
@@ -62,7 +63,7 @@ import {
   compareBuildPreview,
   typicalCapacityFactor,
 } from "./BuildPreviewComparison";
-import { useBuildSize } from "./GameToolMemory";
+import { useBuildSize, generatorSizeKey } from "./GameToolMemory";
 import { Tooltip } from "./ThemedTooltip";
 import "./DesktopBuildRail.scss";
 
@@ -333,8 +334,8 @@ export default function DesktopBuildRail({
   }, [planningGame, siteId]);
   const { minTick: generatorMin, maxTick: generatorMax } = power;
   const [generatorTick, setGeneratorSize] = useBuildSize(
-    "project.generators",
-    legacyBounds ? wToSliderTick(legacyBounds.defaultW) : 10,
+    generatorSizeKey("project.generators", game.campaign?.generationIndex),
+    legacyBounds ? forecastOrderTick(game, legacyBounds) : 10,
   );
   const generatorSize = Math.min(
     generatorMax,

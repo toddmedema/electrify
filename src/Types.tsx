@@ -1123,6 +1123,13 @@ export interface FrozenStartingIntertieAccessType {
   }[];
 }
 
+/** What one score point is worth, replacing the ownership's standard rules. */
+export interface ScenarioScoreScaleType {
+  supplyGWh: number;
+  netWorthDollars: number;
+  emissionsTonnes: number;
+}
+
 export interface ScenarioType {
   /** Trusted built-ins use the common rules without assigning mod provenance. */
   rules?: CompiledScenarioRules;
@@ -1202,6 +1209,7 @@ export interface ScenarioType {
   facilities: ScenarioFacilityType[];
   /** Neighboring utilities the company can acquire, with their inherited supply contracts. */
   utilityMarket?: UtilityMarketType;
+  scoreScale?: ScenarioScoreScaleType;
 }
 
 export interface UtilityEnergySharesType {

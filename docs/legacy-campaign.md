@@ -23,12 +23,21 @@ program cohorts, interties, and the continuous 1882-based clock. Customers are g
 accounts; a handover never replaces them with a new starting population. A company that avoids
 oil or import dependence can legitimately avoid the corresponding shock.
 
-First Light opens with 75 kW of steam capacity and two city tiles. The default order is
-50 kW. Demand rises by 35% in 1884, 40% in 1890 and 50% in 1896. Each succession adds
-one or two city tiles. The Golden Gate crossing stays reserved until the bridge appears in 1937.
+First Light opens with 75 kW of steam capacity. Each term's generator slider opens at the
+smallest step covering forecast peak demand within the available technology and site limits.
+Demand rises by 35% in 1884, 40% in 1890 and 50% in 1896.
+
+A municipal grid below 50,000 demand-adjusted opening accounts starts with one district
+per 5,000 accounts, rounded up, or one plus the number of twenty-year periods since 1882,
+whichever is larger. Larger grids use the full survey. The footprint stays fixed between
+handovers. Each district adds a neighboring utility and a downtown tile. Once downtown
+fills, each further district adds two utilities. The first offer favors land beside the
+connected city core. Acquired utilities stay on the board.
+
+The Golden Gate crossing stays reserved until the bridge appears in 1937.
 
 Each CEO earns points for service and closing net worth and loses points for unmet demand
-and emissions. The [scales](../src/helpers/Scoring.tsx) change each term. One service point
+and emissions. The [scales](../src/data/LegacyCampaign.ts) change each term. One service point
 takes 400 MWh in First Light and 150 GWh in the final term. Scores are uncapped.
 Completing all nine terms submits their sum under ID 117, season 4. Intermediate
 handovers and failed campaigns do not submit scores. Campaign setup and the final result show
@@ -118,7 +127,7 @@ operating asset retains its purchased vintage. The catalog's normal modern path 
   the connection price up front even when financing the dam. Canceling or selling the dam keeps
   the land and reopens the site.
 - Regional line prices use the same terrain and distance charges for individual and automatic
-  purchases. Before 2005, Legacy converts the 2005 cost to the purchase year's dollars. Local
+  purchases. Before 2005, the engine converts the 2005 cost to the purchase year's dollars. Local
   feeders start at 3% of that cost in 1882. Their share rises to 100% in 2005 by adding 97
   percentage points times the squared fraction of the period elapsed. Reservoir capacity sets
   the generation limit independently. Later generations validate receipts at the purchase date.

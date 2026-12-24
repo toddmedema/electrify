@@ -1,6 +1,5 @@
+import { authoredScenario } from "../data/Scenarios";
 import {
-  isLegacyCampaignScenario,
-  LEGACY_CAMPAIGN_ID,
   LEGACY_GENERATION_MONTHS,
   LEGACY_SCENARIOS,
 } from "../data/LegacyCampaign";
@@ -175,27 +174,17 @@ export const SCORE_RULES: Record<ScenarioType["ownership"], ScoreRuleType[]> = {
   ],
 };
 
-// One point per listed GWh, dollars of closing net worth or tonnes emitted.
-// Calibrated against the nine successive terms of the same company, including
-// the unusually high heat rate of the first steam engines.
-const termScales = [
-  [0.4, 150000, 10000],
-  [1, 500000, 5000],
-  [1.5, 750000, 5000],
-  [3, 1000000, 10000],
-  [5, 1500000, 10000],
-  [10, 3000000, 10000],
-  [20, 5000000, 10000],
-  [60, 20000000, 20000],
-  [150, 100000000, 50000],
-] as const;
-
 function scoringRules(
   ownership: ScenarioType["ownership"],
-  id?: number,
+  scenarioId?: number,
 ): ScoreRuleType[] {
-  if (!isLegacyCampaignScenario(id)) return SCORE_RULES[ownership];
-  const [gwh, dollars, tonnes] = termScales[id - LEGACY_CAMPAIGN_ID];
+  const scale = authoredScenario({ scenarioId })?.scoreScale;
+  if (!scale) return SCORE_RULES[ownership];
+  const {
+    supplyGWh: gwh,
+    netWorthDollars: dollars,
+    emissionsTonnes: tonnes,
+  } = scale;
   const energy = gwh < 1 ? `${gwh * 1000} MWh` : `${gwh} GWh`;
   return [
     {

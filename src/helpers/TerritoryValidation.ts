@@ -12,8 +12,10 @@ import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { TICK_MINUTES } from "../Constants";
 import type { GameType, TerritoryTileId } from "../Types";
 import { hasEconomy } from "../data/Economy";
-import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
-import { ordinaryTileConnectionPrice } from "./Territories";
+import {
+  ordinaryTileConnectionPrice,
+  previousConnectionPrice,
+} from "./Territories";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -119,12 +121,11 @@ function validRegionalConnectionPrices(game: GameType): boolean {
         ),
       ) ||
         // Receipts written before historical pricing used the general price.
-        (isLegacyCampaignScenario(game.scenarioId) &&
-          (game.scoreVersionAtStart ?? 2) < 4 &&
+        ((game.scoreVersionAtStart ?? 2) < 4 &&
           close(
             price,
-            ordinaryTileConnectionPrice(
-              { seed: game.seed, startingYear: game.startingYear },
+            previousConnectionPrice(
+              game,
               minute,
               tile.terrain,
               connectionDistance,

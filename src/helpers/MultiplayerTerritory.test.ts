@@ -1,3 +1,4 @@
+import { MINUTES_PER_MONTH } from "./DateTime";
 import "../Store";
 import { regionalStartingFleet } from "./RegionalStartingFleet";
 import { resolveStartingHydroSites } from "../data/HydroSites";
@@ -344,6 +345,36 @@ test("the host accepts a reviewed build a few ticks after its tile began connect
       },
     }),
   ).toBeUndefined();
+});
+
+test("shared feeder receipts use the order year even after prices change", () => {
+  const game = createMultiplayerTerritory(
+    { ...initial, startingYear: 1980 },
+    0,
+    2,
+    2,
+  );
+  const order = multiplayerClaimQuotes(game).find(
+    (q) => q.purchases.length === 1,
+  )!.purchases[0];
+  const later = {
+    ...game,
+    date: { ...game.date, minute: 25 * 12 * MINUTES_PER_MONTH, year: 2005 },
+  };
+  const modern = multiplayerClaimQuote(later, order.tileId)!;
+  expect(order.price).toBeLessThan(modern.price);
+  const receipt = {
+    tileId: order.tileId,
+    minute: game.date.minute,
+    price: order.price,
+  };
+  expect(validClaimStep(later, receipt)).toBe(true);
+  expect(validClaimStep(later, { ...receipt, price: receipt.price + 1 })).toBe(
+    false,
+  );
+  expect(validClaimStep(later, { ...receipt, minute: later.date.minute })).toBe(
+    false,
+  );
 });
 
 test("rejects a saved claim that connects sooner than a new tower could", () => {

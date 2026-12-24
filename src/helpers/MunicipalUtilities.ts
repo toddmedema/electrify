@@ -10,11 +10,15 @@ import { getStartingFacilityAge } from "../data/StartingFacilityAges";
 import { isLegacyEraGame } from "../data/LegacyEra";
 import { getDateFromMinute } from "./DateTime";
 import { randomAt, RANDOM_STREAM, roundToSignificantDigits } from "./Math";
-import {
-  LEGACY_CAMPAIGN_ID,
-  isLegacyCampaignScenario,
-} from "../data/LegacyCampaign";
+import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
 import { getStartingCustomers } from "../data/LocationProfiles";
+
+import {
+  coreHexes,
+  connectedCityTiles,
+  getRegionalGeography,
+  hexRadius,
+} from "../data/RegionalGeography";
 import { getScenario } from "../data/Scenarios";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { neighborCities } from "./NeighborCities";
@@ -41,6 +45,7 @@ type MarketGame = Pick<GameType, "scenarioId" | "customScenario"> &
     Pick<
       GameType,
       | "location"
+      | "regionalMapVersion"
       | "seed"
       | "municipalUtilities"
       | "utilityExpansion"
@@ -174,21 +179,40 @@ export function surveyedMunicipalMarket(game: MarketGame) {
   return municipalSurvey(game)?.market;
 }
 
+function openingAccounts(game: MarketGame) {
+  const opening = game.campaign
+    ? getScenario(LEGACY_CAMPAIGN_ID)
+    : (game.customScenario ?? getScenario(game.scenarioId));
+  return opening?.startingCustomers ?? getStartingCustomers(game.location);
+}
+
+/** Small opening networks extend one district per twenty years. Use the
+ * opening load and the current term's start, never live sales or the clock. */
+export function municipalReach(game: MarketGame) {
+  const load = openingAccounts(game) * (game.startingDemandScale ?? 1);
+  if (load >= 50000) return undefined;
+  const year =
+    (game.campaign && getScenario(game.scenarioId)?.startingYear) ??
+    game.startingYear;
+  return year === undefined
+    ? undefined
+    : Math.max(1, Math.ceil(load / 5000), 1 + Math.floor((year - 1882) / 20));
+}
+
 function municipalSurvey(game: MarketGame) {
   const { location, startingYear, municipalUtilities } = game;
   if (!municipalUtilities || !location || !startingYear) return;
-  const scenario = game.campaign
-    ? getScenario(LEGACY_CAMPAIGN_ID)
-    : (game.customScenario ?? getScenario(game.scenarioId));
-  const customers =
-    scenario?.startingCustomers ?? getStartingCustomers(location);
+  const customers = openingAccounts(game);
   const demandScale = game.startingDemandScale ?? 1;
   const demandShapeExponent = game.demandShapeExponent ?? 1;
   // Save validation can ask for the market before checking acquisition shape.
   const acquired = Array.isArray(game.utilityExpansion?.acquisitions)
     ? game.utilityExpansion.acquisitions.map((a) => a?.targetId)
     : [];
+  const reach = municipalReach(game);
   const key = [
+    reach,
+    game.regionalMapVersion,
     startingYear,
     customers,
     demandScale,
@@ -253,22 +277,38 @@ function municipalSurvey(game: MarketGame) {
     }),
   };
   let available = market;
-  if (isLegacyCampaignScenario(game.scenarioId) && !game.customScenario) {
-    // Add a neighbor alongside each new downtown parcel, then two when the
-    // seven-tile city is full. The peninsula offers a land route at opening.
-    const term = game.scenarioId - LEGACY_CAMPAIGN_ID;
-    const count = 1 + term + Math.max(0, term - 6);
-    const order = (city: (typeof cities)[number]) =>
-      city.town === "Sunnyvale"
-        ? 0
-        : Math.max(
-            Math.abs(city.q),
-            Math.abs(city.r),
-            Math.abs(city.q + city.r),
-          );
+  if (reach) {
+    // Use the geographic survey so acquiring a town or selling a plant cannot
+    // move another town into or out of reach. Ignore isolated dam parcels.
+    const geo = getRegionalGeography(
+      location,
+      startingYear,
+      game.scenarioId,
+      undefined,
+      game.regionalMapVersion ?? "authored",
+    );
+    const core = connectedCityTiles(
+      coreHexes.map((cell) => ({
+        ...cell,
+        terrain: geo.terrainAt(cell),
+        urbanRiver: geo.urbanRiverAt(cell) ? (true as const) : undefined,
+      })),
+      { q: 0, r: 0 },
+    );
+    // Once downtown is full, spend both extensions on neighboring towns.
+    const count = reach + Math.max(0, reach - Math.max(1, core.length));
+    cities.sort((a, b) => hexRadius(a) - hexRadius(b));
+    const first =
+      cities.find(
+        (city) =>
+          !city.acrossWater &&
+          core.some(
+            (cell) =>
+              hexRadius({ q: city.q - cell.q, r: city.r - cell.r }) === 1,
+          ),
+      ) ?? cities.find((city) => !city.acrossWater);
     const active = new Set(
-      cities
-        .sort((a, b) => order(a) - order(b))
+      [...(first ? [first] : []), ...cities.filter((c) => c !== first)]
         .slice(0, count)
         .map((c) => c.id),
     );
