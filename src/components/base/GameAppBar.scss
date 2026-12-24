@@ -60,20 +60,26 @@
 
   .missionTerm {
     min-width: 0;
-    max-width: clamp(8em, 13vw, 14em);
+    max-width: clamp(11em, 13vw, 14em);
   }
 
   .missionTime {
     display: block;
-    white-space: normal;
   }
   .missionSummaryHeadline {
     color: var(--font-color-primary);
   }
 }
 
-// Give the term the space left after the grid and calendar, even on a
-// single-row toolbar with both reserve and shortage warnings.
+// The narrowest single row needs the gap width back to keep the whole goal beside a warning.
+@container appbar (max-width: 1199px) {
+  #appbar.appbarSingleRow .gameStatusTools {
+    gap: 4px;
+  }
+}
+
+// When the grid warnings and a shrunken notice still leave too little room, truncate
+// the term rather than overlapping the speed controls.
 #appbar.appbarSingleRow
   .gameStatusTools
   .mapScenarioStatus.missionSummaryMonths {
@@ -94,8 +100,27 @@
   }
 }
 
+html[data-interface-scale]:not([data-interface-scale="1"])
+  #appbar
+  .mapScenarioStatus
+  .missionTime {
+  white-space: normal;
+}
+
 #appbar .gameStatusTools .missionRiskButton {
   margin-inline-start: 0;
+}
+
+// Notices and warnings arrive late, from the forecast worker. They take only the room the
+// other readouts leave and truncate within it, so the header keeps its height and the map
+// below it does not resize. Enlarged text wraps instead, so it keeps its own width.
+html:not([data-interface-scale]:not([data-interface-scale="1"]))
+  #appbar
+  .gameStatusTools
+  .missionRiskButton {
+  flex: 1 1 0;
+  min-inline-size: 40px;
+  max-inline-size: max-content;
 }
 
 #appbar:not(.appbarSingleRow) .gameStatusBar > .gameStatusTools {
@@ -435,6 +460,7 @@ html[data-couch-seat] #appbar #topbar {
     padding-left: max(16px, env(safe-area-inset-left));
     min-width: 0;
     width: 100%;
+    border-top: 1px solid var(--border-subtle);
   }
   // At enlarged scales, give the term its own line when a risk needs space.
   html[data-interface-scale]:not([data-interface-scale="1"])
