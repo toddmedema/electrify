@@ -159,6 +159,7 @@ uniform bool uShadow;
 uniform vec4 uWeather;
 uniform float uCityService;
 uniform float uGroundDryness;
+uniform float uNight;
 out vec3 vNormal;
 out vec3 vColor;
 out vec4 vStyle;
@@ -267,6 +268,10 @@ ${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}
     vStyle.z = 0.0;
   }
   vMaterial = aMaterial;
+  // Recover more of the silhouette under moonlight. Read the part material
+  // before High substitutes individual finishes on roofs and walls.
+  if (aMaterial.z == ${FACILITY_SURFACE_MATERIAL}.0 && aMaterial.y > 1.0)
+    vMaterial.y = mix(aMaterial.y, 1.5, uNight);
 ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
   if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
     ${high ? "vMaterial.w = riverProfile;" : ""}
@@ -1768,7 +1773,7 @@ export class MapRenderer {
       part.spillwayBearing !== undefined &&
       instance.spillwayActive
         ? part.spillwayBearing - TAILWATER_BEARING_OFFSET
-        : (part.reservoirBearing ?? (facility && instance.active ? 1.06 : 1));
+        : (part.reservoirBearing ?? (facility && instance.active ? 1.14 : 1));
     pose[22] =
       part.material === "water"
         ? 1
