@@ -4,7 +4,7 @@ import { openAvailableInterties } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { reviewScreenshot } from "./review-screenshot";
 import { TRANSITION_GRANT_KEY } from "../src/data/CarbonTransition";
-import { runMonths } from "../src/testing/SimulationTestHelpers";
+import { runMonths } from "../src/testing/RunMonths";
 import { loadSimData } from "../src/testing/SimData";
 
 test("regional intertie offers three tradeoffs and signing survives a restart @minimum-phone", async ({
