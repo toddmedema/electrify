@@ -538,10 +538,7 @@ function regionalFixture(monthsLeft: number) {
   for (const tick of game.timeline) tick.minute += shift;
   return game;
 }
-function showRegionalOffers(
-  monthsLeft: number,
-  game = regionalFixture(monthsLeft),
-) {
+function showRegionalOffers(game: GameType) {
   render(
     <Provider
       store={configureStore({
@@ -562,15 +559,31 @@ function showRegionalOffers(
 it("waits for the existing intertie instead of suggesting a second build", () => {
   const game = regionalFixture(60);
   game.transmission!.lines[0].yearsToBuildLeft = 1;
-  showRegionalOffers(60, game);
+  showRegionalOffers(game);
   expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
     /when.*intertie opens/i,
   );
   expect(screen.queryByText(/review an offer/i)).not.toBeInTheDocument();
 });
 
+it("points to Fleet when the only intertie is paused", () => {
+  const game = regionalFixture(60);
+  game.transmission!.lines[0].paused = true;
+  showRegionalOffers(game);
+  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
+    /resume an intertie in Fleet/i,
+  );
+});
+
+it("explains when the remaining term is too short for a new offer", () => {
+  showRegionalOffers(regionalFixture(6));
+  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
+    /at least a year/i,
+  );
+});
+
 it("shows the share players must pay for before opening a regional offer", () => {
-  showRegionalOffers(60);
+  showRegionalOffers(regionalFixture(60));
   expect(screen.getByRole("region", { name: "Active" })).toHaveTextContent(
     /review an offer/i,
   );
@@ -585,7 +598,7 @@ it("shows the share players must pay for before opening a regional offer", () =>
 });
 
 function reviewRegional(product: string, monthsLeft: number) {
-  showRegionalOffers(monthsLeft);
+  showRegionalOffers(regionalFixture(monthsLeft));
   fireEvent.click(
     screen.getByRole("button", {
       name: `Review Pacific Northwest: ${product} agreement`,
