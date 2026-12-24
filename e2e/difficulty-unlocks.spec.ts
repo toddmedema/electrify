@@ -40,6 +40,37 @@ test("Game details keeps even space between the briefing, setup and scores", asy
   }
 });
 
+test("enlarged difficulty labels stay inside their controls", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
+  await page.goto("/?scenario=111");
+  const picker = page.getByRole("group", { name: "Difficulty", exact: true });
+  const buttons = picker.getByRole("button");
+  await expect(buttons).toHaveCount(5);
+  await page.evaluate(() => document.fonts.ready);
+  for (const button of await buttons.all()) {
+    const bounds = await button.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const label = text.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return { left: label.left - box.left, right: box.right - label.right };
+    });
+    expect(Math.min(bounds.left, bounds.right)).toBeGreaterThanOrEqual(0);
+    if (page.viewportSize()!.width < 600) {
+      await expect(button).toHaveText(/Beginner|Easy|Medium|Hard|Expert/);
+      expect(await button.innerText()).not.toBe("");
+    }
+  }
+  const easy = picker.getByRole("button", { name: "Easy, locked" });
+  await easy.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    picker.getByRole("button", { name: "Beginner" }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
 for (const theme of ["dark"] as const) {
   test(`locked levels explain their requirements and react to progress in ${theme}`, async ({
     page,

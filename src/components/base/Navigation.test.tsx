@@ -281,6 +281,51 @@ describe("Navigation", () => {
     expect(screen.queryByRole("button", { name: "Facilities" })).toBeNull();
   });
 
+  it("toggles the same event notice but visits a new one in the open panel", () => {
+    const game = createGame({ scenarioId: 101, seed: 263 });
+    const onToggle = jest.fn();
+    const onEvidence = jest.fn();
+    const summary = (key: string, open: boolean) => (
+      <Provider store={store}>
+        <MissionSummary
+          game={game}
+          headerTools={{ openTools: open ? ["EVENTS"] : [], onToggle }}
+          activeEvents={[
+            {
+              key,
+              title: "Wildfire",
+              throughLabel: "through March",
+              importance: "CRITICAL",
+              count: 1,
+            },
+          ]}
+          onEvidence={onEvidence}
+        />
+      </Provider>
+    );
+    const view = render(summary("first", false));
+    const events = screen.getByRole("button", { name: "Events" });
+    fireEvent.click(events);
+    expect(onEvidence).toHaveBeenCalledWith({
+      card: "EVENTS",
+      eventKey: "first",
+    });
+    view.rerender(summary("first", true));
+    fireEvent.click(events);
+    expect(onToggle).toHaveBeenCalledWith("EVENTS");
+    expect(onEvidence).toHaveBeenCalledTimes(1);
+
+    view.rerender(summary("first", false));
+    fireEvent.click(events);
+    view.rerender(summary("second", true));
+    fireEvent.click(events);
+    expect(onEvidence).toHaveBeenLastCalledWith({
+      card: "EVENTS",
+      eventKey: "second",
+    });
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps one calendar as the notice clears and puts the countdown inside Scenario", () => {
     const game = createGame({ scenarioId: 101, seed: 263 });
     const onToggle = jest.fn();
