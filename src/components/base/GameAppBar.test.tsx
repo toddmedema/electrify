@@ -961,6 +961,8 @@ describe("GameAppBar", () => {
   );
 
   it("opens a center menu for this mode's actions, and Escape opens and closes it", async () => {
+    // Let waitFor advance the dialog's exit fade independently of runner load.
+    jest.useFakeTimers();
     const game = createGame({ scenarioId: 101 });
     const rects = jest
       .spyOn(HTMLElement.prototype, "getClientRects")
@@ -981,6 +983,7 @@ describe("GameAppBar", () => {
         </main>,
       );
       expect(screen.queryByRole("menu")).toBeNull();
+      const trigger = screen.getByRole("button", { name: "menu" });
       const opened = new KeyboardEvent("keydown", {
         key: "Escape",
         bubbles: true,
@@ -992,6 +995,7 @@ describe("GameAppBar", () => {
         rects.mockRestore();
       });
       const menu = screen.getByRole("dialog", { name: "Game menu" });
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
       expect(menu).toHaveClass("pauseMenuPaper");
       expect(
         within(menu)
@@ -1020,9 +1024,9 @@ describe("GameAppBar", () => {
       document.body.dispatchEvent(again);
       expect(openPauseMenuFromEscape(again)).toBe(false);
       fireEvent.keyDown(menu, { key: "Escape" });
-      await waitFor(() =>
-        expect(screen.queryByRole("dialog", { name: "Game menu" })).toBeNull(),
-      );
+      expect(trigger).not.toHaveAttribute("aria-expanded", "true");
+      await waitFor(() => expect(menu.isConnected).toBe(false));
+      expect(screen.queryByRole("dialog", { name: "Game menu" })).toBeNull();
     } finally {
       jest.restoreAllMocks();
     }

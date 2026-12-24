@@ -18,7 +18,7 @@ import {
   regionalProjectSites,
 } from "../../helpers/RegionalMap";
 import { LEGACY_CAMPAIGN_ID } from "../../data/LegacyCampaign";
-import { LEGACY_HYDRO_SITES } from "../../data/LegacyEra";
+import { LEGACY_HYDRO_SITES } from "../../data/LegacyCampaign";
 import {
   TUTORIAL_SOLAR,
   type TutorialBuildGuide,

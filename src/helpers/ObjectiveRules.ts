@@ -1,5 +1,4 @@
 import { legacyMonthOffset, legacyCompletedMonths } from "./LegacyCampaign";
-import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import { acquisitionMarketFor, utilityMarketFor } from "./UtilityMarket";
 import {
   acquiredCustomerMarket,
@@ -324,9 +323,7 @@ export function objectiveContextForDefinitions(
         objectives: definitions,
         seed: game.seed,
         startingYear: game.startingYear,
-        ...(isLegacyCampaignScenario(scenario.id)
-          ? { moneyBasis: "nominal" }
-          : {}),
+        ...(scenario.moneyBasis ? { moneyBasis: scenario.moneyBasis } : {}),
         ...(game.campaign || legacyMonthOffset(game)
           ? { monthOffset: legacyMonthOffset(game), campaignInputs }
           : {}),
@@ -340,9 +337,7 @@ export function objectiveContextForDefinitions(
     rulesDigest: identity.digest,
     seed: game.seed,
     startingYear: game.startingYear,
-    ...(isLegacyCampaignScenario(scenario.id)
-      ? { moneyBasis: "nominal" as const }
-      : {}),
+    ...(scenario.moneyBasis ? { moneyBasis: scenario.moneyBasis } : {}),
     ...(game.campaign || legacyMonthOffset(game)
       ? { monthOffset: legacyMonthOffset(game) }
       : {}),
@@ -492,9 +487,7 @@ function historyObjectiveResults(
     ...((scenario.startingMonth ?? 1) > 1
       ? { monthOffset: (scenario.startingMonth ?? 1) - 1 }
       : {}),
-    ...(isLegacyCampaignScenario(scenario.id)
-      ? { moneyBasis: "nominal" as const }
-      : {}),
+    ...(scenario.moneyBasis ? { moneyBasis: scenario.moneyBasis } : {}),
     seed: options.seed ?? scenario.seed ?? 0,
     durationMonths: scenario.durationMonths,
     ownership: scenario.ownership,

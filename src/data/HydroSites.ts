@@ -9,18 +9,15 @@ import type {
   TerritoryTileId,
 } from "../Types";
 import { LOCATIONS } from "../Constants";
-import { getScenario } from "./Scenarios";
+import { authoredScenario, getScenario } from "./Scenarios";
+import catalogue from "./HydroSiteCatalogue.json";
 import {
   FIRST_FALLS_EARLY_YEAR,
   FIRST_FALLS_SURVEY_KEY,
   LEGACY_CAMPAIGN_ID,
-} from "./LegacyCampaign";
-import catalogue from "./HydroSiteCatalogue.json";
-import {
-  isLegacyCampaignScenarioId,
   LEGACY_HYDRO_INVENTORY_KEY,
   LEGACY_HYDRO_SITES,
-} from "./LegacyEra";
+} from "./LegacyCampaign";
 
 export interface HydroSite {
   id: string;
@@ -39,6 +36,8 @@ export interface HydroInventory {
   /** Catalogue provenance is omitted from production builds. */
   researchDisposition?: string;
   authoredScenarioId?: number;
+  /** Each site keeps its surveyed place on the map, reserved even before it opens. */
+  fixedSites?: true;
   locationId?: string;
   locationLat?: number;
   locationLong?: number;
@@ -59,6 +58,7 @@ export const HYDRO_INVENTORIES: Record<string, HydroInventory> = {
     status: "researched",
     locationId: "SF",
     siteIds: LEGACY_HYDRO_SITES.map(({ id }) => id),
+    fixedSites: true,
     researchDisposition:
       "Fictional campaign sites with dated construction access; Folsom's 1895 units provide only an early scale reference.",
   },
@@ -188,12 +188,10 @@ export function validHydroInventorySource(state: HydroContext): boolean {
 }
 export function getHydroInventoryKey(state: HydroContext): string | undefined {
   if (!canonicalLocation(state.location)) return undefined;
-  if (
-    isLegacyCampaignScenarioId(state.scenarioId) &&
-    !state.customScenario &&
-    state.location.id === "SF"
-  )
-    return LEGACY_HYDRO_INVENTORY_KEY;
+  // A built-in scenario may name its own inventory, which holds only at that city.
+  const own = authoredScenario(state)?.hydroInventoryKey;
+  if (own && HYDRO_INVENTORIES[own]?.locationId === state.location.id)
+    return own;
   const custom = state.customScenario;
   if (!custom || (custom.mod && validHydroInventorySource(state))) {
     const exception = authoredInventoryKey(

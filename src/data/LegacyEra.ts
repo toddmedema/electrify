@@ -1,148 +1,25 @@
 import type {
-  FuelPricesType,
   GameType,
   GeneratorShoppingType,
   ModFacilityNameType,
   StorageShoppingType,
 } from "../Types";
-import { isLegacyCampaignScenario } from "./LegacyCampaign";
+import { authoredScenario } from "./Scenarios";
 
-/** Trusted native scenario IDs. A custom/mod copy never acquires campaign privileges. */
-export function isLegacyCampaignScenarioId(id: number): boolean {
-  return isLegacyCampaignScenario(id);
-}
+/** The build catalogue for scenarios that reach back before modern plants and prices. */
 
 type LegacyContext = Pick<GameType, "scenarioId" | "customScenario" | "date">;
-export function isLegacyEraGame(game: LegacyContext): boolean {
-  return isLegacyCampaignScenarioId(game.scenarioId) && !game.customScenario;
+export function usesPeriodTechnology(game: LegacyContext): boolean {
+  return !!authoredScenario(game)?.periodTechnology;
 }
 
 /** Technology limits only. The catalogue also checks the selected site. */
 export function getLegacyBuildBounds(game: LegacyContext) {
-  if (!isLegacyEraGame(game)) return undefined;
+  if (!usesPeriodTechnology(game)) return undefined;
   if (game.date.year < 1902) return { minW: 50000, maxW: 500000 };
   if (game.date.year < 1942) return { minW: 50000, maxW: 5000000 };
   return { minW: 1000000, maxW: 8000000000 };
 }
-
-/**
- * Simulation assumptions, not a reconstructed nineteenth-century price index. Before the BLS
- * series begins in 1913 we hold its opening level flat. Later anchors are annual CPI-U (BLS,
- * 1982–84=100); intervening years are interpolated. No recorded 1975+ economy row is replaced.
- * https://www.bls.gov/regions/mid-atlantic/data/ConsumerPriceIndexAnnualandSemiAnnual_Table.htm
- */
-const EARLY_CPI: readonly (readonly [number, number])[] = [
-  [1882, 9.9],
-  [1913, 9.9],
-  [1917, 12.8],
-  [1920, 20],
-  [1922, 16.8],
-  [1929, 17.1],
-  [1933, 13],
-  [1940, 14],
-  [1942, 16.3],
-  [1945, 18],
-  [1950, 24.1],
-  [1955, 26.8],
-  [1960, 29.6],
-  [1962, 30.2],
-  [1965, 31.5],
-  [1970, 38.8],
-  [1973, 44.4],
-  [1974, 49.3],
-  [1975, 53.8],
-];
-
-function interpolate(
-  anchors: readonly (readonly [number, number])[],
-  year: number,
-): number {
-  if (year <= anchors[0][0]) return anchors[0][1];
-  for (let i = 1; i < anchors.length; i++) {
-    const [end, value] = anchors[i];
-    if (year <= end) {
-      const [start, previous] = anchors[i - 1];
-      return previous + ((year - start) / (end - start)) * (value - previous);
-    }
-  }
-  return anchors[anchors.length - 1][1];
-}
-
-export function legacyCpi(year: number): number {
-  return interpolate(EARLY_CPI, year);
-}
-
-/** Modeled annual rates: a fixed 6% borrowing benchmark, with CPI-anchor price changes. */
-export function legacyEconomy(year: number): {
-  prime: number;
-  inflation: number;
-} {
-  return {
-    prime: 0.06,
-    inflation: legacyCpi(year + 1) / legacyCpi(year) - 1,
-  };
-}
-
-/**
- * Pre-receipts fuel proxy: carry the first loaded 1975 nominal quote back with the modeled CPI.
- * Oil's 1973–74 transition is a deliberately authored shock, not recovered monthly receipts.
- * The 1979 and 2000–01 rises remain solely in the unchanged recorded series.
- */
-export function legacyFuelPrices(
-  year: number,
-  month: number,
-  reference: FuelPricesType,
-): FuelPricesType {
-  const scale = legacyCpi(year) / legacyCpi(1975);
-  const oilTransition =
-    year < 1973 ? 0.45 : year === 1973 ? (month < 10 ? 0.45 : 0.75) : 1;
-  return Object.freeze({
-    Coal: reference.Coal * scale,
-    "Natural Gas": reference["Natural Gas"] * scale,
-    Oil: reference.Oil * scale * oilTransition,
-    Uranium: reference.Uranium * scale,
-    Biomass: reference.Biomass * scale,
-  });
-}
-
-/** Fictional dams on distinct surveyed freshwater hexes in the SF watershed.
- * One physical inventory survives every CEO generation. Coordinates are compressed to the
- * playable map, not documented historical dam locations. */
-export const LEGACY_HYDRO_INVENTORY_KEY = "legacy-sierra";
-export const LEGACY_HYDRO_SITES = [
-  {
-    id: "legacy-sierra-first-falls",
-    name: "First Falls",
-    maxPeakW: 750000,
-    availableFromYear: 1895,
-    lat: 38.4759,
-    lon: -121.4523,
-  },
-  {
-    id: "legacy-sierra-upper-river",
-    name: "Upper River",
-    maxPeakW: 5000000,
-    availableFromYear: 1902,
-    lat: 38.6316,
-    lon: -121.2247,
-  },
-  {
-    id: "legacy-sierra-valley-reservoir",
-    name: "Valley Reservoir",
-    maxPeakW: 30000000,
-    availableFromYear: 1922,
-    lat: 38.7874,
-    lon: -121.111,
-  },
-  {
-    id: "legacy-sierra-regional-reservoir",
-    name: "Regional Reservoir",
-    maxPeakW: 150000000,
-    availableFromYear: 1942,
-    lat: 39.1768,
-    lon: -121.3954,
-  },
-] as const;
 
 /**
  * All cost inputs below are fictional utility-scale gameplay proxies in 2023 dollars. Early
@@ -171,7 +48,7 @@ export function legacyGeneratorMaxPeakW(
   game: LegacyContext,
   name: string,
 ): number | undefined {
-  if (!isLegacyEraGame(game)) return undefined;
+  if (!usesPeriodTechnology(game)) return undefined;
   const year = game.date.year;
   if (name === "Coal" && year < 1942) return year < 1902 ? 500000 : 5000000;
   if (name === "Oil" && year < 1982) return 350000000;
@@ -188,7 +65,7 @@ export function applyLegacyGeneratorEra(
   game: LegacyContext,
   quote: GeneratorShoppingType,
 ): void {
-  if (!isLegacyEraGame(game)) return;
+  if (!usesPeriodTechnology(game)) return;
   const year = game.date.year;
   if (quote.name === "Coal") {
     if (year < 1902) {
@@ -267,7 +144,7 @@ export function applyLegacyStorageEra(
   game: LegacyContext,
   quote: StorageShoppingType,
 ): void {
-  if (!isLegacyEraGame(game)) return;
+  if (!usesPeriodTechnology(game)) return;
   // Regional planning assumptions: San Luis opened in 1968; Helms in 1984. No Li-ion before 2009.
   // https://www.usbr.gov/projects/index.php?id=577
   if (quote.name === "Pumped Hydro" && game.date.year < 1968)

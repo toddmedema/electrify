@@ -1,5 +1,5 @@
-import { homeBatteryProgramAvailable } from "./CustomerBatteries";
-import type { ScenarioType, PolicyId } from "../Types";
+import { CUSTOMER_BATTERIES } from "./CustomerBatteries";
+import type { ScenarioType } from "../Types";
 import { roundToSignificantDigits } from "../helpers/Math";
 import type {
   RuleChoice,
@@ -255,6 +255,45 @@ const scoreScales = [
   [150, 100000000, 50000],
 ] as const;
 
+/** Fictional dams on distinct surveyed freshwater hexes in the SF watershed.
+ * One physical inventory survives every CEO generation. Coordinates are compressed to the
+ * playable map, not documented historical dam locations. */
+export const LEGACY_HYDRO_INVENTORY_KEY = "legacy-sierra";
+export const LEGACY_HYDRO_SITES = [
+  {
+    id: "legacy-sierra-first-falls",
+    name: "First Falls",
+    maxPeakW: 750000,
+    availableFromYear: 1895,
+    lat: 38.4759,
+    lon: -121.4523,
+  },
+  {
+    id: "legacy-sierra-upper-river",
+    name: "Upper River",
+    maxPeakW: 5000000,
+    availableFromYear: 1902,
+    lat: 38.6316,
+    lon: -121.2247,
+  },
+  {
+    id: "legacy-sierra-valley-reservoir",
+    name: "Valley Reservoir",
+    maxPeakW: 30000000,
+    availableFromYear: 1922,
+    lat: 38.7874,
+    lon: -121.111,
+  },
+  {
+    id: "legacy-sierra-regional-reservoir",
+    name: "Regional Reservoir",
+    maxPeakW: 150000000,
+    availableFromYear: 1942,
+    lat: 39.1768,
+    lon: -121.3954,
+  },
+] as const;
+
 export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
   (generation) => ({
     id: generation.scenarioId,
@@ -285,6 +324,34 @@ export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
       netWorthDollars: scoreScales[generation.index][1],
       emissionsTonnes: scoreScales[generation.index][2],
     },
+    hydroInventoryKey: LEGACY_HYDRO_INVENTORY_KEY,
+    periodTechnology: true,
+    modeledPastWeather: true,
+    reforecastKeepsState: true,
+    // Dates gate the existing programs in UI, reducer commands, and forecasts alike.
+    programOpeningYears: {
+      efficiency: 1973,
+      curtailment: 1973,
+      timeOfUse: 1982,
+      solar: 2000,
+      evCharging: 2010,
+      battery: CUSTOMER_BATTERIES.offerFromYear,
+    },
+    companyRun: {
+      openingScenarioId: LEGACY_CAMPAIGN_ID,
+      months: LEGACY_GENERATIONS.length * LEGACY_GENERATION_MONTHS,
+    },
+    moneyBasis: "nominal",
+    recordsEnergyMeters: true,
+    // Only the first CEO starts a company: a handover carries the books forward.
+    ...(generation.index === 0
+      ? {
+          openingCash: {
+            plantAssetId: "legacy-first-steam",
+            operatingMonths: 6,
+          },
+        }
+      : {}),
   }),
 );
 
@@ -705,27 +772,4 @@ export function legacyRuleDefinitions(
         : []),
     ],
   };
-}
-
-/** Dates gate the existing programs in UI, reducer commands, and forecasts alike. */
-export function legacyPolicyAllowed(
-  scenarioId: number,
-  id: PolicyId,
-  year: number,
-): boolean {
-  if (!isLegacyCampaignScenario(scenarioId)) return true;
-  switch (id) {
-    case "efficiency":
-      return year >= 1973;
-    case "curtailment":
-      return year >= 1973;
-    case "timeOfUse":
-      return year >= 1982;
-    case "solar":
-      return year >= 2000;
-    case "evCharging":
-      return year >= 2010;
-    case "battery":
-      return homeBatteryProgramAvailable(year);
-  }
 }

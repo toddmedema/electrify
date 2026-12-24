@@ -7,10 +7,9 @@ import type {
 import { getDataCenterPowerMix } from "../data/DataCenterPowerMix";
 import { generatorMaxPeakW } from "../data/FacilityCapacity";
 import { getStartingFacilityAge } from "../data/StartingFacilityAges";
-import { isLegacyEraGame } from "../data/LegacyEra";
+import { usesPeriodTechnology } from "../data/LegacyEra";
 import { getDateFromMinute } from "./DateTime";
 import { randomAt, RANDOM_STREAM, roundToSignificantDigits } from "./Math";
-import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
 import { getStartingCustomers } from "../data/LocationProfiles";
 
 import {
@@ -19,7 +18,7 @@ import {
   getRegionalGeography,
   hexRadius,
 } from "../data/RegionalGeography";
-import { getScenario } from "../data/Scenarios";
+import { authoredScenario, getScenario } from "../data/Scenarios";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { neighborCities } from "./NeighborCities";
 
@@ -79,7 +78,7 @@ function municipalFleet(
     date: getDateFromMinute(0, startingYear),
     utilityExpansion: undefined,
   };
-  const legacy = isLegacyEraGame(context);
+  const period = usesPeriodTechnology(context);
   const capacity = accounts * demandScale * 900;
   const shares = getDataCenterPowerMix(location, startingYear).shares;
   type Choice = { name: string; fuel: FuelNameType; firstYear: number };
@@ -92,17 +91,17 @@ function municipalFleet(
           : "Natural Gas Peaker",
       fuel: "Natural Gas",
       firstYear:
-        startingYear >= 1990 && capacity >= 20e6 ? 1990 : legacy ? 1950 : 1941,
+        startingYear >= 1990 && capacity >= 20e6 ? 1990 : period ? 1950 : 1941,
     },
-    { name: "Oil", fuel: "Oil", firstYear: legacy ? 1942 : 1882 },
-    { name: "Biomass", fuel: "Biomass", firstYear: legacy ? 1982 : 1882 },
-    { name: "Wind", fuel: "Wind", firstYear: legacy ? 1982 : 1942 },
+    { name: "Oil", fuel: "Oil", firstYear: period ? 1942 : 1882 },
+    { name: "Biomass", fuel: "Biomass", firstYear: period ? 1982 : 1882 },
+    { name: "Wind", fuel: "Wind", firstYear: period ? 1982 : 1942 },
     { name: "Solar", fuel: "Sun", firstYear: 1983 },
   ];
   const viable = choices.filter(
     ({ name, firstYear }) =>
       startingYear >= firstYear &&
-      !(name === "Coal" && legacy && startingYear >= 1942) &&
+      !(name === "Coal" && period && startingYear >= 1942) &&
       !(name === "Coal" && startingYear >= 1942 && capacity < 50e6) &&
       !(name === "Biomass" && capacity < 10e6),
   );
@@ -180,8 +179,9 @@ export function surveyedMunicipalMarket(game: MarketGame) {
 }
 
 function openingAccounts(game: MarketGame) {
-  const opening = game.campaign
-    ? getScenario(LEGACY_CAMPAIGN_ID)
+  const run = game.campaign && authoredScenario(game)?.companyRun;
+  const opening = run
+    ? getScenario(run.openingScenarioId)
     : (game.customScenario ?? getScenario(game.scenarioId));
   return opening?.startingCustomers ?? getStartingCustomers(game.location);
 }

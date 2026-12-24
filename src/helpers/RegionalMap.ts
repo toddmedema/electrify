@@ -19,13 +19,14 @@ import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
 import { LA_WILDFIRE_SCENARIO_ID } from "../data/WildfireFootprints";
 import { getTutorialStep } from "../data/Scenarios";
 import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
-import { isLegacyEraGame, LEGACY_HYDRO_SITES } from "../data/LegacyEra";
 import {
   getHydroAvailability,
+  getHydroInventoryKey,
   hydroSiteOpen,
   getHydroSite,
   inheritedUtilityDamSite,
   isConventionalHydro,
+  resolveHydroInventory,
   type HydroSite,
 } from "../data/HydroSites";
 import {
@@ -370,6 +371,19 @@ function remainingNamedDams(
     : [...remaining].reverse();
 }
 
+/** The sites of an inventory whose dams keep surveyed places, or none. */
+function fixedHydroSites(
+  game: Pick<GameType, "location" | "scenarioId" | "customScenario">,
+): HydroSite[] {
+  const inventory = resolveHydroInventory(
+    game.location,
+    getHydroInventoryKey(game),
+  );
+  return inventory?.fixedSites
+    ? inventory.siteIds.map((id) => getHydroSite(id)!)
+    : [];
+}
+
 function layoutFor(
   game: Pick<
     GameType,
@@ -426,11 +440,11 @@ function layoutFor(
   const cells = new Map(coreHexes.map((cell) => [tileId(cell), sample(cell)]));
   const reserved = new Set([tileId(HOME)]);
   const projection = regionalProjection(geography.center);
-  // Legacy's dated projects occupy fixed, surveyed water independent of the era's
-  // offers, fleet, or board extent. Reserve even hidden sites before assigning parcels.
+  // Dated projects occupy fixed, surveyed water independent of the year's offers,
+  // fleet, or board extent. Reserve even hidden sites before assigning parcels.
   const fixedDams = new Map<FrontierTerritoryId, HydroSite>();
-  if (namedSiting && isLegacyEraGame(game) && game.location.id === "SF") {
-    for (const site of LEGACY_HYDRO_SITES) {
+  if (namedSiting) {
+    for (const site of fixedHydroSites(game)) {
       const position = nearestRegionalHex(
         projection.project({ lat: site.lat, long: site.lon }),
       );
@@ -1320,10 +1334,9 @@ function regionalLayout(
 ) {
   const facilities = [...game.facilities].sort((a, b) => a.id - b.id);
   const citySize = growCitySize(game);
-  const legacyHydroOffers =
-    namedSiting && isLegacyEraGame(game)
-      ? LEGACY_HYDRO_SITES.filter((site) => hydroSiteOpen(game, site)).length
-      : undefined;
+  const datedSiteOffers = namedSiting
+    ? fixedHydroSites(game).filter((site) => hydroSiteOpen(game, site)).length
+    : undefined;
   const bought = game.regionalConnections?.map(({ tileId }) => tileId);
   const acquired = game.utilityExpansion?.acquisitions.map(
     ({ targetId }) => targetId,
@@ -1342,7 +1355,7 @@ function regionalLayout(
     game.customScenario?.startingCustomers,
     namedSiting,
     citySize,
-    legacyHydroOffers,
+    datedSiteOffers,
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
     bought,

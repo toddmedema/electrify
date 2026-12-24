@@ -26,13 +26,12 @@ import {
 } from "../helpers/MultiplayerTerritory";
 import type { TerritoryId } from "../Types";
 import { currencyForLocation } from "../helpers/Currency";
-import { getLegacyBuildBounds } from "../data/LegacyEra";
+import { getLegacyBuildBounds, usesPeriodTechnology } from "../data/LegacyEra";
 import { gasHeatRate } from "../data/GasPlantVintages";
 import {
   facilityConstructionReview,
   facilityBuildYears,
 } from "../helpers/FacilityConstructionReview";
-import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import { acquisitionMarketFor } from "../helpers/UtilityMarket";
 import { coalRepowerInProgress } from "../helpers/CoalRepower";
 import { getHydroAvailability, isConventionalHydro } from "../data/HydroSites";
@@ -177,11 +176,11 @@ export function applyBuildFacility(
         )
       : undefined;
   if (regionalTileId !== undefined && !regionalSite) return false;
-  if (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) {
+  if (usesPeriodTechnology(state)) {
     const bounds = getLegacyBuildBounds(state);
     if (!isStorage(requested) && bounds && requested.peakW < bounds.minW)
       return false;
-    // Older callers can supply a full shopping model. Reject a campaign plant from the wrong era.
+    // Older callers can supply a full shopping model. Reject a plant from the wrong era.
     if (
       "available" in project &&
       (!project.available ||
