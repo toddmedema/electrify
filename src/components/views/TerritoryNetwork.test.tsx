@@ -1922,7 +1922,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
   ).toBeEnabled();
 });
 
-it("switches between two named dams at the project size", async () => {
+async function planNamedDams() {
   const game = createGame({ scenarioId: 103, seed: 123 });
   currentTick(game)!.cash = 1e9;
   const views = regionalMapViews(game);
@@ -1939,6 +1939,14 @@ it("switches between two named dams at the project size", async () => {
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
   setGeneratorCapacity(wToSliderTick(20e6));
   await openProjectPlanner(labelledButton(rail, "Choose sites for Hydro"));
+  const racine = views.find(
+    (view) => view.tile.hydroSiteId === "racine-us",
+  )!.tile;
+  return { rail, conemaugh, river, racine };
+}
+
+it("switches between two named dams at the project size", async () => {
+  const { rail, conemaugh, river, racine } = await planNamedDams();
   inspect(conemaugh.id);
   const surveyed = within(surface());
   expect(surveyed.getByText("Online date")).toBeVisible();
@@ -1952,13 +1960,22 @@ it("switches between two named dams at the project size", async () => {
   expect(retained.getByRole("button", { name: "Cash" })).toBeEnabled();
   fireEvent.click(retained.getByRole("button", { name: "Cancel" }));
   await openProjectPlanner(labelledButton(rail, "Choose sites for Hydro"));
-  inspect(views.find((view) => view.tile.hydroSiteId === "racine-us")!.tile.id);
-  const racine = within(surface());
-  expect(racine.getByText("Online date")).toBeVisible();
+  inspect(racine.id);
+  const reopened = within(surface());
+  expect(reopened.getByText("Online date")).toBeVisible();
   expect(
-    racine.getByRole("heading", { name: "20MW Hydro + Connection" }),
+    reopened.getByRole("heading", { name: "20MW Hydro + Connection" }),
   ).toHaveFocus();
   expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
+  expect(inspectButton(racine.id)).toHaveAttribute("aria-pressed", "true");
+});
+
+it("caps a resized Hydro project when switching from Racine to Conemaugh", async () => {
+  const { rail, conemaugh, racine } = await planNamedDams();
+  inspect(racine.id);
+  expect(
+    within(surface()).getByRole("heading", { name: "20MW Hydro + Connection" }),
+  ).toHaveFocus();
   setGeneratorCapacity(wToSliderTick(30e6));
   const resized = within(surface());
   expect(
