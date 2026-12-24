@@ -130,6 +130,13 @@
     "body": "Grid planners checked whether dependence on fuel ships left customers short of power.",
     "forecast": "Grid planners will check how dependence on fuel ships affects the island's ability to serve customers."
   },
+  "story:105:island-energy:oil-reserve": "The supplier can set aside oil in local tanks before the late shipment.",
+  "story:105:island-energy:oil-reserve:market": "Every megawatt-hour you can supply without oil reduces your exposure to the delay.",
+  "story:105:island-energy:oil-reserve:reserve": "Your fee pays for storage. You still pay for the fuel you burn.",
+  "story:105:island-energy:reserved-oil": {
+    "body": "Local tanks cover part of the shortfall, so the supplier charges you less for emergency deliveries.",
+    "forecast": "The supplier will draw on local tanks to limit the cost of emergency deliveries."
+  },
   "story:105:island-energy:oil-shock": {
     "body": "The late ship leaves less oil to buy, but plant capacity hasn’t changed.",
     "forecast": "A late ship will leave less oil for the island's power plants to buy until the next delivery."

@@ -236,6 +236,39 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
       ],
     },
   },
+  {
+    scenarioId: 105,
+    arcId: "island-energy",
+    choice: {
+      id: "oil-reserve",
+      // Let the June warning show the full local surcharge before the offer.
+      dueMonth: 103,
+      title: "Reserve oil before the delay?",
+      prompt:
+        "A late shipment could raise oil prices from September through November 2013. How much oil will your plants still need?",
+      options: [
+        {
+          id: "market",
+          label: "Buy at market prices",
+          meaningful: false,
+          description:
+            "Keep your cash for local generation. Pay the full surcharge on any oil you use during the delay.",
+          message: "You’ll pay market prices for oil during the delay.",
+        },
+        {
+          id: "reserve",
+          label: "Reserve oil",
+          // At $200/MWh for oil generation, a 22.5% saving covers this fee at
+          // roughly 150 MW of continuous oil generation over three months.
+          costDollars: 15000000,
+          description:
+            "Pay {cost} now to halve the surcharge for those three months. The fee is nonrefundable even if you burn no oil.",
+          message:
+            "Oil reserved. You’ll pay half the surcharge during the delay.",
+        },
+      ],
+    },
+  },
 ];
 
 export const catalogChoiceKey = (entry: CatalogScenarioChoice): string =>

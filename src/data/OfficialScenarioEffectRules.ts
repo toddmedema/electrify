@@ -633,6 +633,12 @@ export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
   },
 };
 
+const oilSurcharge = (difficulty: DifficultyType, reserved: boolean) =>
+  (PARADISE_BALANCE[difficulty].oilShock - 1) / (reserved ? 2 : 1);
+
+const oilSurchargePercent = (difficulty: DifficultyType, reserved: boolean) =>
+  Math.round(oilSurcharge(difficulty, reserved) * 10000) / 100;
+
 export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
   scenarioId: 105,
   arcId: "island-energy",
@@ -674,20 +680,27 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
         visibility: "forecast",
         preview: "Visitor electricity use will return to normal.",
       },
-      {
-        id: "oil-shock",
-        title: "Fuel delivery delayed",
+      ...([false, true] as const).map((reserved) => ({
+        id: reserved ? "reserved-oil" : "oil-shock",
+        title: reserved ? "Oil reserves in use" : "Fuel delivery delayed",
         message: "Oil prices rise through November 2013.",
         startMonth: 117,
         durationMonths: 3,
-        visibility: "forecast",
-        preview: "A delayed fuel shipment will raise oil prices.",
+        visibility: "forecast" as const,
+        requiresChoice: {
+          arc: 105,
+          choiceId: "oil-reserve",
+          optionIds: [reserved ? "reserve" : "market"],
+        },
+        preview: reserved
+          ? "Your reserve will halve the surcharge on oil during the delay."
+          : "A delayed fuel shipment will raise oil prices.",
         effects: {
           fuelPriceMultipliers: {
-            Oil: values((difficulty) => PARADISE_BALANCE[difficulty].oilShock),
+            Oil: values((difficulty) => 1 + oilSurcharge(difficulty, reserved)),
           },
         },
-      },
+      })),
       {
         id: "local-energy-review",
         title: "Island power check-in",
@@ -731,7 +744,7 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
       hidePreview: true,
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `Oil prices may rise ${Math.round((PARADISE_BALANCE[difficulty].oilShock - 1) * 100)}% in September 2013.`,
+          `Oil prices may rise ${oilSurchargePercent(difficulty, false)}% in September 2013.`,
       ),
       source: source("danger", "NOTABLE", FLEET_TARGET),
     },
@@ -743,10 +756,21 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
       previewTitle: "Possible fuel delivery delays",
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `Oil prices rise ${Math.round((PARADISE_BALANCE[difficulty].oilShock - 1) * 100)}% through November 2013.`,
+          `Oil prices rise ${oilSurchargePercent(difficulty, false)}% through November 2013.`,
       ),
       attributesByDifficulty: facts((difficulty) => ({
         oilMultiplier: PARADISE_BALANCE[difficulty].oilShock,
+      })),
+      source: source("danger", "CRITICAL", FLEET_TARGET, 95),
+    },
+    "reserved-oil": {
+      previewTitle: "Oil reserves will cover part of the delay",
+      messageByDifficulty: byDifficulty(
+        (difficulty) =>
+          `Your reserve cuts the oil surcharge from ${oilSurchargePercent(difficulty, false)}% to ${oilSurchargePercent(difficulty, true)}% through November 2013.`,
+      ),
+      attributesByDifficulty: facts((difficulty) => ({
+        oilMultiplier: 1 + oilSurcharge(difficulty, true),
       })),
       source: source("danger", "CRITICAL", FLEET_TARGET, 95),
     },
