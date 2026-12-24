@@ -2592,6 +2592,11 @@ $pane_header_height: 48px;
 
 .difficultyPicker {
   min-width: 0;
+  container: difficulty / inline-size;
+
+  .difficultyLockedLabel {
+    display: none;
+  }
 
   .MuiToggleButtonGroup-root {
     display: flex;
@@ -2613,6 +2618,39 @@ $pane_header_height: 48px;
   .difficultyDescription {
     margin-top: 8px;
     text-align: left;
+  }
+}
+
+// Five equal segments need enough room for the longest label, including at enlarged scales.
+@container difficulty (width < 18.5rem) {
+  .difficultyPicker .MuiToggleButtonGroup-root {
+    flex-direction: column;
+
+    .MuiToggleButton-root {
+      flex: none;
+      justify-content: space-between;
+      margin-left: 0;
+      border-radius: 0;
+      border-left-color: var(--border-subtle);
+      min-height: 44px;
+      padding: 8px 12px;
+
+      &:first-child {
+        border-radius: var(--radius-md) var(--radius-md) 0 0;
+      }
+
+      &:not(:first-child) {
+        margin-top: -1px;
+      }
+
+      &.Mui-selected {
+        border-color: var(--border-selected);
+      }
+    }
+
+    .difficultyLockedLabel {
+      display: inline;
+    }
   }
 }
 
