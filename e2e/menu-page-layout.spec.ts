@@ -7,6 +7,21 @@ async function expectPageLayout(page: Page, title: string) {
   // A page opened from the in-game menu can re-mount while it settles, leaving a box measured a
   // moment earlier detached. Measure again until the page holds still.
   await expect(() => measurePageLayout(page, title)).toPass();
+  const labels: Record<string, string> = {
+    "Choose a game": ".missionSectionHeader h2",
+    Settings: ".settingsGroup > .sectionLabel",
+    Manual: ".manual-group",
+  };
+  if (labels[title]) {
+    const heading = page.locator(labels[title]).first();
+    await expect(heading).toBeVisible();
+    expect
+      .soft(
+        await heading.evaluate((el) => getComputedStyle(el).fontSize),
+        title,
+      )
+      .toBe("16px");
+  }
 }
 
 async function measurePageLayout(page: Page, title: string) {
