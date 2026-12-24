@@ -168,6 +168,10 @@ function fetchSnapshot(git, url, { headRef, baseRef }, head, base) {
   ]);
   if (git(["rev-parse", "refs/electrify-delivery/head"]) !== head)
     throw new Error("PR head changed during fetch");
+  checkBase(git, base);
+}
+
+function checkBase(git, base) {
   // The base branch usually advances while a session works. The candidate stays
   // deliverable while the base it was built on is still part of that branch;
   // Test Code then checks the delivered head against the newer base.
@@ -260,6 +264,15 @@ function delivery(repository, readPull, transport) {
             current.baseRef !== refs.baseRef
           )
             throw new Error("PR refs changed before delivery");
+          // A rewrite during bundle import can leave both ref names unchanged.
+          git([
+            "fetch",
+            "--no-tags",
+            "--recurse-submodules=no",
+            transport.url,
+            `+${refs.baseRef}:refs/electrify-delivery/base`,
+          ]);
+          checkBase(git, base);
         },
       );
     });
