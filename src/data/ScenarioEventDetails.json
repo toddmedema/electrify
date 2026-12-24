@@ -79,6 +79,16 @@
     "body": "Homes need gas for heat just as freezing conditions make it harder for plants to run.",
     "forecast": "Homes will compete with power plants for gas just as freezing conditions threaten plant equipment."
   },
+  "story:103:shale-boom:freeze-reserved": {
+    "body": "Reserved pipeline space keeps more fuel flowing to your plants. The gas you still buy on the spot market costs more.",
+    "forecast": "Reserved deliveries will limit the price spike and keep more gas generation available."
+  },
+  "story:103:shale-boom:gas-contract": {
+    "body": "Pipeline operators sell priority access before winter. Your supplier can lock in a price for some of that gas.",
+    "forecast": "Suppliers will offer winter gas contracts before heating demand peaks."
+  },
+  "story:103:shale-boom:gas-contract:market": "Buying fuel as needed avoids a reservation fee but leaves power plants competing with home heating for gas.",
+  "story:103:shale-boom:gas-contract:reserve": "The supplier has booked pipeline space and fixed the price for part of your winter supply.",
   "story:103:shale-boom:freeze-recovery": {
     "body": "The thaw takes pressure off the gas supply and lets plant equipment run normally again.",
     "forecast": "The thaw should take pressure off the gas supply and let plant equipment run normally again."

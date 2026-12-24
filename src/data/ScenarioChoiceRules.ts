@@ -202,6 +202,40 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
       ],
     },
   },
+  {
+    scenarioId: 103,
+    arcId: "shale-boom",
+    choice: {
+      id: "gas-contract",
+      dueMonth: 85,
+      title: "Reserve winter gas?",
+      prompt:
+        "From January through March 2014, heating demand could drive up gas prices and leave less fuel for power plants.",
+      options: [
+        {
+          id: "market",
+          label: "Buy on the spot market",
+          costDollars: 0,
+          meaningful: false,
+          description:
+            "Keep your cash. Your gas plants face the full price increase and output cut during a freeze.",
+          message:
+            "You’ll buy gas at market prices without guaranteed deliveries.",
+        },
+        {
+          id: "reserve",
+          label: "Reserve deliveries",
+          // CEO's all-gas reference fleet saves about $5.3M during the freeze.
+          // A small gas fleet can spend less by accepting spot prices.
+          costDollars: 4000000,
+          description:
+            "Pay {cost} now to halve the gas price spike and output cut at every gas plant. You pay even if you burn no gas.",
+          message:
+            "Your winter contract halves the gas surcharge and the output cut from January through March 2014.",
+        },
+      ],
+    },
+  },
 ];
 
 export const catalogChoiceKey = (entry: CatalogScenarioChoice): string =>

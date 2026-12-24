@@ -3,8 +3,11 @@ import type {
   StoryActionTargetType,
   StoryAttributeValueType,
 } from "../Types";
-import type { OfficialScenarioRuleDefinition } from "./OfficialScenarioRules";
-import type { RuleObjective, RuleReport } from "./ScenarioRules";
+import type {
+  OfficialScenarioRuleDefinition,
+  OfficialRulePresentation,
+} from "./OfficialScenarioRules";
+import type { RuleEvent, RuleObjective, RuleReport } from "./ScenarioRules";
 import { buildLeadTimeHint } from "../helpers/BuildLeadTime";
 
 // The national gas record already contains the shale price collapse (EIA MER Table 9.9: $8.87 in
@@ -456,6 +459,71 @@ export const CARBON_FEE_RULES: OfficialScenarioRuleDefinition = {
   },
 };
 
+// The contract covers half the winter shock. Both routes still get the local shale discount.
+function winterGas(option: "market" | "reserve"): {
+  event: RuleEvent;
+  presentation: OfficialRulePresentation;
+} {
+  const reserved = option === "reserve";
+  const terms = (difficulty: DifficultyType) => {
+    const balance = SHALE_BOOM_BALANCE[difficulty];
+    const freezeSurcharge = reserved
+      ? (1 + balance.freezeSurcharge) / 2
+      : balance.freezeSurcharge;
+    return {
+      freezeSurcharge,
+      freezeGasOutput: reserved
+        ? (1 + balance.freezeGasOutput) / 2
+        : balance.freezeGasOutput,
+      effectiveGasPriceMultiplier: balance.boomGasMultiplier * freezeSurcharge,
+    };
+  };
+  return {
+    event: {
+      id: reserved ? "freeze-reserved" : "freeze",
+      title: reserved
+        ? "Reserved gas limits winter shortages"
+        : "Winter freeze",
+      message: "Gas prices rise and gas output falls.",
+      startMonth: 97,
+      durationMonths: 3,
+      visibility: "forecast",
+      requiresChoice: {
+        arc: 103,
+        choiceId: "gas-contract",
+        optionIds: [option],
+      },
+      preview: reserved
+        ? "Your contract will soften the freeze’s impact on gas prices and plant output."
+        : "Gas costs will spike and gas plants will produce less.",
+      effects: {
+        fuelPriceMultipliers: {
+          "Natural Gas": values(
+            (difficulty) => terms(difficulty).freezeSurcharge,
+          ),
+        },
+        outputMultipliersByFuel: {
+          "Natural Gas": values(
+            (difficulty) => terms(difficulty).freezeGasOutput,
+          ),
+        },
+      },
+    },
+    presentation: {
+      previewTitle: "Winter freeze approaching",
+      messageByDifficulty: byDifficulty((difficulty) => {
+        const { freezeGasOutput, effectiveGasPriceMultiplier: effective } =
+          terms(difficulty);
+        return `Gas prices are ${Math.round(Math.abs(effective - 1) * 100)}% ${effective >= 1 ? "above" : "below"} the national price. Gas plants are down to ${Math.round(freezeGasOutput * 1000) / 10}% output.`;
+      }),
+      attributesByDifficulty: facts(terms),
+      source: source("danger", "CRITICAL", FUEL_PRICE_TARGET),
+    },
+  };
+}
+const marketGas = winterGas("market");
+const reservedGas = winterGas("reserve");
+
 export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
   scenarioId: 103,
   arcId: "shale-boom",
@@ -493,27 +561,8 @@ export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
         startMonth: 96,
         visibility: "forecast",
       },
-      {
-        id: "freeze",
-        title: "Winter freeze",
-        message: "Gas prices spike and gas output falls.",
-        startMonth: 97,
-        durationMonths: 3,
-        visibility: "forecast",
-        preview: "Gas costs will spike and gas plants will produce less.",
-        effects: {
-          fuelPriceMultipliers: {
-            "Natural Gas": values(
-              (difficulty) => SHALE_BOOM_BALANCE[difficulty].freezeSurcharge,
-            ),
-          },
-          outputMultipliersByFuel: {
-            "Natural Gas": values(
-              (difficulty) => SHALE_BOOM_BALANCE[difficulty].freezeGasOutput,
-            ),
-          },
-        },
-      },
+      marketGas.event,
+      reservedGas.event,
       {
         id: "normalization",
         title: "Gas boom ends",
@@ -553,28 +602,10 @@ export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
     },
     "freeze-warning": {
       hidePreview: true,
-      messageByDifficulty: byDifficulty(
-        (difficulty) =>
-          `A winter freeze may raise gas prices and cut gas-plant output to ${Math.round(SHALE_BOOM_BALANCE[difficulty].freezeGasOutput * 100)}%.`,
-      ),
       source: source("danger", "NOTABLE", FUEL_PRICE_TARGET),
     },
-    freeze: {
-      previewTitle: "Winter freeze approaching",
-      messageByDifficulty: byDifficulty((difficulty) => {
-        const balance = SHALE_BOOM_BALANCE[difficulty],
-          effective = balance.boomGasMultiplier * balance.freezeSurcharge;
-        return `Gas prices are ${Math.round(Math.abs(effective - 1) * 100)}% ${effective >= 1 ? "above" : "below"} normal; gas output is down to ${Math.round(balance.freezeGasOutput * 100)}%.`;
-      }),
-      attributesByDifficulty: facts((difficulty) => ({
-        freezeSurcharge: SHALE_BOOM_BALANCE[difficulty].freezeSurcharge,
-        freezeGasOutput: SHALE_BOOM_BALANCE[difficulty].freezeGasOutput,
-        effectiveGasPriceMultiplier:
-          SHALE_BOOM_BALANCE[difficulty].boomGasMultiplier *
-          SHALE_BOOM_BALANCE[difficulty].freezeSurcharge,
-      })),
-      source: source("danger", "CRITICAL", FUEL_PRICE_TARGET),
-    },
+    [marketGas.event.id]: marketGas.presentation,
+    [reservedGas.event.id]: reservedGas.presentation,
     normalization: {
       previewTitle: "Gas boom ending",
       nativeReview: "shaleNormalization",
