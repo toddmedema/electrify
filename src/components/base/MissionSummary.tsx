@@ -258,16 +258,20 @@ export default function MissionSummary({
                   ? {
                       text: shortLabel ?? shownRisk.shortLabel,
                       description: shownRisk.label,
-                      onClick: () => {
-                        // An open panel can receive a different event while time runs.
+                      onClick: (displayedEventKey) => {
+                        const target = shownRisk.target;
                         if (
                           eventsOpen &&
-                          lastOpenedNotice.current === shownRisk.id
+                          lastOpenedNotice.current === shownRisk.id &&
+                          typeof target === "object" &&
+                          target.card === "EVENTS" &&
+                          target.eventKey !== undefined &&
+                          target.eventKey === displayedEventKey
                         ) {
                           headerTools.onToggle("EVENTS");
                         } else {
                           lastOpenedNotice.current = shownRisk.id;
-                          onEvidence?.(shownRisk.target);
+                          onEvidence?.(target);
                         }
                       },
                     }
