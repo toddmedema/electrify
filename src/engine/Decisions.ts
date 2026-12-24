@@ -194,7 +194,16 @@ function applyCompiledScenarioResponse(
       before: "undecided",
       after: option.id,
     });
-  if (sharedStoryRules && (rules.namespace.kind === "mod" || !decision.source))
+  if (
+    sharedStoryRules &&
+    (rules.namespace.kind === "mod" ||
+      !decision.source ||
+      rules.events.some(
+        (event) =>
+          event.startMonth === decision.dueMonth &&
+          event.requiresChoice?.arc === decision.source?.scenarioId,
+      ))
+  )
     updateWorldEvents(state);
   for (const event of state.worldEvents.occurrences) {
     if (

@@ -214,6 +214,7 @@ export function compileOfficialArcChoices(
       : 1;
     const yearShift = params.startingYear - scenario.startingYear;
     for (const entry of definitions) {
+      if (imported && entry.nativeOnly) continue;
       const definition = entry.choice;
       const dueMonth = relocateOfficialArcMonth(
         entry.scenarioId,
@@ -422,7 +423,7 @@ export function validOfficialArcChoiceMetadata(value: unknown): boolean {
       ["scenarioId", "arcId", "choiceId"].includes(key),
     ) &&
     typeof source.scenarioId === "number" &&
-    [106, 107].includes(source.scenarioId) &&
+    [100, 101, 103, 105, 106, 107, 113, 114].includes(source.scenarioId) &&
     typeof source.arcId === "string" &&
     ID_PATTERN.test(source.arcId) &&
     typeof source.choiceId === "string" &&

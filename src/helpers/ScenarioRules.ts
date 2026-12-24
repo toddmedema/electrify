@@ -113,6 +113,9 @@ export function officialScenarioRules(
   const eventScheduleAddresses: Record<string, string> = {};
   const definitions: ScenarioRuleDefinitions = {
     ...catalog.definitions,
+    officialArcs: scenario.tutorialSteps
+      ? []
+      : [{ scenarioId: scenario.id, includeChoices: true }],
     events: (catalog.definitions.events ?? []).map((event) => {
       const presentation = catalog.presentation[event.id];
       const offset =
@@ -206,9 +209,6 @@ export function officialScenarioRules(
           },
         }),
   }));
-  rules.officialArcs = scenario.tutorialSteps
-    ? []
-    : [{ scenarioId: scenario.id, includeChoices: true }];
   rules.arcChoices = compileOfficialArcChoices(
     {
       namespace: rules.namespace,
@@ -1467,7 +1467,10 @@ export function validCompiledScenarioRules(
         } = event;
         const probe = {
           ...rules,
-          officialArcs: [],
+          // Keep the referenced arc when checking a choice-dependent imported event.
+          officialArcs: rules.officialArcs.filter(
+            (arc) => arc.scenarioId === event.source!.scenarioId,
+          ),
           events: [
             {
               ...plainEvent,

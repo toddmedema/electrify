@@ -3,6 +3,8 @@ import type { RuleChoice, RuleOption } from "./ScenarioRules";
 
 /** Catalog data shared by official play and detached imported-arc compilation. */
 export interface CatalogScenarioChoice {
+  /** Requires a specific opening asset or customer contract absent from imported arcs. */
+  nativeOnly?: true;
   scenarioId: number;
   arcId: string;
   choice: Omit<RuleChoice, "options"> & {
