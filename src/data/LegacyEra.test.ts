@@ -46,6 +46,7 @@ it("quotes a sub-MW early plant with its own scale, heat rate and timing", () =>
     minW: 50000,
     defaultW: 50000,
     maxW: 500000,
+    opensAtDefault: true,
   });
   const laterQuote = GENERATORS(gameAt(1902), 100000, [], []).find(
     (g) => g.name === "Coal",
@@ -80,6 +81,7 @@ it("opens later campaign construction near inherited demand without narrowing le
     minW: 1000000,
     defaultW: 1000000,
     maxW: 8000000000,
+    opensAtDefault: true,
   });
   expect(boundsAt(1962, 1.2)?.defaultW).toBe(2000000);
   expect(boundsAt(1982, 2.1)?.defaultW).toBe(5000000);
