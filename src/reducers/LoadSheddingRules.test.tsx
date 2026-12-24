@@ -74,9 +74,13 @@ test("planned coal work costs cash and capacity for six months before four years
   const decisionId = "story:113:load-shedding:maintenance-plan";
   expect(pendingScenarioChoice(game)?.id).toBe(decisionId);
   const deferred = cloneDeep(game);
+  const openingRates = deferred.timeline.map((tick) => tick.customerRate);
   expect(
     applyScenarioResponse(deferred, { decisionId, optionId: "defer" }),
   ).toBe(true);
+  expect(deferred.timeline.map((tick) => tick.customerRate)).toEqual(
+    openingRates,
+  );
   expect(
     applyScenarioResponse(game, { decisionId, optionId: "overhaul" }),
   ).toBe(true);
