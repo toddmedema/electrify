@@ -8,6 +8,7 @@ const {
   delivery,
   githubPullRequest,
   GitHubPullUnavailableError,
+  RepairBaseGoneError,
 } = require("./pr-repair-delivery");
 
 const repository = "fixture/electrify";
@@ -132,9 +133,14 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     /no longer contains the repair base/,
   );
   assert.equal(remoteHead(), head);
+  await assert.rejects(
+    send()({ ...update, base: "a".repeat(40) }),
+    /Delivery git merge-base failed \(exit 128\)/,
+  );
+  assert.equal(remoteHead(), head);
   // A rewritten base that dropped the repair's base blocks delivery.
   git("--git-dir", remote, "update-ref", "refs/heads/master", previousBase);
-  await assert.rejects(send()(update), /no longer contains the repair base/);
+  await assert.rejects(send()(update), RepairBaseGoneError);
   assert.equal(remoteHead(), head);
   // Master moving on, before or during delivery, must not discard the candidate.
   const advance = (parent) =>

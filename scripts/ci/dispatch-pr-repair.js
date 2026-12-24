@@ -22,6 +22,7 @@ const {
   githubPullRequest,
   GitHubPullUnavailableError,
   maxBundleBytes,
+  PrePushDeliveryError,
   RepairBaseGoneError,
 } = require("./pr-repair-delivery");
 
@@ -745,13 +746,14 @@ async function dispatchRepair({
           ...(repair.updateBase ? { updateBase: true } : {}),
         });
       } catch (error) {
-        // Both typed errors prove no push was attempted. A base rewrite
+        // These typed errors prove no push was attempted. A base rewrite
         // can precede the next digest, so release the claim even when
         // this wake cannot yet dispatch against the replacement base.
         if (
           !alreadyAttempted &&
           (error instanceof RepairBaseGoneError ||
-            error instanceof GitHubPullUnavailableError)
+            error instanceof GitHubPullUnavailableError ||
+            error instanceof PrePushDeliveryError)
         ) {
           // A ref update can succeed even if its response is lost. Keep a
           // replay guard in the restored state until that write is confirmed.

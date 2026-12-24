@@ -8,6 +8,7 @@ const {
 const { dispatchState } = require("./pr-repair-state");
 const { repairAuthorization } = require("./pr-repair-authorization");
 const {
+  delivery,
   githubPullRequest,
   RepairBaseGoneError,
 } = require("./pr-repair-delivery");
@@ -423,6 +424,32 @@ test("temporary PR read failure releases only the new pre-push delivery claim", 
     3,
     "the old attempt is not automatically replayed",
   );
+  assert.equal(posts.length, 1);
+});
+
+test("a PR eligibility rejection before push releases the delivery claim", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, sessions, state } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  const repository = "toddmedema/electrify";
+  const deliver = delivery(repository, async () => ({
+    number: record.pr,
+    state: "open",
+    draft: true,
+  }));
+  await assert.rejects(dispatch({ deliver }), /PR is ineligible/);
+  assert.equal((await state.read(record.pr)).deliveryAttempt, undefined);
+
+  await dispatch();
+  assert.equal((await state.read(record.pr)).lastDelivered, commit);
   assert.equal(posts.length, 1);
 });
 
@@ -1332,6 +1359,9 @@ test("a failed writer leaves no verified receipt; a later reservation preserves 
   );
   const attempted = await state.read(record.pr);
   assert.equal(attempted.lastDelivered, undefined);
+  assert.equal(attempted.deliveryAttempt, "sess_test1");
+  await dispatch();
+  assert.equal((await state.read(record.pr)).lastDelivered, undefined);
   await dispatch({ force: true });
   const verified = await state.read(record.pr);
   assert.equal(verified.lastDelivered, commit);

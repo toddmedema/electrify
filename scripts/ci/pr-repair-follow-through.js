@@ -269,11 +269,12 @@ async function followThrough({
               result.data.repository.object,
             )
           : undefined;
-      const integration = !tested
-        ? "unconfirmed"
-        : base === tested
-          ? "current"
-          : "stale";
+      const integration =
+        !tested || !base
+          ? "unconfirmed"
+          : base === tested
+            ? "current"
+            : "stale";
       const completed =
         exactReview &&
         acceptance.status === "accepted" &&
