@@ -298,6 +298,32 @@ for (const theme of ["light"] as const) {
   });
 }
 
+test("Start exploring stays above map controls at 200% on a short phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
+  await page.goto("/?dataCenters=1");
+  await ready(page);
+  await startButton(page).click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Start tour", exact: true }).click();
+  await page.locator("#buildNav").click();
+  const tour = page.locator("[data-data-center-guide] .tutorialHud");
+  await expect(
+    tour.getByRole("heading", { name: "Step 2 of 8" }),
+  ).toBeVisible();
+  const body = tour.locator(".tutorialHudBody");
+  await expect(body).toBeInViewport({ ratio: 1 });
+  const visibleHeight = await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop > 0 ? element.clientHeight : 0;
+  });
+  expect(visibleHeight).toBeGreaterThanOrEqual(64);
+  await expect(tour.getByRole("button", { name: "Exit tour" })).toBeInViewport({
+    ratio: 1,
+  });
+});
+
 test("the first-time tour opens real tools and preserves the chosen grid", async ({
   page,
 }, testInfo) => {

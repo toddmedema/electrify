@@ -671,6 +671,10 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
         align-self: stretch;
       }
 
+      .tutorialHudFooter > .tutorialHudDismiss {
+        padding-inline: 8px;
+      }
+
       .tutorialHudHeader {
         position: static;
         width: auto;
