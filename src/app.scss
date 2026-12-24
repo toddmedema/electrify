@@ -5739,9 +5739,7 @@ img[src$="/transmission.svg"] {
     padding-right: 0;
   }
 
-  // Beside the status icon even a mission with a named risk has the room it needs.
-  .gameStatusBar .gridHealth-compact + .missionSummary,
-  .gameStatusBar .gridHealth-compact + .missionSummary:has(.missionRiskButton) {
+  .gameStatusBar .gridHealth-compact + .missionSummary {
     flex: 1 1 0;
     padding-left: $space-1;
     border-top: 0;
@@ -5801,8 +5799,7 @@ img[src$="/transmission.svg"] {
     flex: 0 0 auto;
     padding-right: 16px;
   }
-  .gameStatusBar .missionSummary,
-  .gameStatusBar .missionSummary:has(.missionRiskButton) {
+  .gameStatusBar .missionSummary {
     flex: 1 1 0;
     min-width: 0;
     border-top: 0;
@@ -5858,16 +5855,6 @@ img[src$="/transmission.svg"] {
     background: var(--bg-raised);
     box-shadow: 0 0 0 1.5px var(--bg-raised);
     color: var(--delta-good);
-  }
-}
-
-@media #{$single_pane_media} {
-  // A mission row with a named risk needs its full width to say what the risk is, so it keeps
-  // its own (44px) row under the grid readout rather than truncating to a letter
-  .gameStatusBar .missionSummary:has(.missionRiskButton) {
-    flex-basis: 100%;
-    padding-left: max(16px, env(safe-area-inset-left));
-    border-top: 1px solid var(--border-subtle);
   }
 }
 
