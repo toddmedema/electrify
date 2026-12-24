@@ -7,7 +7,8 @@ import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import { currentTick } from "../helpers/GameSelectors";
 import { roundTrip } from "../testing/SaveForgery";
 import { parseSave } from "../SaveGame";
-import reducer, { sellFacility, togglePauseFacility } from "./Game";
+import { updateCustomerRate } from "../helpers/Customers";
+import reducer, { delta, sellFacility, togglePauseFacility } from "./Game";
 import { chooseScenarioResponse } from "./GameActions";
 import type { GameType } from "../Types";
 
@@ -26,6 +27,31 @@ const choose = (optionId: string) =>
     decisionId: "story:100:carbon-fee-ratchet:transition-grant",
     optionId,
   });
+
+test("accepting the retirement grant preserves the settled customer rate", () => {
+  const game = cloneDeep(
+    createGame({ scenarioId: 100, seed: 12345, difficulty: "CEO" }),
+  );
+  runMonths(game, 11);
+  const before = cloneDeep(
+    reducer(game, delta({ dollarsPerkWh: game.dollarsPerkWh + 0.01 })),
+  );
+  runMonths(before, 1);
+  const settled = currentTick(before)!;
+  expect(settled.customerBillingRate).toBe(before.dollarsPerkWh);
+  expect(settled.customerRate).not.toBe(settled.customerBillingRate);
+
+  const funded = reducer(before, choose("retire"));
+  expect(currentTick(funded)!.cash - settled.cash).toBeCloseTo(205e6);
+  expect(currentTick(funded)!.customerRate).toBe(settled.customerRate);
+  expect(funded.timeline[1].customerRate).toBe(
+    updateCustomerRate(settled.customerRate, settled.customerBillingRate!),
+  );
+  const resumed = parseSave(roundTrip(funded))!.game;
+  expect(currentTick(resumed)!.customerRate).toBe(settled.customerRate);
+  expect(reducer(resumed, choose("retire"))).toBe(resumed);
+  expect(reducer(resumed, sellFacility(coal(resumed).id))).toBe(resumed);
+});
 
 test("a grant locks the original plant, pays once and retires it when the fee rises", () => {
   const before = offer();
