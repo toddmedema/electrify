@@ -92,7 +92,7 @@ test("planned coal work costs cash and capacity for six months before four years
       date: getDateFromMinute(month * MINUTES_PER_MONTH, state.startingYear),
     }).effects;
   for (const month of [30, 35]) {
-    expect(at(game, month).facilityOutputMultipliersByFuel?.Coal).toBe(0.85);
+    expect(at(game, month).facilityOutputMultipliersByFuel?.Coal).toBe(0.9);
     expect(
       at(deferred, month).facilityOutputMultipliersByFuel?.Coal,
     ).toBeUndefined();

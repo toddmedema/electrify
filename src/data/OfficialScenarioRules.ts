@@ -162,11 +162,11 @@ export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
         id: "planned-outage",
         requiresChoice: maintenancePlan("overhaul"),
         title: "Coal overhauls begin",
-        message: "Coal output is down to 85% through December.",
+        message: "Coal output is down to 90% through December.",
         preview: "Overhauls will temporarily reduce coal output.",
         startMonth: 7,
         durationMonths: 6,
-        effects: { outputMultipliersByFuel: { Coal: 0.85 } },
+        effects: { outputMultipliersByFuel: { Coal: 0.9 } },
       },
       ...availabilitySteps.map(
         ({ id, startMonth, step, plan, output, repaired }) => ({
@@ -188,7 +188,9 @@ export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
           visibility: "forecast" as const,
           preview:
             step === 0
-              ? "Coal output will decrease."
+              ? repaired
+                ? "Overhauls will end. Coal output will be 10 percentage points higher than it would have been without repairs."
+                : "Coal output will decrease."
               : "Coal output will decrease further.",
           effects: {
             outputMultipliersByFuel: {

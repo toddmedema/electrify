@@ -16,7 +16,10 @@ import { currentTick } from "../helpers/GameSelectors";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
 import { selectProjection } from "../helpers/Projection";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
-import { ruleEffectsForOccurrence } from "../helpers/ScenarioRuleRuntime";
+import {
+  ruleConditionMet,
+  ruleEffectsForOccurrence,
+} from "../helpers/ScenarioRuleRuntime";
 import {
   scenarioRules,
   validCompiledScenarioRules,
@@ -322,7 +325,14 @@ for (const scenarioId of OFFICIAL_EXECUTION_IDS)
           (receipt) => receipt.key === event.key,
         ),
       ).toHaveLength(
-        scenarioId === 101 && event.id === "bridge-contracts" ? 0 : 1,
+        (scenarioId === 101 && event.id === "bridge-contracts") ||
+          !ruleConditionMet(
+            event.requiresChoice,
+            rules,
+            game.worldEvents.occurrences,
+          )
+          ? 0
+          : 1,
       );
     expect(reached.has("month-zero-discount-without-receipt")).toBe(
       scenarioId === 101,

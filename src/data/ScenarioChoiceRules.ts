@@ -178,7 +178,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
       dueMonth: 6,
       title: "Schedule coal overhauls?",
       prompt:
-        "Crews can take coal units offline in shifts from July through December. Can you cover the gap?",
+        "Overhauls will cut coal capacity by 10% from July through December 2018. Can other plants or imports cover the gap?",
       options: [
         {
           id: "defer",
@@ -195,9 +195,9 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
           label: "Schedule overhauls",
           costDollars: 12000000,
           description:
-            "Pay {cost} now. Coal output drops to 85% for six months. From 2019 through 2022, coal availability will be 10 percentage points higher than if you defer.",
+            "Pay {cost} now. Coal output drops to 90% for six months. From 2019 through 2022, coal availability will be 10 percentage points higher than if you defer.",
           message:
-            "Crews booked for July. Plan for six months at 85% coal output.",
+            "Crews booked for July. Plan for six months at 90% coal output.",
         },
       ],
     },
