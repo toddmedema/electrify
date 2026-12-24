@@ -95,6 +95,19 @@ test.describe(() => {
     await expect(subtitle).toContainText(/filling|draining|steady|spilling/);
     await expect(subtitle).not.toContainText(/\d+%/);
     await expect(hydro.locator(".capacityProgressBar")).toBeVisible();
+    const gauges = pane.locator(".facilityDragHandle .capacityProgressBar");
+    await expect(gauges.first()).toBeVisible();
+    const overflows = await gauges.evaluateAll((elements) =>
+      elements.map((gauge) => {
+        const handle = gauge.closest("button")!.getBoundingClientRect();
+        const avatar = gauge
+          .parentElement!.querySelector(".MuiAvatar-root")!
+          .getBoundingClientRect();
+        const bar = gauge.getBoundingClientRect();
+        return Math.max(bar.right - handle.right, avatar.right - bar.left);
+      }),
+    );
+    expect(Math.max(...overflows)).toBeLessThanOrEqual(0);
     const layout = await subtitle.evaluate((el) => ({
       height: el.getBoundingClientRect().height,
       lineHeight: parseFloat(getComputedStyle(el).lineHeight),

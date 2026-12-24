@@ -2,6 +2,17 @@ import path from "node:path";
 import { expect, test } from "./fixtures";
 import { selectManualText } from "./manual-selection";
 
+test("manual wraps an unbroken search in its empty state", async ({ page }) => {
+  await openManual(page);
+  const query = "w".repeat(160);
+  await page.getByRole("textbox", { name: "Search the manual" }).fill(query);
+  const message = page.locator("#manual").getByRole("status");
+  await expect(message).toContainText(query);
+  expect(
+    await message.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+});
+
 test("manual text can be selected", async ({ page }) => {
   await openManual(page);
   await page
