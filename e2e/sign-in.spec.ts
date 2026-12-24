@@ -27,7 +27,7 @@ for (const theme of ["dark"] as const) {
       content: ".settingsRow * { font-family: Arial, sans-serif !important; }",
     });
     await expectSignInButtonsToFit(page);
-    await fallback.evaluate((style) => style.remove());
+    await fallback.evaluate((style) => style.parentNode?.removeChild(style));
     const mailingList = page.getByRole("checkbox", {
       name: "Join the Electrify mailing list",
     });
