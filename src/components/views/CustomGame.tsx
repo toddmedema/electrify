@@ -344,21 +344,32 @@ export default function CustomGame(props: Props): React.JSX.Element {
   }, [guest]);
   // Resolve once before sizing or sharing a grid. Offline starts without a cached
   // file retain regional counts. Guests always receive the host's resolved setup.
-  if (!guest && sources === undefined) {
-    if (props.coop?.local) return <WorkspaceLoading />;
-    return (
-      <SetupPage coop={props.coop} onBack={props.onBack}>
-        <WorkspaceLoading />
-      </SetupPage>
-    );
-  }
-  return <CustomGameForm {...props} sources={sources ?? null} />;
+  return <CustomGameForm {...props} sources={guest ? null : sources} />;
 }
 
 export function CustomGameForm(
+  props: Props & { sources: DataCenterCustomerSources | null | undefined },
+) {
+  const { sources } = props;
+  const body =
+    sources === undefined ? (
+      <WorkspaceLoading />
+    ) : (
+      <CustomGameEditor {...props} sources={sources} />
+    );
+  if (props.coop?.local) return body;
+  // Keep the header mounted so focused controls survive the loading handoff.
+  return (
+    <SetupPage coop={props.coop} onBack={props.onBack}>
+      {body}
+    </SetupPage>
+  );
+}
+
+function CustomGameEditor(
   props: Props & { sources: DataCenterCustomerSources | null },
 ) {
-  const { game, onBack, onDelta, onStart, sources } = props;
+  const { game, onDelta, onStart, sources } = props;
   const [utilityLogo, setLogo] = React.useState<GameType["utilityLogo"]>();
   const [utilityColor, setColor] = React.useState<GameType["utilityColor"]>();
   const units = useUnits();
@@ -1741,12 +1752,12 @@ export function CustomGameForm(
 
   if (local) return editor;
   return (
-    <SetupPage coop={props.coop} onBack={onBack}>
+    <>
       <CoopBrowseBar coop={props.coop} firstYear={firstYear} />
       {editor}
       {props.coop && !loadingSetup && (
         <div className="coopSetupStart">{startAction}</div>
       )}
-    </SetupPage>
+    </>
   );
 }
