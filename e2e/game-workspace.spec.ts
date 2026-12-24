@@ -856,9 +856,9 @@ test.describe(() => {
       await expect(control).toBeInViewport({ ratio: 1 });
     }
     if (page.viewportSize()!.width < 600) {
-      // Read one frame so a forecast arriving between measurements can't
-      // combine a compact grid with a second-row calendar.
-      const { grid, calendar, scenario, stacked } = await page
+      // The mission row sits below the grid readout whether or not the forecast worker
+      // has delivered a notice yet. Read one frame so the measurements agree.
+      const { grid, calendar, scenario } = await page
         .locator("#appbar")
         .evaluate((bar) => {
           const rect = (selector: string) =>
@@ -867,24 +867,15 @@ test.describe(() => {
             grid: rect(".gridStatusButton"),
             calendar: rect("#eventsNav"),
             scenario: rect("#scenarioNav"),
-            stacked: !!bar.querySelector(".missionRiskButton"),
           };
         });
       expect(scenario.x).toBeGreaterThanOrEqual(calendar.right);
       for (const box of [calendar, scenario]) {
-        if (stacked) {
-          expect(box.y).toBeGreaterThanOrEqual(grid.bottom);
-          expect(box.y + box.height / 2).toBeCloseTo(
-            calendar.y + calendar.height / 2,
-            0,
-          );
-        } else {
-          expect(box.x).toBeGreaterThanOrEqual(grid.right);
-          expect(box.y + box.height / 2).toBeCloseTo(
-            grid.y + grid.height / 2,
-            0,
-          );
-        }
+        expect(box.y).toBeGreaterThanOrEqual(grid.bottom);
+        expect(box.y + box.height / 2).toBeCloseTo(
+          calendar.y + calendar.height / 2,
+          0,
+        );
       }
     }
     const labels = ["Fleet", "Build", "Agreements", "Programs", "Insights"];
