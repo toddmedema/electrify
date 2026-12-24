@@ -244,3 +244,31 @@ test("game tools share a section hierarchy and text inset @phone @minimum-phone"
     }
   }
 });
+
+test("enlarged tool titles keep their scale beside Close @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  await openPane(
+    pane,
+    page.getByRole("button", { name: "Agreements", exact: true }),
+  );
+  const title = pane.getByRole("heading", { name: "Agreements", exact: true });
+  await expect(title).toBeVisible();
+  const line = await title.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      size: style.fontSize,
+      height: el.clientHeight,
+      line: parseFloat(style.lineHeight),
+    };
+  });
+  expect.soft(line.size).toBe("40px");
+  expect(line.height).toBeLessThanOrEqual(line.line + 1);
+  await expect(
+    pane.getByRole("button", { name: "Close Agreements" }),
+  ).toBeInViewport();
+});
