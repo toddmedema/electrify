@@ -2048,6 +2048,12 @@ test("players can reveal grid status from Insights with large text @minimum-phon
     exact: true,
   });
   await expect(toggle).toBeInViewport({ ratio: 1 });
+  // Guided targets and controller pane cycling require rendered, focusable
+  // destinations even before the player opens the status controls.
+  for (const id of ["#eventsNav", "#scenarioNav"]) {
+    const target = page.locator(id);
+    expect.soft(await target.isVisible(), id).toBe(true);
+  }
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator(".gridStatusButton")).toBeInViewport({
