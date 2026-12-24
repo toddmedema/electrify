@@ -121,6 +121,12 @@ html:not([data-interface-scale]:not([data-interface-scale="1"]))
   flex: 1 1 0;
   min-inline-size: 40px;
   max-inline-size: max-content;
+
+  // An event keeps enough room to start its name, even when grid warnings have filled the
+  // narrowest single row and the goal has to truncate instead.
+  &.mapEventStatus {
+    min-inline-size: 6.5em;
+  }
 }
 
 #appbar:not(.appbarSingleRow) .gameStatusBar > .gameStatusTools {
