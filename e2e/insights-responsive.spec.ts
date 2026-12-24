@@ -214,7 +214,18 @@ test.describe(() => {
     await expect(
       insights.getByRole("button", { name: "Fit full timeline" }),
     ).toBeDisabled();
-    await expect(eventRail.getByRole("button")).toHaveCount(4);
+    const events = eventRail.getByRole("button");
+    const expectedEvents = [
+      "Expected Jan 2010: Gas prices falling",
+      "Decision · Jan 2013: Reserve winter gas?",
+      "Expected Jan 2014: Winter freeze approaching",
+      "Expected Apr 2014: Gas output recovering",
+      "Expected Mar 2016: Gas boom ending",
+    ];
+    await expect(events).toHaveCount(expectedEvents.length);
+    for (const [index, name] of expectedEvents.entries()) {
+      await expect(events.nth(index)).toHaveAccessibleName(name);
+    }
     await expect(eventRail).toContainText("Gas prices falling");
     const eventButton = eventRail.getByRole("button", {
       name: /Gas prices falling/,

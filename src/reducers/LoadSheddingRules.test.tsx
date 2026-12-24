@@ -31,6 +31,9 @@ import { parseSave } from "../SaveGame";
 import { expectSaveForgeries, roundTrip } from "../testing/SaveForgery";
 import { createGame } from "../testing/Simulator";
 import type { ActiveWorldEventType, GameType } from "../Types";
+import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
+import { applyScenarioResponse } from "../engine/Decisions";
+import { currentTick } from "../helpers/GameSelectors";
 import { generateNewTimeline, tickState } from "./Game";
 
 const context = (game: GameType): StoryContextType => ({
@@ -47,9 +50,86 @@ const context = (game: GameType): StoryContextType => ({
   ),
 });
 const advance = (game: GameType, minute: number) => {
-  while (game.date.minute < minute) tickState(game);
+  while (game.date.minute < minute) {
+    const pending = pendingScenarioChoice(game);
+    if (pending)
+      expect(
+        applyScenarioResponse(game, {
+          decisionId: pending.id,
+          optionId: "defer",
+        }),
+      ).toBe(true);
+    tickState(game);
+  }
   expect(game.date.minute).toBe(minute);
 };
+
+test("planned coal work costs cash and capacity for six months before four years of higher availability", () => {
+  const game = createGame({
+    scenarioId: 113,
+    difficulty: "Employee",
+    seed: 12345,
+  });
+  advance(game, 29 * MINUTES_PER_MONTH);
+  const decisionId = "story:113:load-shedding:maintenance-plan";
+  expect(pendingScenarioChoice(game)?.id).toBe(decisionId);
+  const deferred = cloneDeep(game);
+  const openingRates = deferred.timeline.map((tick) => tick.customerRate);
+  expect(
+    applyScenarioResponse(deferred, { decisionId, optionId: "defer" }),
+  ).toBe(true);
+  expect(deferred.timeline.map((tick) => tick.customerRate)).toEqual(
+    openingRates,
+  );
+  expect(
+    applyScenarioResponse(game, { decisionId, optionId: "overhaul" }),
+  ).toBe(true);
+  expect(currentTick(deferred)!.cash - currentTick(game)!.cash).toBeCloseTo(
+    12000000,
+  );
+  expect(
+    applyScenarioResponse(game, { decisionId, optionId: "overhaul" }),
+  ).toBe(false);
+  const at = (state: GameType, month: number) =>
+    resolveStoryAtDate({
+      ...context(state),
+      date: getDateFromMinute(month * MINUTES_PER_MONTH, state.startingYear),
+    }).effects;
+  for (const month of [30, 35]) {
+    expect(at(game, month).facilityOutputMultipliersByFuel?.Coal).toBe(0.9);
+    expect(
+      at(deferred, month).facilityOutputMultipliersByFuel?.Coal,
+    ).toBeUndefined();
+  }
+  for (const [step, coal] of [0.67, 0.65, 0.62, 0.58].entries()) {
+    const month = 36 + step * 12;
+    const original = at(deferred, month);
+    expect(original.facilityOutputMultipliersByFuel?.Coal).toBe(coal);
+    expect(at(game, month)).toEqual({
+      ...original,
+      facilityOutputMultipliersByFuel: {
+        Coal: Math.round((coal + 0.1) * 100) / 100,
+      },
+    });
+  }
+  advance(game, 36 * MINUTES_PER_MONTH);
+  advance(deferred, 36 * MINUTES_PER_MONTH);
+  const wrongBranch = deferred.worldEvents.occurrences.find((event) =>
+    event.key.endsWith(":availability-step-1"),
+  )!;
+  expectSaveForgeries(game, [
+    [
+      "declined branch receipt alongside paid work",
+      (copy) => {
+        copy.worldEvents.occurrences.push(wrongBranch);
+      },
+    ],
+  ]);
+  expect(parseSave(roundTrip(game))).not.toBeNull();
+  expect(game.worldEvents.active.map((event) => event.key)).toContain(
+    "story:113:load-shedding:overhauled-step-1",
+  );
+});
 
 test.each(DIFFICULTY_IDS)(
   "the official %s starting grid uses native rules",
@@ -61,7 +141,7 @@ test.each(DIFFICULTY_IDS)(
     expect(rules.namespace.kind).toBe("official");
     expect(
       rules.events.map((event) => event.startMonth).sort((a, b) => a - b),
-    ).toEqual([30, 36, 48, 60, 72]);
+    ).toEqual([30, 30, 36, 36, 48, 48, 60, 60, 72, 72]);
     expect(rules.objectives).toEqual([]);
   },
 );
@@ -103,6 +183,7 @@ test("a mutable trusted cost edit changes the actual cached future forecast", ()
   const event = mutable.events.find(
     (event) => event.id === "availability-step-1",
   )!;
+  delete event.requiresChoice; // Move this synthetic cost ahead of the real offer.
   event.startMonth = 1;
   event.durationMonths = 2;
   event.effects = { operatingExpensePerMonth: 100 };
@@ -141,19 +222,21 @@ test("a mutable trusted cost edit changes the actual cached future forecast", ()
 function phasesAtOnset(probe: StoryContextType, game: GameType) {
   const rules = scenarioRules(getScenario(113), game)!;
   const receipts: ActiveWorldEventType[] = [];
-  return rules.events.map((event) => {
-    probe.date = getDateFromMinute(
-      event.startMonth * MINUTES_PER_MONTH,
-      game.startingYear,
-    );
-    probe.occurrences = receipts;
-    const actual = resolveStoryAtDate(probe).occurrences.find(
-      (item) => item.key === event.key,
-    )!;
-    expect(actual).toBeDefined();
-    receipts.push(actual);
-    return actual;
-  });
+  return rules.events
+    .filter((event) => event.requiresChoice?.optionIds.includes("defer"))
+    .map((event) => {
+      probe.date = getDateFromMinute(
+        event.startMonth * MINUTES_PER_MONTH,
+        game.startingYear,
+      );
+      probe.occurrences = receipts;
+      const actual = resolveStoryAtDate(probe).occurrences.find(
+        (item) => item.key === event.key,
+      )!;
+      expect(actual).toBeDefined();
+      receipts.push(actual);
+      return actual;
+    });
 }
 
 // Availability does not branch on recent supply, income or fleet facts, so one probe suffices.
@@ -199,7 +282,7 @@ test.each(DIFFICULTY_IDS)(
         },
         [113],
       );
-      expect(compiled).toHaveLength(5);
+      expect(compiled).toHaveLength(10);
       for (const phase of official.events) {
         const event = compiled.find(
           (event) => event.source.phaseId === phase.id,
@@ -209,6 +292,7 @@ test.each(DIFFICULTY_IDS)(
         );
         expect(event.startMonth).toBe(phase.startMonth);
         expect(event.effects).toEqual(phase.effects);
+        expect(event.requiresChoice).toEqual(phase.requiresChoice);
         expect(event.source.scenarioId).toBe(113);
       }
     }

@@ -463,6 +463,15 @@ export function validScenarioRuleState(game: GameType): boolean {
     );
     if (definition) {
       if (
+        definition.requiresChoice &&
+        !ruleConditionMet(
+          definition.requiresChoice,
+          rules,
+          occurrences.slice(0, occurrences.indexOf(event)),
+        )
+      )
+        return false;
+      if (
         rules.namespace.kind === "official" &&
         officialPresentation(definition)?.nativeReview
       ) {
@@ -485,11 +494,6 @@ export function validScenarioRuleState(game: GameType): boolean {
       !validRuleTargetBindings(event.attributes.ruleTargets) ||
       event.startsMinute !== definition.startMonth * MINUTES_PER_MONTH ||
       event.startsMinute > game.date.minute ||
-      !ruleConditionMet(
-        definition.requiresChoice,
-        rules,
-        occurrences.slice(0, occurrences.indexOf(event)),
-      ) ||
       event.endsMinute !==
         Math.min(
           rules.durationMonths,

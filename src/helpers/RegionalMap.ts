@@ -22,6 +22,7 @@ import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
 import {
   getHydroAvailability,
   getHydroInventoryKey,
+  hydroSiteOpen,
   getHydroSite,
   inheritedUtilityDamSite,
   isConventionalHydro,
@@ -349,6 +350,7 @@ function remainingNamedDams(
     | "location"
     | "scenarioId"
     | "customScenario"
+    | "worldEvents"
     | "commissionedHydroSiteIds"
     | "date"
     | "utilityExpansion"
@@ -389,6 +391,7 @@ function layoutFor(
     | "location"
     | "scenarioId"
     | "customScenario"
+    | "worldEvents"
     | "commissionedHydroSiteIds"
     | "date"
     | "retiredRegionalDams"
@@ -1036,7 +1039,7 @@ function layoutFor(
       }),
     ]),
     ...[...fixedDams].flatMap(([id, site]) =>
-      game.date.year >= (site.availableFromYear ?? 0)
+      hydroSiteOpen(game, site)
         ? [hexRadius(regionalTileCoordinates(id)!)]
         : [],
     ),
@@ -1332,9 +1335,7 @@ function regionalLayout(
   const facilities = [...game.facilities].sort((a, b) => a.id - b.id);
   const citySize = growCitySize(game);
   const datedSiteOffers = namedSiting
-    ? fixedHydroSites(game).filter(
-        ({ availableFromYear }) => game.date.year >= (availableFromYear ?? 0),
-      ).length
+    ? fixedHydroSites(game).filter((site) => hydroSiteOpen(game, site)).length
     : undefined;
   const bought = game.regionalConnections?.map(({ tileId }) => tileId);
   const acquired = game.utilityExpansion?.acquisitions.map(

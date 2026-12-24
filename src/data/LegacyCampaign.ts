@@ -2,12 +2,15 @@ import { CUSTOMER_BATTERIES } from "./CustomerBatteries";
 import type { ScenarioType } from "../Types";
 import { roundToSignificantDigits } from "../helpers/Math";
 import type {
+  RuleChoice,
   RuleEvent,
   RuleObjective,
   ScenarioRuleDefinitions,
 } from "./ScenarioRules";
 
 export const LEGACY_CAMPAIGN_ID = 117;
+export const FIRST_FALLS_SURVEY_KEY = "story:117:legacy-generation-1:survey";
+export const FIRST_FALLS_EARLY_YEAR = 1892;
 export const LEGACY_GENERATION_MONTHS = 240;
 
 export interface LegacyGeneration {
@@ -400,6 +403,32 @@ const growth = (
   effects: { demandMultiplier: multiplier },
 });
 
+const firstFallsSurvey: RuleChoice = {
+  id: "survey",
+  dueMonth: (FIRST_FALLS_EARLY_YEAR - LEGACY_GENERATIONS[0].startYear) * 12 + 1,
+  title: "Survey First Falls early?",
+  prompt:
+    "Demand will rise 50% in January 1896. How soon do you need river power?",
+  options: [
+    {
+      id: "defer",
+      label: "Wait until 1895",
+      description:
+        "Keep your cash. A dam takes about three years to build, so keep enough steam power for the 1896 surge.",
+      message: "The public survey will open First Falls in 1895.",
+    },
+    {
+      id: "survey",
+      label: "Fund the survey",
+      costDollars: 15000,
+      description:
+        "Start building up to 750 kW of hydro now, four years before demand rises. The dam and its power line cost extra.",
+      message:
+        "First Falls is open. Build a hydro plant there to use the site.",
+    },
+  ],
+};
+
 /** Reuses native effects and objectives; financial baselines are frozen before player actions. */
 export function legacyRuleDefinitions(
   index: number,
@@ -567,9 +596,10 @@ export function legacyRuleDefinitions(
       );
       events.push({
         id: "hydro-opportunity",
-        title: "River power is available",
-        message: "A small hydro site is now available.",
-        preview: "A small hydro site will become available in 1895.",
+        title: "First Falls and growing demand",
+        message:
+          "The public survey is complete. Demand will rise 50% next January.",
+        preview: "The public survey of First Falls will finish in 1895.",
         visibility: "forecast",
         startMonth: 157,
       });
@@ -699,6 +729,7 @@ export function legacyRuleDefinitions(
   }
   return {
     events,
+    ...(index === 0 ? { choices: [firstFallsSurvey] } : {}),
     objectives,
     debriefReports: [
       {

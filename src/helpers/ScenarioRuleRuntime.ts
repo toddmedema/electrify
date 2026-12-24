@@ -25,6 +25,7 @@ import { MINUTES_PER_MONTH } from "./DateTime";
 import { interpretRuleReport, RuleReportContext } from "./ScenarioRuleReports";
 import {
   resolveScenarioRuleTargets,
+  targetableForEvent,
   survivingScenarioRuleTargets,
   ScenarioRuleTargetBinding,
 } from "./ScenarioRuleTargets";
@@ -304,6 +305,7 @@ function resolveEvent(
     };
   const facilities = context.snapshot.facilities.map((f) => ({
     ...f,
+    operational: targetableForEvent(event, f),
     minuteCreated: f.minuteCreated ?? 0,
   }));
   const targets =
@@ -437,6 +439,28 @@ function resolveEvent(
   );
 }
 
+// Until the player signs a contract, forecast the existing terms. This only applies
+// to catalog events after their own offer, never to package-authored conditions.
+// The clock still stops at the decision and saves still require a real answer.
+function eventApplies(
+  event: CompiledRuleEvent,
+  context: StoryContextType,
+): boolean {
+  const condition = event.requiresChoice;
+  if (!condition) return true;
+  const rules = context.rules!;
+  if (event.source && condition.arc === event.source.scenarioId) {
+    const choice = resolveScenarioRuleChoice(condition, rules);
+    if (
+      choice &&
+      choice.dueMonth < event.startMonth &&
+      !context.occurrences?.some((receipt) => receipt.key === choice.key)
+    )
+      return condition.optionIds.includes(choice.freeOptionId);
+  }
+  return ruleConditionMet(condition, rules, context.occurrences);
+}
+
 /** Pure resolution: activation facts are returned to the existing world-event owner to persist. */
 export function resolveScenarioRuleEvents(
   context: StoryContextType,
@@ -445,14 +469,7 @@ export function resolveScenarioRuleEvents(
   const occurrences: Occurrence[] = [],
     active: Occurrence[] = [];
   for (const event of ruleEvents(context.rules)) {
-    if (
-      !ruleConditionMet(
-        event.requiresChoice,
-        context.rules,
-        context.occurrences,
-      )
-    )
-      continue;
+    if (!eventApplies(event, context)) continue;
     const month = context.date.monthsElapsed;
     const end = Math.min(
       context.rules.durationMonths,
@@ -502,11 +519,7 @@ export function upcomingScenarioRuleEvents(
             event.visibility !== "surprise" &&
             event.preview &&
             event.startMonth > context.date.monthsElapsed &&
-            ruleConditionMet(
-              event.requiresChoice,
-              context.rules!,
-              context.occurrences,
-            ),
+            eventApplies(event, context),
         )
         .map((event) => resolveEvent(event, context, true))
         .sort(

@@ -3,7 +3,11 @@ import { TICKS_PER_MONTH, TICK_MINUTES } from "../Constants";
 import { createLiveGameReducer } from "../LiveGameReducer";
 import type { GameType } from "../Types";
 import { getScenario } from "../data/Scenarios";
-import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
+import { applyScenarioResponse } from "../engine/Decisions";
+import {
+  FIRST_FALLS_SURVEY_KEY,
+  LEGACY_SCENARIOS,
+} from "../data/LegacyCampaign";
 import { resolveStoryAtDate } from "../data/WorldEvents";
 import {
   getDateFromMinute,
@@ -44,6 +48,18 @@ export function firstCompany(): GameType {
   );
 }
 
+export function deferSurvey(game: GameType, cash = 1e9) {
+  if (game.date.monthsElapsed !== 120) return;
+  game.timeline = generateNewTimeline(game, cash, 100);
+  if (
+    !applyScenarioResponse(game, {
+      decisionId: FIRST_FALLS_SURVEY_KEY,
+      optionId: "defer",
+    })
+  )
+    throw new Error("Could not defer First Falls survey");
+}
+
 /** Fabricated public month facts isolate the protocol; the final month uses real ticks. */
 export function closingCompany(firstProfitableMonthRevenueBonus = 0): GameType {
   const game = firstCompany();
@@ -66,6 +82,7 @@ export function closingCompany(firstProfitableMonthRevenueBonus = 0): GameType {
     };
     game.monthlyHistory.unshift(closed);
     recordGameObjectiveMonth(game, closed);
+    deferSurvey(game);
     const resolved = resolveStoryAtDate({
       rules: scenarioRules(LEGACY_SCENARIOS[0], game),
       scenarioId: game.scenarioId,
@@ -142,6 +159,7 @@ export function prepareClosingProtocolGeneration(opening: GameType): GameType {
     };
     game.monthlyHistory.unshift(closed);
     recordGameObjectiveMonth(game, closed);
+    deferSurvey(game);
     const resolved = resolveStoryAtDate({
       rules: scenarioRules(getScenario(game.scenarioId), game),
       scenarioId: game.scenarioId,

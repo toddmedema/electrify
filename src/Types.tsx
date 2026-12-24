@@ -1590,6 +1590,8 @@ export interface StorySnapshotType {
     ageYears: number;
     peakW: number;
     operational: boolean;
+    /** A commissioned unit held in reserve. */
+    paused?: boolean;
     minuteCreated?: number;
     startingAssetId?: string;
   }>;

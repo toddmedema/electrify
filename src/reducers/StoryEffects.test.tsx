@@ -1,3 +1,4 @@
+import { runMonths } from "../testing/SimulationTestHelpers";
 import cloneDeep from "lodash.clonedeep";
 import { TICKS_PER_DAY } from "../Constants";
 import { GENERATORS } from "../data/Facilities";
@@ -219,9 +220,7 @@ describe("story effects in dispatch", () => {
       },
     });
     game.speed = "NORMAL";
-    while (game.date.monthsElapsed < 95) {
-      tickState(game);
-    }
+    runMonths(game, 95);
     // Earlier timeline phases of the arc pause too. Resume so that only the freeze itself can
     // pause the game below.
     game.speed = "NORMAL";

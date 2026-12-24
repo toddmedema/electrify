@@ -622,7 +622,13 @@ it("allows a co-op host to reach the facility limit and prevents another additio
     COOP_CUSTOM_FACILITY_LIMIT - 1,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Regional blend" }));
+  fireEvent.click(
+    setupControl(
+      screen.getByText("Regional blend", { selector: "button" }),
+      "button",
+      "Regional blend",
+    ),
+  );
   fireEvent.mouseDown(setupCombobox("Facility type"));
   fireEvent.click(screen.getByRole("option", { name: "Coal" }));
   const add = setupControl(

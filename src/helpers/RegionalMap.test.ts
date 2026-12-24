@@ -32,12 +32,18 @@ import { isCityTerrain } from "./CityTerrain";
 import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { getScenarioLocation } from "./Locations";
 import { getBuildFacilityQuote } from "../data/Facilities";
-import { getHydroAvailability, getHydroSite } from "../data/HydroSites";
+import {
+  getHydroAvailability,
+  getHydroSite,
+  validHydroClaims,
+} from "../data/HydroSites";
 import gameReducer, {
   buildFacility,
   sellFacility,
   continueLegacyCampaign,
 } from "../reducers/Game";
+import { chooseScenarioResponse } from "../reducers/GameActions";
+import { pendingScenarioChoice } from "./ScenarioChoices";
 import { currentTick } from "./GameSelectors";
 import {
   openingMunicipalities,
@@ -775,6 +781,56 @@ it("keeps Legacy's four surveyed sites fixed across generations, seeds and board
     ).toBeLessThanOrEqual(MAX_REGIONAL_PLACEMENT_RADIUS);
     previous = views;
   }
+});
+
+it("lets First Light pay for a three-year head start on the same First Falls site", () => {
+  const ready = createNextState(
+    createGame({ scenarioId: 117, seed: 611 }),
+    (draft) => {
+      const minute = 120 * MINUTES_PER_MONTH;
+      draft.timeline = draft.timeline.map((tick) => ({
+        ...tick,
+        minute: tick.minute - draft.date.minute + minute,
+        cash: 1e6,
+      }));
+      draft.date = getDateFromMinute(minute, draft.startingYear);
+    },
+  );
+  const project = { ...hydroProject, peakW: 200000 };
+  const sites = (game: GameType) =>
+    regionalProjectSites(regionalMapViews(game), project);
+  expect(sites(ready)).toEqual([]);
+  const decision = pendingScenarioChoice(ready);
+  expect(decision?.id).toBe("story:117:legacy-generation-1:survey");
+  const answer = (optionId: string) =>
+    chooseScenarioResponse({ decisionId: decision!.id, optionId });
+  const deferred = gameReducer(ready, answer("defer"));
+  const early = gameReducer(ready, answer("survey"));
+  expect(deferred.meaningfulDecisions).toEqual(ready.meaningfulDecisions);
+  expect(early.meaningfulDecisions).toHaveLength(
+    ready.meaningfulDecisions.length + 1,
+  );
+  expect(pendingScenarioChoice(deferred)).toBeUndefined();
+  expect(sites(deferred)).toEqual([]);
+  expect(currentTick(deferred)!.cash - currentTick(early)!.cash).toBeCloseTo(
+    15000,
+  );
+  expect(gameReducer(early, answer("survey"))).toBe(early);
+  expect(sites(early)).toEqual([
+    expect.objectContaining({ hydroSiteId: LEGACY_HYDRO_SITES[0].id }),
+  ]);
+  expect(sites(deferred)).toEqual([]);
+  const built = gameReducer(
+    early,
+    buildFacility({ facility: project, financed: true }),
+  );
+  expect(built.facilities.find((f) => f.fuel === "Hydro")?.hydroSiteId).toBe(
+    LEGACY_HYDRO_SITES[0].id,
+  );
+  expect(validHydroClaims(built)).toBe(true);
+  expect(
+    validHydroClaims({ ...built, worldEvents: deferred.worldEvents }),
+  ).toBe(false);
 });
 
 it("opens First Falls with the actual event, buys the same route for explicit and catalogue orders", () => {

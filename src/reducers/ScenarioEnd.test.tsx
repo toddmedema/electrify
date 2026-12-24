@@ -1,3 +1,4 @@
+import { runMonths } from "../testing/SimulationTestHelpers";
 import { createNextState as produce } from "@reduxjs/toolkit";
 import cloneDeep from "lodash.clonedeep";
 import { getStartingCustomers } from "../data/LocationProfiles";
@@ -216,15 +217,13 @@ describe("ending a scenario from inside the reducer", () => {
       (s: ScenarioType) => s.id === 100,
     ) as ScenarioType;
     const duration = scenario.durationMonths as number;
-    let state = createGame({
+    const state = createGame({
       scenarioId: scenario.id,
       difficulty: "Intern",
       initialBuild: { name: "Natural Gas CC", peakW: 500e6, financed: true },
     });
     // Cheap up to the second to last month, then the store drives the one that ends the run
-    while (state.date.monthsElapsed < duration - 1) {
-      state = tick(state);
-    }
+    runMonths(state, duration - 1);
     playOutOnTheStore(state, duration);
     jest.runOnlyPendingTimers();
 
@@ -250,7 +249,7 @@ describe("ending a scenario from inside the reducer", () => {
       });
       // This fixture represents a fresh ranked start, not an unstamped historical save.
       state.scoreVersionAtStart = 3;
-      while (state.date.monthsElapsed < duration - 1) tickState(state);
+      runMonths(state, duration - 1);
       const raw = JSON.parse(JSON.stringify(serializeSave(state)));
       if (upgrade === "changed-rules")
         raw.game.runIdentity.compatibilityId = `rules-1-${"0".repeat(64)}`;

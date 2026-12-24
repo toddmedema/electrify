@@ -3,7 +3,8 @@ import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { openAvailableInterties } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { reviewScreenshot } from "./review-screenshot";
-import { tickState } from "../src/engine/Tick";
+import { TRANSITION_GRANT_KEY } from "../src/data/CarbonTransition";
+import { runMonths } from "../src/testing/RunMonths";
 import { loadSimData } from "../src/testing/SimData";
 
 test("regional intertie offers three tradeoffs and signing survives a restart @minimum-phone", async ({
@@ -36,7 +37,15 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   // past its month history and dated events.
   await editSavedGame(page, ({ game }) => {
     loadSimData(game.location);
-    while (game.date.monthsElapsed < 18) tickState(game);
+    // The first free response declines the grant without committing the plant
+    // to retirement or adding cash to the intertie budget.
+    runMonths(game, 18 - game.date.monthsElapsed);
+    expect(game.date.monthsElapsed).toBe(18);
+    expect(
+      game.worldEvents.occurrences.find(
+        (event) => event.key === TRANSITION_GRANT_KEY,
+      )?.attributes.choice,
+    ).toBe("flexible");
     game.speed = "PAUSED";
   });
   await page.goto("/");
