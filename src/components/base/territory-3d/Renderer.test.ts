@@ -1530,8 +1530,8 @@ it("batches explicit facility materials, lights only producing windows, and pres
       expect(ordinary[21]).toBe(1);
       // Active plant walls and glazing need contrast even when charging
       // without lit windows. Idle facilities retain the neutral multiplier.
-      if (state.active) expect(surface[21]).toBeGreaterThanOrEqual(1.1);
-      else expect(surface[21]).toBe(1);
+      expect(surface[21]).toBeGreaterThanOrEqual(state.active ? 1.1 : 1);
+      expect(surface[21]).toBeLessThanOrEqual(state.active ? 1.2 : 1);
       expect(window[21]).toBe(surface[21]);
       expect(surface[16]).toBeCloseTo(fog === 0 ? 0 : 0.22);
       expect(surface[19]).toBeLessThanOrEqual(fog === 0 ? 1.31 : 0.661);
