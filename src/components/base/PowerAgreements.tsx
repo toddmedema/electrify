@@ -298,11 +298,12 @@ function ActiveAgreementDetails({
 
 function noOffersMessage(game: GameType) {
   if (!game.regionalContracts) return "Check back later for new offers.";
+  // With no quote available now, a new offer starts next month at the earliest.
   if (
-    regionalContractEndMinute(game) - game.date.minute <
+    regionalContractEndMinute(game) - game.date.minute <=
     12 * MINUTES_PER_MONTH
   )
-    return "New agreements require at least a year left in your term.";
+    return "New agreements need at least a year from their start date.";
   const lines = game.transmission?.lines ?? [];
   if (!lines.length) return "Build an intertie to see offers.";
   if (lines.every((line) => line.yearsToBuildLeft > 0))
