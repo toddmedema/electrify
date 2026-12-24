@@ -62,7 +62,7 @@ function validState(state) {
       maxAttemptsPerPr + Number(state.manualRetry === true) &&
     state.sessions.every((id) => sessionIdPattern.test(id)) &&
     new Set(state.sessions).size === state.sessions.length &&
-    (state.acceptance === undefined ||
+    (state.acceptance == null ||
       (shaPattern.test(state.acceptance?.head) &&
         shaPattern.test(state.acceptance.base) &&
         (state.acceptance.status === undefined ||
@@ -133,7 +133,9 @@ function dispatchState(request, anchor) {
       const ref = refFor(pr);
       state = {
         ...state,
-        acceptance: state.acceptance ?? before.acceptance,
+        // An explicit null releases a review reservation that was never used.
+        acceptance:
+          state.acceptance === undefined ? before.acceptance : state.acceptance,
         lastDelivered: state.lastDelivered ?? before.lastDelivered,
         manualRetry: state.manualRetry ?? before.manualRetry,
         reviewScope: Object.hasOwn(state, "reviewScope")

@@ -140,7 +140,7 @@ between status reads. Failures include a bounded excerpt and point to the full s
   A changed set of failed checks creates a different snapshot, which remains eligible under the
   existing authorization and attempt limits.
   The wake summary reports blocked, stale, failed and missing-checkpoint outcomes separately from
-  a verified push. An aged but unconfirmed session stays locked rather than creating a second writer.
+  a verified push, with the session's short reason for a blocked or skipped result. An aged but unconfirmed session stays locked rather than creating a second writer.
   An unvalidated patch may be retained as `pr-repair.candidate.bundle` for manual review. The writer
   accepts only `pr-repair.bundle` from a matching `validated` turn; neither a retained patch nor a
   successful wake proves delivery.
@@ -152,8 +152,10 @@ between status reads. Failures include a bounded excerpt and point to the full s
   ref with a child commit retaining the previous state and setting only `pending` to `null`.
   Never force-update or delete a state ref for an open PR.
 - The workflow reads a `validated` checkpoint from its latest recorded session and fetches the
-  bundle for that turn. Delivery independently rechecks PR identity, eligibility, head and base,
-  Git object integrity, ancestry and Git LFS pointers. It pushes with a lease on the original head.
+  bundle for that turn. Delivery independently rechecks PR identity, eligibility and head, that the
+  base branch still contains the base the session was given, Git object integrity, ancestry and Git
+  LFS pointers. It pushes with a lease on the original head. A base branch that only advanced
+  doesn't discard the candidate: Test Code checks the delivered head against the newer base.
   Bundles from old sessions with sandbox write access are ineligible for automatic delivery.
 - Sessions can export bundles up to 1 MiB that introduce no new Git LFS payloads. Recover an
   oversized or LFS-bearing candidate manually from its original sandbox. A failed or interrupted
@@ -195,8 +197,10 @@ The reviewer compares the original PR and linked issue with the diff, regression
 validation evidence. It has no delivery helper. The state ref reserves a review separately from
 repair attempts and records the session ID, head, base, dispatch ID, count and observed status.
 The dispatcher reads the matching session's completed root answer directly. Comments, cached
-status and the repairer's own checkpoint cannot supply a verdict. The answer must include both
-full SHAs and nonempty evidence of at most 2,000 characters.
+status and the repairer's own checkpoint cannot supply a verdict. The session's output is
+constrained to a JSON schema with the full head SHA, status and evidence. The verdict follows the
+head, so a base that advanced during the review doesn't void it. Evidence past 2,000 characters
+is cut.
 
 - A rejection routes the findings to the existing validated repair worker. Ordinary authorization,
   exact snapshot deduplication, attempt limits and bundle verification still apply. A changed
@@ -204,17 +208,21 @@ full SHAs and nonempty evidence of at most 2,000 characters.
   Pending checks and unchanged accepted results start no product sessions.
 - A blocked or malformed result needs owner inspection. Use Wake repair agent on master with
   `retry_pr` and `retry_head` to retry that current head. At most six reviews run per PR plus one
-  explicit extra review. An unconfirmed reservation stays locked. Inspect the API audit before
-  recovering it just as for a pending repair.
+  explicit extra review. A request OpenAI refused (400, 401, 403 or 404) releases its reservation.
+  An unconfirmed reservation stays locked. Inspect the API audit before recovering it just as for
+  a pending repair.
 - The required aggregate's checkout log identifies the synthetic merge. Its Git parents must
   match the live base and PR head to prove current integration. A green head rollup alone can
   be stale. Missing evidence stays unconfirmed.
-- Only when auto-merge is already enabled and GitHub reports BEHIND or the tested base is stale
-  does the validated worker integrate the exact base. Delivery checks that auto-merge remains enabled and the candidate contains
-  that base. The next head must pass CI and review again.
+- Only when auto-merge is already enabled and GitHub reports BEHIND does the validated worker
+  integrate the exact base. Delivery checks that auto-merge remains enabled and the candidate
+  contains that base. The next head must pass CI and review again. GitHub reports BEHIND only when
+  branch rules require an up-to-date head, which `Protect master` doesn't today. An old tested
+  base alone is reported but starts no session.
 - A held PR stays held for the owner. The workflow never enables auto-merge or calls a merge
   endpoint. GitHub can merge an already enabled PR as soon as its protections permit. This
-  asynchronous review isn't a required branch protection check and cannot delay GitHub.
+  asynchronous review isn't a required branch protection check and cannot delay GitHub, so it
+  only gates PRs you leave with auto-merge off.
 
 The read-only report distinguishes an observed merge from a verified accepted delivery. The
 latter requires the accepted delivered head, green required CI, GitHub's merge time and commit,

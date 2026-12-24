@@ -27,6 +27,13 @@ function retryAfterMs(value) {
   return Math.max(0, Date.parse(value) - Date.now()) || 0;
 }
 
+// Rebased or retargeted base branches. Thrown before any push.
+class RepairBaseGoneError extends Error {
+  constructor() {
+    super("PR base no longer contains the repair base");
+  }
+}
+
 function githubPullRequest(repository, token) {
   return async (pr) => {
     for (let attempt = 0; ; attempt++) {
@@ -159,11 +166,16 @@ function fetchSnapshot(git, url, { headRef, baseRef }, head, base) {
     `${headRef}:refs/electrify-delivery/head`,
     `${baseRef}:refs/electrify-delivery/base`,
   ]);
-  if (
-    git(["rev-parse", "refs/electrify-delivery/head"]) !== head ||
-    git(["rev-parse", "refs/electrify-delivery/base"]) !== base
-  )
-    throw new Error("PR head or base changed during fetch");
+  if (git(["rev-parse", "refs/electrify-delivery/head"]) !== head)
+    throw new Error("PR head changed during fetch");
+  // The base branch usually advances while a session works. The candidate stays
+  // deliverable while the base it was built on is still part of that branch;
+  // Test Code then checks the delivered head against the newer base.
+  try {
+    git(["merge-base", "--is-ancestor", base, "refs/electrify-delivery/base"]);
+  } catch {
+    throw new RepairBaseGoneError();
+  }
 }
 
 async function publishBundle(
@@ -192,6 +204,8 @@ async function publishBundle(
     git(["rev-parse", "refs/electrify-delivery/candidate^{commit}"]) !== commit
   )
     throw new Error("Imported candidate does not match the repair checkpoint");
+  // Compare LFS objects with the base the candidate integrated: a newer base may
+  // have replaced an asset that the candidate still carries.
   checkBundle(head, base, commit, git);
   if (updateBase) git(["merge-base", "--is-ancestor", base, commit]);
   await recheck();
@@ -246,13 +260,6 @@ function delivery(repository, readPull, transport) {
             current.baseRef !== refs.baseRef
           )
             throw new Error("PR refs changed before delivery");
-          // GitHub's pull record may retain an older base SHA. Check the named
-          // remote ref again after bundle verification, immediately before push.
-          if (
-            git(["ls-remote", "--refs", transport.url, refs.baseRef]) !==
-            `${base}\t${refs.baseRef}`
-          )
-            throw new Error("PR base moved before delivery");
         },
       );
     });
@@ -343,5 +350,6 @@ module.exports = {
   githubPullRequest,
   GitHubPullUnavailableError,
   maxBundleBytes,
+  RepairBaseGoneError,
   verifiedRefs,
 };
