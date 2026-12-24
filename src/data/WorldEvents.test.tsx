@@ -1,5 +1,9 @@
 import { DIFFICULTY_IDS, LOCATIONS } from "../Constants";
-import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import {
+  EMPTY_HISTORY,
+  getDateFromMinute,
+  MINUTES_PER_MONTH,
+} from "../helpers/DateTime";
 import { StorySnapshotType } from "../Types";
 import {
   combineStoryEffects,
@@ -850,6 +854,28 @@ describe("remaining scored story arcs", () => {
       reliability: 1,
     });
     expect(repairs.message).toContain("New gas");
+
+    const fromHistory = resolveStoryAtDate({
+      ...context(month + 6, 104, 77),
+      snapshot,
+      occurrences: [storm],
+      // Newest first. The outage in month seven predates the storm.
+      monthlyHistory: [
+        ...[90, 90, 90, 90, 90, 50].map((demandWh) => ({
+          ...EMPTY_HISTORY,
+          demandWh,
+          supplyWh: demandWh,
+        })),
+        { ...EMPTY_HISTORY, demandWh: 100, supplyWh: 0 },
+      ],
+    }).occurrences.find((event) =>
+      event.definitionId.endsWith("restoration-2018"),
+    );
+    expect(fromHistory?.attributes).toMatchObject({
+      demandWh: 500,
+      unservedWh: 0,
+      reliability: 1,
+    });
   });
 
   it("reports exact hurricane restoration-window totals", () => {
