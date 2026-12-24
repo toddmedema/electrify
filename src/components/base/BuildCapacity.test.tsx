@@ -43,7 +43,7 @@ function checkLimits(game: GameType, tileId?: TerritoryTileId) {
         .map((g) => Math.min(g.maxPeakW, siteLimit(g))),
     ),
   );
-  // With no storage technology unlocked the existing planning range stays usable.
+  // The desktop rail keeps its planning range even with an empty Storage tab.
   const energy = Math.max(
     0,
     ...storage
@@ -84,13 +84,23 @@ function checkLimits(game: GameType, tileId?: TerritoryTileId) {
     ],
     [
       <BuildStorage {...props} onBuildStorage={jest.fn()} />,
-      formatWattHours(planningEnergy),
+      storage.length ? formatWattHours(planningEnergy) : undefined,
     ],
   ] as const) {
     const { unmount } = render(view);
-    const slider = screen.getByRole("slider");
-    fireEvent.keyDown(slider, { key: "End" });
-    expect(slider).toHaveAttribute("aria-valuetext", expected);
+    if (expected === undefined) {
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /No storage projects/,
+      );
+      expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+      expect(
+        screen.queryByLabelText(/Sort facilities/),
+      ).not.toBeInTheDocument();
+    } else {
+      const slider = screen.getByRole("slider");
+      fireEvent.keyDown(slider, { key: "End" });
+      expect(slider).toHaveAttribute("aria-valuetext", expected);
+    }
     unmount();
   }
 }
