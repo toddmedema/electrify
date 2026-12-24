@@ -47,9 +47,19 @@ async function checkPhoneLayout(page: Page, status: Locator) {
 async function openWithKeyboard(page: Page, status: Locator) {
   const wide = page.viewportSize()!;
   const header = page.locator("#appbar");
+  const explanation = page
+    .getByRole("tooltip")
+    .filter({ hasText: /extra demand.*15 minutes/i });
+  await status.locator(".gridStatusNow").hover();
+  await expect(explanation).toBeVisible();
+  await page.mouse.move(0, wide.height - 1);
+  await expect(explanation).toBeHidden();
   await page.setViewportSize({ ...wide, width: 1119 });
   await expect(header).not.toHaveClass(/appbarSingleRow/);
   await status.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(explanation).toBeVisible();
   await page.setViewportSize(wide);
   await expect(header).toHaveClass(/appbarSingleRow/);
   await expect(status).toBeFocused();
