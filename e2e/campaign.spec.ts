@@ -29,6 +29,7 @@ import gameReducer, {
 } from "../src/reducers/Game";
 import {
   closeProtocolGeneration,
+  deferSurvey,
   prepareClosingProtocolGeneration,
 } from "../src/testing/LegacyCampaignProtocolFixtures";
 import { loadSimData } from "../src/testing/SimData";
@@ -307,6 +308,7 @@ for (const theme of ["dark"] as const) {
         };
         game.monthlyHistory.unshift(closed);
         recordGameObjectiveMonth(game, closed);
+        deferSurvey(game, closed.cash);
         const resolved = resolveStoryAtDate({
           rules: scenarioRules(LEGACY_SCENARIOS[0], game),
           scenarioId: game.scenarioId,

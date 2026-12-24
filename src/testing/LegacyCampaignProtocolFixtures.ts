@@ -48,9 +48,9 @@ export function firstCompany(): GameType {
   );
 }
 
-function deferSurvey(game: GameType) {
+export function deferSurvey(game: GameType, cash = 1e9) {
   if (game.date.monthsElapsed !== 120) return;
-  game.timeline = generateNewTimeline(game, 1e9, 100);
+  game.timeline = generateNewTimeline(game, cash, 100);
   if (
     !applyScenarioResponse(game, {
       decisionId: FIRST_FALLS_SURVEY_KEY,

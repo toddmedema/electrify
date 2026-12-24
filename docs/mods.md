@@ -316,6 +316,11 @@ arc does not remove an inherited objective or an initial industrial load.
 Importing an arc adds its events and choices, not its objectives. Set goals
 through `objectives` independently.
 
+Every phase must start within the term on all difficulties. Hurricane Season (104) now includes
+two storms. The last repairs can finish in calendar month 235 on CEO. If your
+180-month scenario imports this arc, extend the term through month 235 or
+remove the arc from `officialArcs`. Use `[]` to omit a base scenario’s own arc.
+
 The [generated arc reference](mods/arc-reference.md) lists each importable phase's
 relocated offset/range, choice/option IDs, load IDs and automatic free answer.
 Preparation months are included in relocated phase/choice offsets. Source load

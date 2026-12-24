@@ -1,6 +1,6 @@
 import path from "path";
 import { expect, test } from "./fixtures";
-import { openFleet } from "./layout";
+import { openFleet, openPane } from "./layout";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -368,10 +368,10 @@ for (const theme of ["dark"] as const) {
         .getByRole("button", { name: "Events", exact: true });
       await expect(calendar).toBeVisible();
       await expect(calendar).toHaveAccessibleDescription(
-        /announced event: carbon fee rising/i,
+        /announced event: Retire your coal plant\?/i,
       );
       await expect(calendar.locator(".missionRiskText")).toContainText(
-        "Carbon fee rising",
+        "Retire your coal plant?",
       );
       // The responsive chrome and ResizeObserver-driven chart must settle before
       // recording the baseline; selection itself must still preserve it exactly.
@@ -425,6 +425,22 @@ for (const theme of ["dark"] as const) {
       await expect(pane.locator(".bulkSelected")).toHaveCount(0);
       await expect(heading).toContainText("Generating");
     }
+    // The retirement decision comes first. The later fee must still be announced.
+    const log = page.locator(".eventLog");
+    await openPane(
+      log,
+      page.getByRole("button", { name: "Events", exact: true }),
+    );
+    const upcoming = log.getByRole("region", {
+      name: "Upcoming events",
+      exact: true,
+    });
+    await expect(upcoming.locator(".eventLogItem").first()).toContainText(
+      "Retire your coal plant?",
+    );
+    await expect(
+      upcoming.getByText("Carbon fee rising", { exact: true }),
+    ).toBeVisible();
   });
 }
 
