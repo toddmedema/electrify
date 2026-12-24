@@ -67,6 +67,20 @@ async function expectStableArrival(page: Page, arrival: RegExp) {
   );
   await expect(header(page)).toContainText(arrival);
   expect(await headerLayout(page)).toEqual(before);
+  // Leave room for the first letters of the event after its prefix, or
+  // the word Cash on a warning, even with an ellipsis at the end.
+  const label = header(page).locator(".missionRiskText");
+  expect(
+    await label.evaluate((el) => {
+      const range = document.createRange();
+      const text = el.firstChild!;
+      const start =
+        text.textContent!.match(/^(Upcoming|Next): /)?.[0].length ?? 0;
+      range.setStart(text, 0);
+      range.setEnd(text, start + 4);
+      return el.clientWidth >= range.getBoundingClientRect().width;
+    }),
+  ).toBe(true);
 }
 
 /** The phone projects run their own size; one desktop project walks the wider layouts. */
