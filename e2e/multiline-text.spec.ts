@@ -325,8 +325,9 @@ test("maximum scale keeps menu titles, sign-in and setup values readable", async
 }) => {
   await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
   await page.goto("/");
-  await page.getByRole("button", { name: "Achievements", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const checkWidths = async (selector: string) => {
+    await expect(page.locator(".screenPage")).toHaveCount(1);
     const items = page.locator(selector);
     await expect(items.first()).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -350,8 +351,8 @@ test("maximum scale keeps menu titles, sign-in and setup values readable", async
   await checkWidths('[aria-label="Sign in"] button');
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "All challenges" }).click();
   await checkWidths(".screenHeaderTitle, .missionSectionHeader button");
+  await page.getByRole("button", { name: "All challenges" }).click();
   const tags = page.locator(".missionThemeTag .MuiChip-label");
   await expect(tags.first()).toBeVisible();
   expect
