@@ -58,22 +58,19 @@ test.each<[number, number, string, string, number, number?]>([
       chooseScenarioResponse({ decisionId, optionId });
     const settled = currentTick(before)!;
     expect(before.date.monthsElapsed).toBe(month);
-    if (scenarioId === 101)
-      expect(before.transmission?.buyingRule).toBe("SHORTAGES");
+    expect(before.transmission?.buyingRule).toBe(
+      [105, 117].includes(scenarioId) ? undefined : "SHORTAGES",
+    );
     expect(before.transmission?.acceptedAgreements ?? []).toEqual([]);
     expect(settled.cash).toBeGreaterThanOrEqual(cost);
     expect(settled.customerRate).not.toBe(settled.customerBillingRate);
-    if (cost > 0) {
-      const short = cloneDeep(before);
-      currentTick(short)!.cash = cost - 1;
-      expect(reducer(short, answer(commit))).toBe(short);
-    }
-    // Compare the projection with a real tick. The opening forecast predates pre-roll.
-    const uncharged = copyOfficialGame(reducer(before, answer(free)));
-    tickState(uncharged);
-    for (const option of [commit, free]) {
-      const fee = option === free ? 0 : cost;
-      const funding = option === free ? 0 : grant;
+    // Reject an unaffordable order atomically. A contribution is available even in debt.
+    const short = cloneDeep(before);
+    currentTick(short)!.cash = cost - 1;
+    const attempted = reducer(short, answer(commit));
+    expect(attempted === short).toBe(cost > 0);
+    expect(currentTick(attempted)!.cash).toBe(cost - 1 + grant);
+    function respond(option: string, fee: number, funding: number) {
       const transfer = funding - fee;
       const after = reducer(before, answer(option));
       const now = currentTick(after)!;
@@ -87,22 +84,22 @@ test.each<[number, number, string, string, number, number?]>([
         revenue: settled.revenue + funding,
         revenueGrants: (settled.revenueGrants ?? 0) + funding,
       });
-      if (option === commit) {
-        expect(after.timeline[1].customerRate).toBe(
-          updateCustomerRate(
-            settled.customerRate,
-            settled.customerBillingRate!,
-          ),
-        );
-        expect(after.timeline[1].cash).toBeCloseTo(
-          currentTick(uncharged)!.cash + transfer,
-          3,
-        );
-      }
       expect(reducer(after, answer(option))).toBe(after);
       const resumed = parseSave(roundTrip(after))!.game;
       expect(currentTick(resumed)!.customerRate).toBe(settled.customerRate);
       expect(reducer(resumed, answer(option))).toBe(resumed);
+      return after;
     }
+    const booked = respond(commit, cost, grant);
+    // Compare the projection with a real tick. The opening forecast predates pre-roll.
+    const uncharged = copyOfficialGame(respond(free, 0, 0));
+    tickState(uncharged);
+    expect(booked.timeline[1].customerRate).toBe(
+      updateCustomerRate(settled.customerRate, settled.customerBillingRate!),
+    );
+    expect(booked.timeline[1].cash).toBeCloseTo(
+      currentTick(uncharged)!.cash + grant - cost,
+      3,
+    );
   },
 );
