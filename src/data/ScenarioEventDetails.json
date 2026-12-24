@@ -99,6 +99,15 @@
     "body": "Utility crews finished the equipment repairs, and port operators cleared the docks to take deliveries again.",
     "forecast": "Utility and port crews will check damaged equipment before plants and docks can reopen."
   },
+  "story:104:hurricane-2008:landfall-2018": {
+    "body": "Floodwater ruined switchgear at power plants and swept away sections of the oil pipeline from the docks.",
+    "forecast": "A storm surge could flood power plants and tear up the pipeline that carries oil inland."
+  },
+  "story:104:hurricane-2008:outlook-2018": "The island’s oil backup depends on the same coastal docks that flooded in 2008. Batteries can cover short peaks if you have enough power to recharge them.",
+  "story:104:hurricane-2008:restoration-2018": {
+    "body": "Crews replaced the flooded switches and reopened the oil pipeline.",
+    "forecast": "Repair crews will test the new switches and check the pipeline for leaks before reopening it."
+  },
   "story:105:island-energy:cargo-restored": {
     "body": "Fuel ships are back on schedule, so utilities no longer have to scramble for oil.",
     "forecast": "The next fuel ship should end the scramble for oil."

@@ -739,6 +739,13 @@ describe("remaining scored story arcs", () => {
       expect(second).toBeDefined();
       expect(phase("outlook-2018").startMonth).toBe(180);
       expect(second.possibleStartMonths).toEqual({ from: 221, to: 226 });
+      const affectedShare = (event: typeof first) => {
+        const target = event.targets[0].target;
+        if (target.selector !== "seededOperatingCapacityShare")
+          throw new Error("Expected a seeded storm");
+        return target.targetCapacityShare;
+      };
+      expect(affectedShare(second)).toBeGreaterThan(affectedShare(first));
       expect(second.durationMonths).toBeGreaterThan(first.durationMonths);
       expect(second.targets[0].outputMultiplier).toBeLessThan(
         first.targets[0].outputMultiplier,
@@ -784,7 +791,6 @@ describe("remaining scored story arcs", () => {
       occurrences: [storm],
       periodSnapshots: {
         6: {
-          ...EMPTY_SNAPSHOT,
           deliveredWhByFuel: {},
           demandWh: 500,
           unservedWh: 0,

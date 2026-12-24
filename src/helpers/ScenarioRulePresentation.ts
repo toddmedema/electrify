@@ -1,3 +1,4 @@
+import { buildStoryPeriodSnapshot } from "./Story";
 import { formatPercent } from "./Format";
 import type {
   CompiledRuleEvent,
@@ -222,13 +223,21 @@ export function presentOfficialRuleOccurrence(
       break;
     }
     case "hurricaneRestoration": {
-      const onsetId = "landfall";
+      const onsetId =
+        event.report?.kind === "affectedFacilities"
+          ? event.report.eventId
+          : undefined;
       const onsetDefinition = rules.events.find(
         (definition) => definition.source?.phaseId === onsetId,
       )!;
-      const period = context!.periodSnapshots?.[onsetDefinition.durationMonths];
-      const demandWh = period?.demandWh || snapshot!.demandWh12m;
-      const unservedWh = period?.unservedWh || snapshot!.unservedWh12m;
+      const months = onsetDefinition.durationMonths;
+      const period =
+        context!.periodSnapshots?.[months] ??
+        (context!.monthlyHistory
+          ? buildStoryPeriodSnapshot(context!.monthlyHistory, months)
+          : undefined);
+      const demandWh = period?.demandWh ?? snapshot!.demandWh12m;
+      const unservedWh = period?.unservedWh ?? snapshot!.unservedWh12m;
       if (!(demandWh > 0)) {
         unavailable();
         break;

@@ -5,7 +5,7 @@ import type {
   StoryAttributeValueType,
 } from "../Types";
 import { buildLeadTimeHint } from "../helpers/BuildLeadTime";
-import type { RuleNumber } from "./ScenarioRules";
+import type { RuleEvent, RuleNumber } from "./ScenarioRules";
 import type { OfficialScenarioRuleDefinition } from "./OfficialScenarioRules";
 
 export interface HurricaneBalanceType {
@@ -338,141 +338,202 @@ export const END_OF_ERA_RULES: OfficialScenarioRuleDefinition = {
   },
 };
 
-/** Linked onset/restoration phases share one addressed month draw at every difficulty. */
-export const HURRICANE_RULES: OfficialScenarioRuleDefinition = {
-  scenarioId: 104,
-  arcId: "hurricane-2008",
-  definitions: {
+const SECOND_HURRICANE_BALANCE: Record<DifficultyType, HurricaneBalanceType> = {
+  Intern: {
+    severity: "Moderate",
+    targetCapacityShare: 0.25,
+    outputMultiplier: 0.65,
+    durationMonths: 4,
+    oilMultiplier: 1.3,
+  },
+  Employee: {
+    severity: "Major",
+    targetCapacityShare: 0.35,
+    outputMultiplier: 0.55,
+    durationMonths: 5,
+    oilMultiplier: 1.45,
+  },
+  Manager: {
+    severity: "Severe",
+    targetCapacityShare: 0.45,
+    outputMultiplier: 0.45,
+    durationMonths: 6,
+    oilMultiplier: 1.6,
+  },
+  VP: {
+    severity: "Extreme",
+    targetCapacityShare: 0.55,
+    outputMultiplier: 0.35,
+    durationMonths: 7,
+    oilMultiplier: 1.75,
+  },
+  CEO: {
+    severity: "Extreme",
+    targetCapacityShare: 0.65,
+    outputMultiplier: 0.08,
+    durationMonths: 8,
+    oilMultiplier: 1.9,
+  },
+};
+
+/** Landfall and repairs share one month draw per season. */
+function hurricaneSeason(
+  year: 2008 | 2018,
+  balances: typeof HURRICANE_BALANCE,
+): {
+  events: RuleEvent[];
+  presentation: OfficialScenarioRuleDefinition["presentation"];
+} {
+  // Preserve the original season's saved keys and seeded draws.
+  const suffix = year === 2008 ? "" : `-${year}`;
+  const outlook = `outlook${suffix}`;
+  const landfall = `landfall${suffix}`;
+  const restoration = `restoration${suffix}`;
+  const january = (year - 2000) * 12 + 1;
+  const landfallWindow = { from: january + 5, to: january + 10 };
+  return {
     events: [
       {
-        id: "outlook",
-        title: "2008 hurricane outlook",
+        id: outlook,
+        title: `${year} hurricane outlook`,
         message: "A hurricane may cut plant output and raise oil prices.",
-        startMonth: 61,
+        startMonth: january - 36,
         visibility: "forecast",
       },
       {
-        id: "landfall",
+        id: landfall,
         title: "Hurricane hits",
         message:
           "Storm damage reduces affected generator output and raises oil prices.",
-        startMonth: { from: 102, to: 107 },
+        startMonth: landfallWindow,
         durationMonths: byDifficulty(
-          HURRICANE_BALANCE,
+          balances,
           (balance) => balance.durationMonths,
         ),
         preview: "Storm damage may reduce plant output and raise oil prices.",
         effects: {
           fuelPriceMultipliers: {
-            Oil: byDifficulty(
-              HURRICANE_BALANCE,
-              (balance) => balance.oilMultiplier,
-            ),
+            Oil: byDifficulty(balances, (balance) => balance.oilMultiplier),
           },
           outputMultipliersBySelector: [
             {
               target: {
                 selector: "seededOperatingCapacityShare",
                 targetCapacityShare: byDifficulty(
-                  HURRICANE_BALANCE,
+                  balances,
                   (balance) => balance.targetCapacityShare,
                 ),
               },
               outputMultiplier: byDifficulty(
-                HURRICANE_BALANCE,
+                balances,
                 (balance) => balance.outputMultiplier,
               ),
             },
           ],
         },
         report: {
-          id: "landfall-affected",
+          id: `${landfall}-affected`,
           kind: "affectedFacilities",
-          eventId: "landfall",
+          eventId: landfall,
         },
       },
       {
-        id: "restoration",
+        id: restoration,
         title: "Storm repairs complete",
         message:
           "Storm repairs finish. Affected generator output and oil prices return to normal.",
-        startMonth: { from: 102, to: 107 },
+        startMonth: landfallWindow,
         preview: "Plant output and oil prices will return to normal.",
         report: {
-          id: "restoration-affected",
+          id: `${restoration}-affected`,
           kind: "affectedFacilities",
-          eventId: "landfall",
+          eventId: landfall,
         },
       },
     ],
+
+    presentation: {
+      [outlook]: {
+        nativeReview: "hurricaneOutlook",
+        hidePreview: true,
+        messageByDifficulty: copyByDifficulty(
+          balances,
+          (balance, difficulty) =>
+            year === 2018
+              ? `A stronger storm could hit between June and November 2018. It will damage at least ${Math.round(balance.targetCapacityShare * 100)}% of generating capacity. Repairs will take ${balance.durationMonths} months, with oil prices up ${Math.round((balance.oilMultiplier - 1) * 100)}%. Storage will escape damage.`
+              : `A ${balance.severity.toLowerCase()} hurricane in 2008 may cut plant output for ${balance.durationMonths} months and raise oil prices. ${buildLeadTimeHint(difficulty)}`,
+        ),
+        source: {
+          kind: "WORLD_EVENT",
+          concept: "danger",
+          importance: "NOTABLE",
+          actionTarget: FLEET_TARGET,
+        },
+      },
+      [landfall]: {
+        nativeReview: "hurricaneLandfall",
+        scheduleRandomKey: "landfall-month",
+        scheduleAddress: landfall,
+        titleByDifficulty: copyByDifficulty(
+          balances,
+          (balance) => `${balance.severity} hurricane hits`,
+        ),
+        previewTitle: "A hurricane may disrupt power",
+        attributesByDifficulty: attributesByDifficulty(balances, (balance) => ({
+          ...balance,
+        })),
+        source: {
+          ...(year === 2008
+            ? { drawKey: "story:104:hurricane-2008:landfall" }
+            : {}),
+          kind: "WORLD_EVENT",
+          concept: "danger",
+          importance: "CRITICAL",
+          actionTarget: FLEET_TARGET,
+          turningPointPriority: 100,
+        },
+      },
+      [restoration]: {
+        nativeReview: "hurricaneRestoration",
+        relativeReports: [
+          {
+            id: `arc-104-${restoration}-reliability`,
+            kind: "reliability",
+            monthsBefore: byDifficulty(
+              balances,
+              (balance) => balance.durationMonths,
+            ),
+            minDemandServedShare: 0.999,
+          },
+        ],
+        scheduleRandomKey: "landfall-month",
+        scheduleAddress: landfall,
+        scheduleOffsetMonths: byDifficulty(
+          balances,
+          (balance) => balance.durationMonths,
+        ),
+        previewTitle: "Storm repairs finishing",
+        source: {
+          kind: "WORLD_EVENT",
+          concept: "supply",
+          actionTarget: SUPPLY_DEMAND_TARGET,
+          turningPointPriority: 90,
+        },
+      },
+    },
+  };
+}
+
+const firstSeason = hurricaneSeason(2008, HURRICANE_BALANCE);
+const secondSeason = hurricaneSeason(2018, SECOND_HURRICANE_BALANCE);
+export const HURRICANE_RULES: OfficialScenarioRuleDefinition = {
+  scenarioId: 104,
+  arcId: "hurricane-2008",
+  definitions: {
+    events: [...firstSeason.events, ...secondSeason.events],
     objectives: [],
   },
-  presentation: {
-    outlook: {
-      nativeReview: "hurricaneOutlook",
-      hidePreview: true,
-      messageByDifficulty: copyByDifficulty(
-        HURRICANE_BALANCE,
-        (balance, difficulty) =>
-          `A ${balance.severity.toLowerCase()} hurricane in 2008 may cut plant output for ${balance.durationMonths} months and raise oil prices. ${buildLeadTimeHint(difficulty)}`,
-      ),
-      source: {
-        kind: "WORLD_EVENT",
-        concept: "danger",
-        importance: "NOTABLE",
-        actionTarget: FLEET_TARGET,
-      },
-    },
-    landfall: {
-      nativeReview: "hurricaneLandfall",
-      scheduleRandomKey: "landfall-month",
-      scheduleAddress: "landfall",
-      titleByDifficulty: copyByDifficulty(
-        HURRICANE_BALANCE,
-        (balance) => `${balance.severity} hurricane hits`,
-      ),
-      previewTitle: "A hurricane may disrupt power",
-      attributesByDifficulty: attributesByDifficulty(
-        HURRICANE_BALANCE,
-        (balance) => ({ ...balance }),
-      ),
-      source: {
-        drawKey: "story:104:hurricane-2008:landfall",
-        kind: "WORLD_EVENT",
-        concept: "danger",
-        importance: "CRITICAL",
-        actionTarget: FLEET_TARGET,
-        turningPointPriority: 100,
-      },
-    },
-    restoration: {
-      nativeReview: "hurricaneRestoration",
-      relativeReports: [
-        {
-          id: "arc-104-restoration-reliability",
-          kind: "reliability",
-          monthsBefore: byDifficulty(
-            HURRICANE_BALANCE,
-            (balance) => balance.durationMonths,
-          ),
-          minDemandServedShare: 0.999,
-        },
-      ],
-      scheduleRandomKey: "landfall-month",
-      scheduleAddress: "landfall",
-      scheduleOffsetMonths: byDifficulty(
-        HURRICANE_BALANCE,
-        (balance) => balance.durationMonths,
-      ),
-      previewTitle: "Storm repairs finishing",
-      source: {
-        kind: "WORLD_EVENT",
-        concept: "supply",
-        actionTarget: SUPPLY_DEMAND_TARGET,
-        turningPointPriority: 90,
-      },
-    },
-  },
+  presentation: { ...firstSeason.presentation, ...secondSeason.presentation },
 };
 
 /** The shutdown binds to the original owned asset, including a temporarily paused unit. */
