@@ -2035,3 +2035,26 @@ test("maximum scale keeps the Insights and Programs sheets usable @minimum-phone
     .soft(page.locator(".programsPricingHeader"))
     .toBeInViewport({ ratio: 0.95 });
 });
+
+test("players can reveal grid status from Insights with large text @minimum-phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startGame(page, theme, 108, 2);
+  await page.locator("#insightsNav").click();
+  await expect(page.locator(".insightsViewportToolbar")).toBeVisible();
+  const toggle = page.getByRole("button", {
+    name: "Grid and events",
+    exact: true,
+  });
+  await expect(toggle).toBeInViewport({ ratio: 1 });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".gridStatusButton")).toBeInViewport({
+    ratio: 0.95,
+  });
+  await expect(page.locator("#scenarioNav")).toBeInViewport({ ratio: 0.95 });
+  await page.locator("#eventsNav").click();
+  await expect(page.locator("#eventsPane")).toBeInViewport();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
