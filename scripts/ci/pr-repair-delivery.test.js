@@ -6,10 +6,10 @@ const path = require("node:path");
 const { test } = require("node:test");
 const {
   delivery,
-  PrePushError,
-  RepairBaseGoneError,
+  PrePushDeliveryError,
   githubPullRequest,
   GitHubPullUnavailableError,
+  RepairBaseGoneError,
 } = require("./pr-repair-delivery");
 
 const repository = "fixture/electrify";
@@ -87,7 +87,7 @@ test("trusted delivery imports the exact bundle and advances only the verified P
 
   await assert.rejects(send()({ ...update, base: "f".repeat(40) }), (error) => {
     assert.match(error.message, /merge-base failed .*128/);
-    assert.ok(error instanceof PrePushError);
+    assert.ok(error instanceof PrePushDeliveryError);
     assert.ok(!(error instanceof RepairBaseGoneError));
     return true;
   });
@@ -142,9 +142,14 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     /no longer contains the repair base/,
   );
   assert.equal(remoteHead(), head);
+  await assert.rejects(
+    send()({ ...update, base: "a".repeat(40) }),
+    /Delivery git merge-base failed \(exit 128\)/,
+  );
+  assert.equal(remoteHead(), head);
   // A rewritten base that dropped the repair's base blocks delivery.
   git("--git-dir", remote, "update-ref", "refs/heads/master", previousBase);
-  await assert.rejects(send()(update), /no longer contains the repair base/);
+  await assert.rejects(send()(update), RepairBaseGoneError);
   assert.equal(remoteHead(), head);
   // Master moving on, before or during delivery, must not discard the candidate.
   const advance = (parent) =>
@@ -155,12 +160,12 @@ test("trusted delivery imports the exact bundle and advances only the verified P
   const enabled = { ...pull, auto_merge: { enabled_by: { id: 775657 } } };
   const refresh = { ...update, updateBase: true };
   for (const withdrawn of [1, 2, 3]) {
-    reads = 0;
+    let readCount = 0;
     await assert.rejects(
-      send(async () => (++reads === withdrawn ? pull : enabled))(refresh),
+      send(async () => (++readCount === withdrawn ? pull : enabled))(refresh),
       (error) => {
         assert.match(error.message, /ineligible/);
-        assert.ok(error instanceof PrePushError);
+        assert.ok(error instanceof PrePushDeliveryError);
         return true;
       },
     );

@@ -22,7 +22,7 @@ const {
   githubPullRequest,
   GitHubPullUnavailableError,
   maxBundleBytes,
-  PrePushError,
+  PrePushDeliveryError,
   RepairBaseGoneError,
 } = require("./pr-repair-delivery");
 
@@ -771,10 +771,14 @@ async function dispatchRepair({
           ...(repair.updateBase ? { updateBase: true } : {}),
         });
       } catch (error) {
-        // A pre-push rejection proves no push was attempted. A base rewrite
+        // These typed errors prove no push was attempted. A base rewrite
         // can precede the next digest, so release the claim even when
         // this wake cannot yet dispatch against the replacement base.
-        if (!alreadyAttempted && error instanceof PrePushError) {
+        const beforePush =
+          error instanceof RepairBaseGoneError ||
+          error instanceof GitHubPullUnavailableError ||
+          error instanceof PrePushDeliveryError;
+        if (!alreadyAttempted && beforePush) {
           // A ref update can succeed even if its response is lost. Keep a
           // replay guard in the restored state until that write is confirmed.
           let restored;
@@ -798,7 +802,7 @@ async function dispatchRepair({
             );
           }
         }
-        if (!(error instanceof PrePushError)) {
+        if (!beforePush) {
           warn(
             `#${pr}: inspect the branch and runner before retrying. Push of ${checkpoint.commit} was not confirmed.`,
           );

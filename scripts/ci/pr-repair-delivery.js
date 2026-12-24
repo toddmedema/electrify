@@ -10,10 +10,7 @@ const maxBundleBytes = 1024 * 1024;
 const canaryPrefix = "agent-repair-canary/";
 const repositoryPattern = /^[\w.-]+\/[\w.-]+$/;
 
-// Only errors proven to precede the push may release a fresh replay guard.
-class PrePushError extends Error {}
-
-class GitHubPullUnavailableError extends PrePushError {
+class GitHubPullUnavailableError extends Error {
   constructor(status, attempts) {
     super(
       `GitHub PR read unavailable (HTTP ${status} after ${attempts} ${attempts === 1 ? "attempt" : "attempts"})`,
@@ -31,9 +28,15 @@ function retryAfterMs(value) {
 }
 
 // Rebased or retargeted base branches. Thrown before any push.
-class RepairBaseGoneError extends PrePushError {
+class RepairBaseGoneError extends Error {
   constructor() {
     super("PR base no longer contains the repair base");
+  }
+}
+
+class PrePushDeliveryError extends Error {
+  constructor(cause) {
+    super(cause.message, { cause });
   }
 }
 
@@ -86,7 +89,7 @@ function verifiedRefs(pull, repository, { pr, head, updateBase }) {
     branch.startsWith("agent-repair-state/") ||
     branch.startsWith(canaryPrefix)
   )
-    throw new PrePushError("PR is ineligible or its head moved");
+    throw new Error("PR is ineligible or its head moved");
   return {
     headRef: `refs/heads/${branch}`,
     baseRef: `refs/heads/${pull.base.ref}`,
@@ -184,19 +187,15 @@ function checkBase(git, base) {
   try {
     git(["merge-base", "--is-ancestor", base, "refs/electrify-delivery/base"]);
   } catch (error) {
-    if (error.status === 1) throw new RepairBaseGoneError();
-    throw error;
+    if (error.status !== 1) throw error;
+    throw new RepairBaseGoneError();
   }
 }
 
-async function publishBundle(
+function importBundle(
   git,
   cwd,
-  transport,
-  headRef,
   { pr, head, base, commit, bundle, updateBase },
-  recheck,
-  onPush = () => {},
 ) {
   const file = path.join(cwd, "incoming.bundle");
   const bundleRef = `refs/electrify-repair/pr-${pr}`;
@@ -220,8 +219,9 @@ async function publishBundle(
   // have replaced an asset that the candidate still carries.
   checkBundle(head, base, commit, git);
   if (updateBase) git(["merge-base", "--is-ancestor", base, commit]);
-  await recheck();
-  onPush();
+}
+
+function pushCandidate(git, transport, headRef, { head, commit }) {
   git(
     [
       "push",
@@ -258,46 +258,42 @@ function delivery(repository, readPull, transport) {
       const refs = verifiedRefs(await readPull(pr), repository, candidate);
       return await withBareRepository(async (git, cwd) => {
         fetchSnapshot(git, transport.url, refs, head, base);
-        return publishBundle(
-          git,
-          cwd,
-          transport,
-          refs.headRef,
-          candidate,
-          async () => {
-            const verifyCurrent = async () => {
-              const current = verifiedRefs(
-                await readPull(pr),
-                repository,
-                candidate,
-              );
-              if (
-                current.headRef !== refs.headRef ||
-                current.baseRef !== refs.baseRef
-              )
-                throw new Error("PR refs changed before delivery");
-            };
-            await verifyCurrent();
-            // A rewrite during bundle import can leave both ref names unchanged.
-            git([
-              "fetch",
-              "--no-tags",
-              "--recurse-submodules=no",
-              transport.url,
-              `+${refs.baseRef}:refs/electrify-delivery/base`,
-            ]);
-            checkBase(git, base);
-            // The fetch can take minutes. Git leases only the ref, not consent.
-            if (candidate.updateBase) await verifyCurrent();
-          },
-          () => {
-            pushStarted = true;
-          },
-        );
+        importBundle(git, cwd, candidate);
+        const verifyCurrent = async () => {
+          const current = verifiedRefs(
+            await readPull(pr),
+            repository,
+            candidate,
+          );
+          if (
+            current.headRef !== refs.headRef ||
+            current.baseRef !== refs.baseRef
+          )
+            throw new Error("PR refs changed before delivery");
+        };
+        await verifyCurrent();
+        // A rewrite during bundle import can leave both ref names unchanged.
+        git([
+          "fetch",
+          "--no-tags",
+          "--recurse-submodules=no",
+          transport.url,
+          `+${refs.baseRef}:refs/electrify-delivery/base`,
+        ]);
+        checkBase(git, base);
+        // The fetch can take minutes. Git leases only the ref, not consent.
+        if (candidate.updateBase) await verifyCurrent();
+        pushStarted = true;
+        return pushCandidate(git, transport, refs.headRef, candidate);
       });
     } catch (error) {
-      if (pushStarted || error instanceof PrePushError) throw error;
-      throw new PrePushError(error.message, { cause: error });
+      if (
+        pushStarted ||
+        error instanceof RepairBaseGoneError ||
+        error instanceof GitHubPullUnavailableError
+      )
+        throw error;
+      throw new PrePushDeliveryError(error);
     }
   };
 }
@@ -353,20 +349,15 @@ async function canary(env) {
       head,
       head,
     );
-    await publishBundle(
-      git,
-      cwd,
-      transport,
-      headRef,
-      {
-        pr: 1,
-        head,
-        base: head,
-        commit: commit.fixture,
-        bundle: commit.bundle,
-      },
-      async () => {},
-    );
+    const candidate = {
+      pr: 1,
+      head,
+      base: head,
+      commit: commit.fixture,
+      bundle: commit.bundle,
+    };
+    importBundle(git, cwd, candidate);
+    pushCandidate(git, transport, headRef, candidate);
   });
   process.stdout.write(
     `Verified ${headRef} advanced from ${head} to ${commit.fixture}\n`,
@@ -386,7 +377,7 @@ module.exports = {
   githubPullRequest,
   GitHubPullUnavailableError,
   maxBundleBytes,
-  PrePushError,
+  PrePushDeliveryError,
   RepairBaseGoneError,
   verifiedRefs,
 };

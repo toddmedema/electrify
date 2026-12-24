@@ -313,4 +313,8 @@ test("accepted delivery completion needs the tested base, exact required CI and 
     await report({}, undefined, base, newer),
     /Integration: unconfirmed/,
   );
+  pr.mergeCommit.parents = { nodes: [] };
+  const missingBase = await report();
+  assert.match(missingBase, /Integration: unconfirmed/);
+  assert.doesNotMatch(missingBase, /Verified accepted/);
 });
