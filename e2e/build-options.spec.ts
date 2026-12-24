@@ -40,11 +40,7 @@ async function openingSite(page: Page) {
   return tile;
 }
 
-test("construction payment bevel sinks on hold without buying #1129 @minimum-phone", async ({
-  page,
-}) => {
-  // The edge must still show when content motion is disabled.
-  await page.emulateMedia({ reducedMotion: "reduce" });
+async function openSolarCheckout(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("audioEnabled", "false");
     Math.random = () => 0.25;
@@ -55,8 +51,214 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
   await catalog.getByRole("tab", { name: "Generators", exact: true }).click();
   await catalog
     .getByRole("slider", { name: "Generator capacity" })
-    .press("Home");
+    .fill(String(wToSliderTick(20e6)));
   const project = await reviewBuildProject(catalog, "Solar");
+  await expect(
+    project.getByRole("heading", { name: "20MW Solar", exact: true }),
+  ).toBeVisible();
+  await expect(
+    project.getByRole("table", { name: /forecast · Cash purchase/ }),
+  ).toBeVisible({ timeout: 15_000 });
+  return project;
+}
+
+for (const method of ["Cash", "Loan"]) {
+  test(`construction ${method} touch hold sinks and only release buys #1129 @phone @minimum-phone`, async ({
+    page,
+    hasTouch,
+  }) => {
+    test.skip(!hasTouch, "Requires Chromium touch input");
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const project = await openSolarCheckout(page);
+    const buy = project.getByRole("button", { name: method, exact: true });
+    await expect(buy).toBeEnabled();
+    await buy.scrollIntoViewIfNeeded();
+    const count = (
+      await waitForSavedGame(
+        page,
+        ({ scenarioId }) => scenarioId === 100,
+        "the starting fleet",
+      )
+    ).facilities.length;
+    const { x, y, width, height } = (await buy.boundingBox())!;
+    const label = buy.getByText(method, { exact: true });
+    const restingLabel = (await label.boundingBox())!;
+    const restingEdge = await buy.evaluate(
+      (button) => getComputedStyle(button).boxShadow,
+    );
+    const touch = await page.context().newCDPSession(page);
+    const touchStart = () =>
+      touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: x + width / 2, y: y + height / 2 }],
+      });
+    await touchStart();
+    try {
+      const assertion = "A touch hold changes the payment edge before release";
+      await test.step(assertion, async () => {
+        await expect
+          .poll(
+            () => buy.evaluate((button) => getComputedStyle(button).boxShadow),
+            { message: assertion, timeout: 1000 },
+          )
+          .not.toBe(restingEdge);
+        const heldEdge = await buy.evaluate(
+          (button) => getComputedStyle(button).boxShadow,
+        );
+        expect(heldEdge).toContain("inset");
+        await test.info().attach(`repair-proof:${assertion}`, {
+          body: JSON.stringify({ restingEdge, heldEdge }),
+          contentType: "application/json",
+        });
+      });
+      await expect
+        .poll(async () =>
+          Math.round((await label.boundingBox())!.y - restingLabel.y),
+        )
+        .toBe(2);
+      expect((await readSavedGame(page))?.facilities).toHaveLength(count);
+    } finally {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchCancel",
+        touchPoints: [],
+      });
+    }
+    await expect(buy).toHaveCSS("box-shadow", restingEdge);
+    await expect(buy).toBeEnabled();
+    expect((await readSavedGame(page))?.facilities).toHaveLength(count);
+    await touchStart();
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(project).toHaveCount(0);
+    const built = await waitForSavedGame(
+      page,
+      (game) => game.facilities.length > count,
+      "the purchased Solar project",
+    );
+    expect(built.facilities).toHaveLength(count + 1);
+  });
+}
+
+test("construction payment edge and label use the checkout timing #1129", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const project = await openSolarCheckout(page);
+  const cash = project.getByRole("button", { name: "Cash", exact: true });
+  const label = cash.getByText("Cash", { exact: true });
+  const readDurations = () =>
+    Promise.all(
+      [cash, label].map((part) =>
+        part.evaluate(
+          (element) => getComputedStyle(element).transitionDuration,
+        ),
+      ),
+    );
+  const assertion = "Checkout lighting and content release over 90 ms";
+  await test.step(assertion, async () => {
+    const durations = await readDurations();
+    expect(durations).toEqual(["0.09s", "0.09s"]);
+    await test.info().attach(`repair-proof:${assertion}`, {
+      body: JSON.stringify(durations),
+      contentType: "application/json",
+    });
+  });
+
+  const quote = project.locator(".projectQuoteTiming");
+  const beforeQuote = await quote.boundingBox();
+  const beforeLabel = (await label.boundingBox())!;
+  const beforeCount = (
+    await waitForSavedGame(
+      page,
+      ({ scenarioId }) => scenarioId === 100,
+      "the starting fleet",
+    )
+  ).facilities.length;
+  // Tab from Cancel so this is keyboard focus even after the catalogue visit.
+  await project.getByRole("button", { name: "Cancel", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(cash).toBeFocused();
+  await expect(cash).toHaveCSS("outline-style", "solid");
+  await page.keyboard.down("Space");
+  try {
+    expect(await readDurations()).toEqual(["0.045s", "0.045s"]);
+    await expect
+      .poll(async () =>
+        Math.round((await label.boundingBox())!.y - beforeLabel.y),
+      )
+      .toBe(2);
+    expect(await quote.boundingBox()).toEqual(beforeQuote);
+    expect((await readSavedGame(page))?.facilities).toHaveLength(beforeCount);
+    await page.keyboard.press("Tab");
+    await expect(cash).not.toBeFocused();
+    await expect.poll(() => label.boundingBox()).toEqual(beforeLabel);
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect(project).toBeVisible();
+  await cash.focus();
+  await page.keyboard.press("Enter");
+  await expect(project).toHaveCount(0);
+  const built = await waitForSavedGame(
+    page,
+    (game) => game.facilities.length > beforeCount,
+    "the purchased Solar project",
+  );
+  expect(built.facilities).toHaveLength(beforeCount + 1);
+});
+
+test("construction payment rim follows the filled action #1129", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const project = await openSolarCheckout(page);
+  const cash = project.getByRole("button", { name: "Cash", exact: true });
+  const loan = project.getByRole("button", { name: "Loan", exact: true });
+  const readEdge = () =>
+    loan.evaluate((button) => getComputedStyle(button).boxShadow);
+  const primaryEdge = await cash.evaluate(
+    (button) => getComputedStyle(button).boxShadow,
+  );
+  const assertion = "Outlined Loan has a quieter rim than filled Cash";
+  await test.step(assertion, async () => {
+    const outlinedEdge = await readEdge();
+    expect(outlinedEdge).not.toBe(primaryEdge);
+    expect(outlinedEdge).not.toBe("none");
+    await test.info().attach(`repair-proof:${assertion}`, {
+      body: JSON.stringify({ outlinedEdge, primaryEdge }),
+      contentType: "application/json",
+    });
+  });
+
+  const size = project.getByRole("slider", { name: "Project capacity" });
+  await size.press("End");
+  await expect(cash).toBeDisabled();
+  // Find the largest affordable loan size within the existing slider steps.
+  const minimum = Number(await size.getAttribute("aria-valuemin"));
+  while (
+    (await loan.isDisabled()) &&
+    Number(await size.inputValue()) > minimum
+  ) {
+    await size.press("ArrowLeft");
+  }
+  await expect(cash).toBeDisabled();
+  await expect(loan).toBeEnabled();
+  await expect(loan).toHaveCSS("box-shadow", primaryEdge);
+  await expect(loan).toHaveCSS("transition-duration", "0s");
+});
+
+test("construction payment bevel sinks on hold without buying #1129 @minimum-phone", async ({
+  page,
+}) => {
+  // The edge must still show when content motion is disabled.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  test.setTimeout(60_000);
+  const project = await openSolarCheckout(page);
 
   const cash = project.getByRole("button", { name: "Cash", exact: true });
   const loan = project.getByRole("button", { name: "Loan", exact: true });
@@ -66,14 +268,14 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
   await expect(cash).toBeEnabled();
-  // The forecast arrives from a worker and moves the payment bar on desktop.
-  await expect(
-    project.getByRole("table", { name: /forecast · Cash purchase/ }),
-  ).toBeVisible();
   await cash.hover();
-  const [cashBox, loanBox, cancelBox] = await Promise.all(
-    [cash, loan, cancel].map((button) => button.boundingBox()),
+  const quote = project.getByRole("table", {
+    name: "Cash and loan comparison",
+  });
+  const [cashBox, loanBox, cancelBox, quoteBox] = await Promise.all(
+    [cash, loan, cancel, quote].map((element) => element.boundingBox()),
   );
+  await expect(cash).toHaveCSS("transition-duration", "0s");
   const readEdge = (button = cash) =>
     button.evaluate((element) =>
       [null, "::before", "::after"].map(
@@ -118,6 +320,7 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
     expect(await cash.boundingBox()).toEqual(cashBox);
     expect(await loan.boundingBox()).toEqual(loanBox);
     expect(await cancel.boundingBox()).toEqual(cancelBox);
+    expect(await quote.boundingBox()).toEqual(quoteBox);
   } finally {
     // Releasing outside the target cancels without committing the purchase.
     await page.mouse.move(1, 1);

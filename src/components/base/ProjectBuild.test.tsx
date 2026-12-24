@@ -418,10 +418,13 @@ it("cancels the pending project continuation when the run changes", async () => 
     });
   });
   second();
+  const loan = screen.getByRole("button", { name: "Loan" });
+  fireEvent.keyDown(loan, { key: " " });
+  expect(loan).toHaveAttribute("data-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "Cash" }));
-  await act(async () => {
-    await Promise.resolve();
-  });
+  expect(screen.getByText("Starting construction…")).toBeVisible();
+  expect(loan).toBeDisabled();
+  expect(loan).not.toHaveAttribute("data-pressed");
   act(() => {
     store.dispatch(replace({ ...store.getState().game, seed: game.seed + 1 }));
     complete();
@@ -431,6 +434,9 @@ it("cancels the pending project continuation when the run changes", async () => 
       screen.queryByText("Starting construction…"),
     ).not.toBeInTheDocument(),
   );
+  expect(loan).toBeEnabled();
+  expect(loan).not.toHaveAttribute("data-pressed");
+  fireEvent.keyUp(loan, { key: " " });
   expect(commands).toHaveLength(1);
   expect(store.getState().game.facilities).toHaveLength(game.facilities.length);
 });
