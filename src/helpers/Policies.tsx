@@ -1,10 +1,6 @@
 import { CUSTOMER_BATTERIES } from "../data/CustomerBatteries";
 import { needsObjectiveEnergyMeters } from "./ScenarioRules";
 import { modScaledValue } from "./ScenarioMod";
-import {
-  isLegacyCampaignScenario,
-  legacyPolicyAllowed,
-} from "../data/LegacyCampaign";
 import type {
   GameType,
   DeferredResidentialLoad,
@@ -22,6 +18,7 @@ import {
   POLICY_TIERS,
   POLICY_SCENARIOS,
 } from "../data/Policies";
+import { authoredScenario } from "../data/Scenarios";
 import { getInflationIndex } from "../data/Economy";
 import { TICK_MINUTES } from "../Constants";
 import { getSolarOutputFactor } from "./Energy";
@@ -68,9 +65,10 @@ export function emptyPolicies(month = 0): PoliciesType {
   };
 }
 export function policyAvailable(game: GameType): boolean {
+  const openings = authoredScenario(game)?.programOpeningYears;
   return (
     (POLICY_SCENARIOS.includes(game.scenarioId) ||
-      (isLegacyCampaignScenario(game.scenarioId) && game.date.year >= 1973)) &&
+      (!!openings && game.date.year >= Math.min(...Object.values(openings)))) &&
     !game.customScenario?.tutorialSteps &&
     (game.customScenario?.durationMonths ?? 240) >= 6
   );
@@ -82,10 +80,9 @@ export function policyAllowedForGame(
   id: PolicyId,
   month = game.date.monthsElapsed,
 ): boolean {
-  return legacyPolicyAllowed(
-    game.scenarioId,
-    id,
-    game.startingYear + Math.floor(month / 12),
+  const opens = authoredScenario(game)?.programOpeningYears?.[id];
+  return (
+    opens === undefined || game.startingYear + Math.floor(month / 12) >= opens
   );
 }
 /** Fresh offers and edits to existing enrollment use the same eligibility in play and preview. */

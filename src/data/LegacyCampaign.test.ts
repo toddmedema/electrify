@@ -4,8 +4,9 @@ import {
   LEGACY_GENERATION_MONTHS,
   LEGACY_SCENARIOS,
   legacyRuleDefinitions,
-  legacyPolicyAllowed,
 } from "./LegacyCampaign";
+import { policyAllowedForGame } from "../helpers/Policies";
+import type { GameType, PolicyId } from "../Types";
 import { SCENARIOS, getScenario } from "./Scenarios";
 import { scenarioRules, compileScenarioRules } from "../helpers/ScenarioRules";
 import { getCostTableDeflator } from "./Economy";
@@ -224,13 +225,15 @@ test("a historical event moved beyond a CEO term is rejected by the owning compi
 });
 
 test("future customer programs cannot leak into early generations", () => {
-  expect(legacyPolicyAllowed(117, "efficiency", 1882)).toBe(false);
-  expect(legacyPolicyAllowed(121, "efficiency", 1972)).toBe(false);
-  expect(legacyPolicyAllowed(121, "efficiency", 1973)).toBe(true);
-  expect(legacyPolicyAllowed(121, "battery", 1979)).toBe(false);
-  expect(legacyPolicyAllowed(123, "evCharging", 2009)).toBe(false);
-  expect(legacyPolicyAllowed(123, "evCharging", 2010)).toBe(true);
-  expect(legacyPolicyAllowed(100, "efficiency", 1882)).toBe(true);
+  const allowed = (scenarioId: number, id: PolicyId, year: number) =>
+    policyAllowedForGame({ scenarioId, startingYear: year } as GameType, id, 0);
+  expect(allowed(117, "efficiency", 1882)).toBe(false);
+  expect(allowed(121, "efficiency", 1972)).toBe(false);
+  expect(allowed(121, "efficiency", 1973)).toBe(true);
+  expect(allowed(121, "battery", 1979)).toBe(false);
+  expect(allowed(123, "evCharging", 2009)).toBe(false);
+  expect(allowed(123, "evCharging", 2010)).toBe(true);
+  expect(allowed(100, "efficiency", 1882)).toBe(true);
 });
 
 test("recorded fuel crises are not multiplied a second time by campaign events", () => {

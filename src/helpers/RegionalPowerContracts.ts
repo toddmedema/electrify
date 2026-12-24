@@ -13,13 +13,7 @@ import {
   effectiveMarket,
   accessContextForGame,
 } from "../data/IntertieAccess";
-import {
-  LEGACY_CAMPAIGN_ID,
-  LEGACY_GENERATIONS,
-  LEGACY_GENERATION_MONTHS,
-  isLegacyCampaignScenario,
-} from "../data/LegacyCampaign";
-import { getScenario } from "../data/Scenarios";
+import { authoredScenario, getScenario } from "../data/Scenarios";
 import { entitlementsAt, utilityMarketFor } from "./UtilityMarket";
 import { MINUTES_PER_MONTH } from "./DateTime";
 import { TICK_MINUTES, YEARS_PER_TICK } from "../Constants";
@@ -65,15 +59,10 @@ export function canUseRegionalContracts(game: GameType): boolean {
 }
 
 export function regionalContractEndMinute(game: GameType): number {
-  const legacy =
-    !game.customScenario && isLegacyCampaignScenario(game.scenarioId);
-  const scenario = getScenario(
-    legacy ? LEGACY_CAMPAIGN_ID : game.scenarioId,
-    game.customScenario,
-  );
-  const duration = legacy
-    ? LEGACY_GENERATIONS.length * LEGACY_GENERATION_MONTHS
-    : (scenario?.durationMonths ?? 0);
+  const duration =
+    authoredScenario(game)?.companyRun?.months ??
+    getScenario(game.scenarioId, game.customScenario)?.durationMonths ??
+    0;
   return (duration + (game.startingMonth ?? 1) - 1) * MINUTES_PER_MONTH;
 }
 
@@ -84,17 +73,15 @@ export function regionalContractMarket(
 ): UtilityMarketType | undefined {
   if (!game.regionalContracts || !canUseRegionalContracts(game))
     return undefined;
-  const legacy =
-    !game.customScenario && isLegacyCampaignScenario(game.scenarioId);
+  // Every term of a company's run shares the catalog it opened with.
+  const run = authoredScenario(game)?.companyRun;
   const scenario = getScenario(
-    legacy ? LEGACY_CAMPAIGN_ID : game.scenarioId,
+    run?.openingScenarioId ?? game.scenarioId,
     game.customScenario,
   )!;
-  const duration = legacy
-    ? LEGACY_GENERATIONS.length * LEGACY_GENERATION_MONTHS
-    : scenario.durationMonths;
-  const accessGame = legacy
-    ? { ...game, scenarioId: LEGACY_CAMPAIGN_ID }
+  const duration = run?.months ?? scenario.durationMonths;
+  const accessGame = run
+    ? { ...game, scenarioId: run.openingScenarioId }
     : game;
   const opening = scenario.startingAgreements;
   const utilities = utilityMarketFor(game);

@@ -38,7 +38,7 @@ import { relocateOfficialArcMonth } from "./ScenarioArcTiming";
 import { randomAt, RANDOM_STREAM } from "./Math";
 import { scenarioRuleCompositionDiagnostics } from "./ScenarioRuleComposition";
 import { validOfficialArcMetadata } from "./ScenarioRuleArcs";
-import { getScenario } from "../data/Scenarios";
+import { authoredScenario, getScenario } from "../data/Scenarios";
 import { validOfficialArcChoiceMetadata } from "./ScenarioRuleChoices";
 import { scenarioRuleDependencyDiagnostics } from "./ScenarioRuleDependencies";
 import { requiredFuelShareFeasibility } from "./ScenarioFuelShares";
@@ -230,9 +230,9 @@ export function officialScenarioRules(
 
 const legacyRulesCache = new Map<string, CompiledScenarioRules>();
 
-/** Keep ordinary scenario output unchanged; native campaigns and authored meter goals opt in. */
+/** Keep ordinary scenario output unchanged; scenarios and authored meter goals opt in. */
 export function needsObjectiveEnergyMeters(game: GameType): boolean {
-  if (isLegacyCampaignScenario(game.scenarioId)) return true;
+  if (authoredScenario(game)?.recordsEnergyMeters) return true;
   return (
     scenarioRules(
       getScenario(game.scenarioId, game.customScenario),

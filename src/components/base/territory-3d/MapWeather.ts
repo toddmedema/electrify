@@ -1,5 +1,4 @@
-import { isLegacyEraGame } from "../../../data/LegacyEra";
-import { isFirstTutorialGame } from "../../../data/Scenarios";
+import { authoredScenario, isFirstTutorialGame } from "../../../data/Scenarios";
 import { getViableLocationCount } from "../../../data/FacilitySites";
 import { basinWeatherId, getWeather } from "../../../data/Weather";
 import { combineStoryEffects } from "../../../data/WorldEvents";
@@ -85,7 +84,7 @@ const scenicBasins = new WeakMap<
 
 function mapBasinWeather(
   game: GameType,
-  legacy: boolean,
+  modeledPast: boolean,
   reading: RawWeatherType,
 ): BasinWeather {
   const tick = currentTick(game);
@@ -101,13 +100,13 @@ function mapBasinWeather(
   // and snowmelt. Derive it once per basin month and seed.
   const { date, location, seed } = game;
   const basin = basinWeatherId(location);
-  const key = `${date.year}:${date.monthNumber}:${seed}:${legacy}:${basin}`;
+  const key = `${date.year}:${date.monthNumber}:${seed}:${modeledPast}:${basin}`;
   let monthly = scenicBasins.get(location);
   if (!monthly || monthly.key !== key) {
     monthly = {
       key,
       ...getHydroConditions(date, seed, 0, basin, (at) =>
-        getWeather(at, seed, 0, basin, legacy),
+        getWeather(at, seed, 0, basin, modeledPast),
       ),
     };
     scenicBasins.set(location, monthly);
@@ -128,11 +127,17 @@ function mapBasinWeather(
 }
 
 export function readMapWeather(game: GameType): MapWeather {
-  const legacy = isLegacyEraGame(game);
-  const reading = getWeather(game.date, game.seed, 0, game.location.id, legacy);
+  const modeledPast = !!authoredScenario(game)?.modeledPastWeather;
+  const reading = getWeather(
+    game.date,
+    game.seed,
+    0,
+    game.location.id,
+    modeledPast,
+  );
   const weather = mapWeather(
     reading,
-    mapBasinWeather(game, legacy, reading),
+    mapBasinWeather(game, modeledPast, reading),
     unit(game.territoryWeather?.dryness ?? 0),
   );
   if (isFirstTutorialGame(game)) return missionOnePresentation(weather);

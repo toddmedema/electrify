@@ -1149,6 +1149,21 @@ export interface ScenarioScoreScaleType {
   emissionsTonnes: number;
 }
 
+/** A term of one company's longer run. */
+export interface ScenarioCompanyRunType {
+  /** The scenario the run opens with. Its neighbors and regional contracts last the whole run. */
+  openingScenarioId: number;
+  months: number;
+}
+
+/** Sets the opening cash from what the fleet costs, unless the setup chose its own. */
+export interface ScenarioOpeningCashType {
+  /** The opening plant whose purchase the cash covers. */
+  plantAssetId: string;
+  /** Months of operating costs held on top. */
+  operatingMonths: number;
+}
+
 export interface ScenarioType {
   /** Trusted built-ins use the common rules without assigning mod provenance. */
   rules?: CompiledScenarioRules;
@@ -1236,6 +1251,20 @@ export interface ScenarioType {
   scoreScale?: ScenarioScoreScaleType;
   /** Rule events, by id, that runs started before this score version may have passed without. */
   eventScoreVersions?: Record<string, number>;
+  /** Plants, sizes, prices and project checks follow the calendar year. */
+  periodTechnology?: true;
+  /** Weather from before the record is modeled instead of left blank. */
+  modeledPastWeather?: true;
+  /** Forecast refreshes and pre-rolls put the fleet, loans, cash and customers back. */
+  reforecastKeepsState?: true;
+  /** The calendar year each customer program opens. The programs screen opens with the first. */
+  programOpeningYears?: Partial<Record<PolicyId, number>>;
+  companyRun?: ScenarioCompanyRunType;
+  openingCash?: ScenarioOpeningCashType;
+  /** Money goals are stated in the dollars of their year, not the opening year's. */
+  moneyBasis?: "nominal";
+  /** Monthly energy meters run even with no current goal for them, for later terms to read. */
+  recordsEnergyMeters?: true;
 }
 
 export interface UtilityEnergySharesType {

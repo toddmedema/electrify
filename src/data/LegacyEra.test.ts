@@ -2,13 +2,9 @@ import { LOCATIONS } from "../Constants";
 import type { GameType } from "../Types";
 import { getDateFromMinute } from "../helpers/DateTime";
 import { GENERATORS, STORAGE } from "./Facilities";
-import {
-  getLegacyBuildBounds,
-  isLegacyEraGame,
-  legacyCpi,
-  legacyFuelPrices,
-  LEGACY_HYDRO_INVENTORY_KEY,
-} from "./LegacyEra";
+import { getLegacyBuildBounds, usesPeriodTechnology } from "./LegacyEra";
+import { legacyCpi, legacyFuelPrices } from "./EarlyEconomy";
+import { LEGACY_HYDRO_INVENTORY_KEY } from "./LegacyCampaign";
 import {
   getHydroAvailability,
   getHydroInventoryKey,
@@ -68,7 +64,7 @@ it("keeps modern catalogs and custom copies outside trusted era privileges", () 
   expect(coal.btuPerWh).toBe(8.638);
   expect(getLegacyBuildBounds(modern)).toBeUndefined();
   const copy = { ...gameAt(1882), customScenario: {} } as GameType;
-  expect(isLegacyEraGame(copy)).toBe(false);
+  expect(usesPeriodTechnology(copy)).toBe(false);
 });
 
 it("opens later campaign construction near inherited demand without narrowing legal project sizes", () => {

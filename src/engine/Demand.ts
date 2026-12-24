@@ -1,4 +1,3 @@
-import { isLegacyEraGame } from "../data/LegacyEra";
 import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import {
   combinedUtilityDemandProfile,
@@ -37,7 +36,7 @@ import { createWeatherForecast } from "../helpers/WeatherForecast";
 import type { OutputWeatherTick } from "../helpers/ExpectedOutput";
 import { getHydroConditions } from "../helpers/Hydro";
 import { TICK_MINUTES, TICKS_PER_MONTH, TICKS_PER_YEAR } from "../Constants";
-import { getScenario, SCENARIOS } from "../data/Scenarios";
+import { authoredScenario, getScenario, SCENARIOS } from "../data/Scenarios";
 import {
   DateType,
   GameType,
@@ -173,7 +172,8 @@ type ResourceWeatherFields = Pick<
 /** Weather and basin inputs shared by full simulation and catalog resource forecasts. */
 function createResourceWeatherReader(state: GameType, forecastWeather = false) {
   const modeledPast =
-    isLegacyEraGame(state) || (forecastWeather && state.date.minute < 0);
+    !!authoredScenario(state)?.modeledPastWeather ||
+    (forecastWeather && state.date.minute < 0);
   const weatherAt = forecastWeather
     ? createWeatherForecast(
         state.date,

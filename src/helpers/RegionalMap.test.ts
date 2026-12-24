@@ -10,7 +10,7 @@ import {
 import { catalogueWater } from "../data/PhysicalSoloWater";
 import { regionalMapCenter } from "../data/RegionalProjection";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
-import { LEGACY_HYDRO_SITES } from "../data/LegacyEra";
+import { LEGACY_HYDRO_SITES } from "../data/LegacyCampaign";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import { updateWorldEvents } from "../engine/Stories";
 import { createNextState } from "@reduxjs/toolkit";
