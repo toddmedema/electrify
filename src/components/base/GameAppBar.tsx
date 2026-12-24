@@ -359,9 +359,26 @@ export function GameAppBar(props: Props) {
   const gaugeCeilingW = useGridGaugeCeiling(game, now);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const statusId = React.useId();
+  const status = React.useRef<HTMLDivElement>(null);
   const [statusOpen, setStatusOpen] = React.useState(false);
   const activeTool = props.headerTools?.openTools.at(-1);
   React.useEffect(() => setStatusOpen(false), [activeTool]);
+  React.useLayoutEffect(() => {
+    const row = status.current;
+    const bar = row?.parentElement;
+    if (!statusOpen || !row || !bar) return;
+    // A late warning can push Scenario below the fold on a short phone.
+    const reveal = () => {
+      bar.scrollTop = bar.scrollHeight;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+      bar.scrollTop = 0;
+    };
+  }, [statusOpen]);
   const online = useOnline();
   // The Scenario tool opens by navigation (see evidenceCard); there is nothing in it to point at
   React.useEffect(() => {
@@ -619,6 +636,7 @@ export function GameAppBar(props: Props) {
   const statusRow = (
     <div
       className="gameStatusBar"
+      ref={status}
       id={statusId}
       onClickCapture={statusOpen ? () => setStatusOpen(false) : undefined}
     >

@@ -401,8 +401,11 @@ html:has(
           font-size: var(--font-size-body2);
           cursor: pointer;
 
+          // Retain geometry for guided target scrolling and controller pane cycling.
           &[aria-expanded="false"] + .gameStatusBar {
-            display: none;
+            position: absolute;
+            inset-inline: 0;
+            top: 100%;
           }
         }
       }
