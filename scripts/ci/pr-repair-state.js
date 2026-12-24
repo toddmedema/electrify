@@ -62,6 +62,18 @@ function validState(state) {
       maxAttemptsPerPr + Number(state.manualRetry === true) &&
     state.sessions.every((id) => sessionIdPattern.test(id)) &&
     new Set(state.sessions).size === state.sessions.length &&
+    (state.acceptance === undefined ||
+      (shaPattern.test(state.acceptance?.head) &&
+        shaPattern.test(state.acceptance.base) &&
+        (state.acceptance.status === undefined ||
+          (state.acceptance.id &&
+            ["accepted", "rejected"].includes(state.acceptance.status))) &&
+        claimPattern.test(state.acceptance.dispatch) &&
+        Number.isSafeInteger(state.acceptance.count) &&
+        state.acceptance.count > 0 &&
+        state.acceptance.count <= maxAttemptsPerPr + 2 &&
+        (state.acceptance.id === undefined ||
+          sessionIdPattern.test(state.acceptance.id)))) &&
     (state.lastDelivered === undefined ||
       shaPattern.test(state.lastDelivered)) &&
     (state.deliveryAttempt === undefined ||
@@ -121,6 +133,7 @@ function dispatchState(request, anchor) {
       const ref = refFor(pr);
       state = {
         ...state,
+        acceptance: state.acceptance ?? before.acceptance,
         lastDelivered: state.lastDelivered ?? before.lastDelivered,
         manualRetry: state.manualRetry ?? before.manualRetry,
         reviewScope: Object.hasOwn(state, "reviewScope")
@@ -148,6 +161,7 @@ function dispatchState(request, anchor) {
         message:
           commitPrefix +
           JSON.stringify({
+            acceptance: state.acceptance,
             sessions: state.sessions,
             pending: state.pending,
             lastDelivered: state.lastDelivered,

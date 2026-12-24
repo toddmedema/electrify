@@ -154,12 +154,20 @@ function fixture({
                   phase: "final_answer",
                   status: "completed",
                   content: [
-                    { type: "output_text", text: JSON.stringify(checkpoint) },
+                    {
+                      type: "output_text",
+                      text: JSON.stringify(
+                        typeof checkpoint === "function"
+                          ? checkpoint(url.pathname)
+                          : checkpoint,
+                      ),
+                    },
                   ],
                 },
               ]
             : [],
         };
+      case "/agents/sessions/sess_test2/artifacts":
       case "/agents/sessions/sess_test1/artifacts":
         return {
           data: bundle
@@ -173,6 +181,7 @@ function fixture({
               ]
             : [],
         };
+      case "/agents/sessions/sess_test2/artifacts/artifact_test/content":
       case "/agents/sessions/sess_test1/artifacts/artifact_test/content":
         assert.equal(options.binary, true);
         return bundle;
@@ -1596,8 +1605,8 @@ const rejection = {
   evidence:
     "Loan lacks the outlined bevel. Test touch and 45ms down/90ms release.",
 };
-async function deliveredPilot(checkpoint = rejection) {
-  const f = fixture({ checkpoint, createdStatus: "idle" });
+async function deliveredPilot(checkpoint = rejection, bundle) {
+  const f = fixture({ checkpoint, bundle, createdStatus: "idle" });
   const initial = await f.state.read(pilot.pr);
   await f.state.write(pilot.pr, initial, {
     ...initial,
@@ -1632,4 +1641,240 @@ test("scheduled wake independently reviews a green held delivery and retries its
   await wake();
   assert.equal(posts.length, 2);
   assert.deepEqual(deliveries, []);
+});
+
+test("acceptance is isolated, stays held on success and expires on head movement", async () => {
+  const { wake, posts, state, logs } = await deliveredPilot({
+    ...rejection,
+    status: "accepted",
+  });
+  await wake();
+  const review = posts[0].body;
+  assert.deepEqual(review.agent.tools[0].allowed_tools, ["pull_request_read"]);
+  assert.equal(review.environment.environment_template_id, "template_test");
+  assert.equal(review.environment.files, undefined);
+  assert.deepEqual((await state.read(pilot.pr)).sessions, []);
+  await wake();
+  await wake({ force: true });
+  assert.match(logs.join("\n"), /held for owner/);
+  assert.equal(posts.length, 1);
+  const changed = { ...pilot, head: "d".repeat(40) };
+  await wake({ snapshots: [changed] });
+  assert.equal(posts[1].body.metadata.delivery, "review");
+  assert.equal(posts[1].body.metadata.head, changed.head);
+  await wake({ snapshots: [changed] });
+  assert.equal(
+    posts.length,
+    2,
+    "a stale root answer cannot approve or trigger a repair",
+  );
+  assert.match(logs.at(-1), /needs owner/);
+});
+
+test("only current authorized deliveries with settled required CI enter review", async () => {
+  const { wake, posts, dispatch } = await deliveredPilot();
+  for (const checks of ["pending", "unknown", "red"])
+    await wake({ readAcceptance: async () => ({ checks }) });
+  for (const change of [
+    { running: 1 },
+    { reviewing: 1 },
+    { unknown: true },
+    { conflict: true },
+    { ownerThreadIds: ["thread"] },
+  ])
+    await wake({ snapshots: [{ ...pilot, ...change }] });
+  await wake({ authorize: async () => "fork" });
+  await wake({ authorize: async () => null });
+  await dispatch({
+    records: [],
+    snapshots: [{ ...pilot, pr: 44 }],
+    readAcceptance: async () => ({ checks: "green" }),
+  });
+  assert.equal(posts.length, 0);
+  await wake();
+  let calls = 0;
+  await wake({
+    authorize: async () => (++calls < 3 ? "same-repository" : null),
+  });
+  assert.equal(
+    posts.length,
+    1,
+    "revoked authorization blocks the rejected-head repair",
+  );
+});
+
+test("forged review metadata, snapshot feedback and reviewer bundles cannot authorize a writer", async () => {
+  const { wake, posts, created, deliveries, logs } = await deliveredPilot({
+    status: "validated",
+    commit: record.head,
+  });
+  await wake({
+    snapshots: [{ ...pilot, acceptance: rejection, updateBase: true }],
+  });
+  assert.equal(posts[0].body.metadata.delivery, "review");
+  await wake();
+  assert.match(logs.at(-1), /needs owner/);
+  assert.equal(posts.length, 1);
+  assert.deepEqual(deliveries, []);
+  created.get("sess_test1").metadata.pr = "42";
+  await assert.rejects(wake(), /Mismatched acceptance receipt/);
+});
+
+test("only an exact manual retry reopens blocked review, and a running review stays reserved", async () => {
+  const { wake, posts, created } = await deliveredPilot({
+    ...rejection,
+    status: "blocked",
+  });
+  await wake();
+  const retry = { pr: pilot.pr, head: pilot.head };
+  created.get("sess_test1").status = "in_progress";
+  await wake({ retry });
+  created.get("sess_test1").status = "idle";
+  await wake({ force: true });
+  await wake({ retry: { ...retry, head: record.head } });
+  assert.equal(posts.length, 1);
+  await wake({ retry });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.delivery, "review");
+});
+
+test("accepted stale base uses the normal validated worker only while auto-merge is enabled", async () => {
+  const { wake, posts, logs } = await deliveredPilot({
+    ...rejection,
+    status: "accepted",
+  });
+  const readAcceptance = async () => ({
+    checks: "green",
+    behind: true,
+    autoMerge: true,
+  });
+  await wake({ readAcceptance });
+  await wake({
+    readAcceptance: async () => ({
+      checks: "green",
+      behind: true,
+      autoMerge: false,
+    }),
+  });
+  assert.equal(posts.length, 1);
+  await wake({ readAcceptance });
+  assert.equal(posts[1].body.metadata.delivery, "runner");
+  assert.equal(JSON.parse(posts[1].body.input).updateBase, true);
+  assert.ok(
+    posts[1].body.environment.files.some(
+      (f) => f.path === validationHelper.path,
+    ),
+  );
+  await wake({
+    readAcceptance: async () => ({
+      checks: "green",
+      behind: false,
+      testedBase: pilot.base,
+      autoMerge: true,
+    }),
+  });
+  assert.match(logs.at(-1), /awaiting GitHub protected auto-merge/);
+  assert.equal(posts.length, 2);
+});
+
+test("review receipts cannot consume or bypass a capped repair budget", async () => {
+  const { wake, sessions, posts, logs } = await deliveredPilot();
+  for (let i = 0; i < 5; i++)
+    sessions.push({
+      id: "sess_test" + (10 + i),
+      status: "failed",
+      metadata: {
+        pr: String(pilot.pr),
+        head: pilot.head,
+        base: pilot.base,
+        workflow: "electrify-pr-repair-v1",
+        repository: "toddmedema/electrify",
+      },
+    });
+  await wake();
+  await wake();
+  assert.equal(posts.length, 1);
+  assert.match(logs.at(-1), /needs owner.*limit/);
+  const retry = { pr: pilot.pr, head: pilot.head };
+  await wake({ retry });
+  await wake({ retry });
+  assert.equal(posts.length, 2);
+  assert.equal(JSON.parse(posts[1].body.input).prAttempt, 6);
+});
+
+test("acceptance review budget stops even explicit retries after the single extra review", async () => {
+  const { wake, state, posts } = await deliveredPilot({
+    ...rejection,
+    status: "blocked",
+  });
+  await wake();
+  const current = await state.read(pilot.pr);
+  await state.write(pilot.pr, current, {
+    ...current,
+    acceptance: { ...current.acceptance, count: 6 },
+  });
+  const retry = { pr: pilot.pr, head: pilot.head };
+  await wake({ retry });
+  await wake({ retry });
+  assert.equal(posts.length, 2);
+  assert.equal((await state.read(pilot.pr)).acceptance.count, 7);
+});
+
+test("rejected delivery can advance only through a fresh authorized validated bundle and gets a new review", async () => {
+  const candidate = "c".repeat(40);
+  const { wake, state, deliveries, posts } = await deliveredPilot(
+    (path) =>
+      path.includes("sess_test1")
+        ? rejection
+        : { status: "validated", commit: candidate },
+    Buffer.from("scoped bundle"),
+  );
+  await wake();
+  await wake();
+  await wake({ authorize: async () => null });
+  assert.deepEqual(deliveries, []);
+  await wake();
+  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries[0].commit, candidate);
+  assert.equal((await state.read(pilot.pr)).lastDelivered, candidate);
+  await wake({ snapshots: [{ ...pilot, head: candidate }] });
+  assert.equal(posts[2].body.metadata.delivery, "review");
+  assert.equal(posts[2].body.metadata.head, candidate);
+});
+
+test("master alone invalidates integration without buying another product verdict or repairing a held branch", async () => {
+  const { wake, posts, logs, state } = await deliveredPilot({
+    ...rejection,
+    status: "accepted",
+  });
+  const next = { ...pilot, base: "f".repeat(40) };
+  const settled = async () => ({
+    checks: "green",
+    testedBase: pilot.base,
+    autoMerge: false,
+    behind: false,
+  });
+  await wake({ readAcceptance: settled });
+  await wake({ readAcceptance: settled });
+  const before = await state.read(pilot.pr);
+  await wake({
+    snapshots: [next],
+    readAcceptance: async () => ({ ...(await settled()), behind: true }),
+  });
+  assert.match(logs.join("\n"), /integration stale/);
+  assert.equal(posts.length, 1);
+  assert.equal((await state.read(pilot.pr)).tip, before.tip);
+  await wake({
+    snapshots: [next],
+    readAcceptance: async () => ({
+      ...(await settled()),
+      autoMerge: true,
+      behind: true,
+    }),
+  });
+  assert.equal(posts.length, 2);
+  const input = JSON.parse(posts[1].body.input);
+  assert.equal(input.updateBase, true);
+  assert.equal(input.base, next.base);
+  assert.equal(input.acceptance, undefined);
 });

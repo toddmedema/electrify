@@ -59,9 +59,10 @@ function githubPullRequest(repository, token) {
   };
 }
 
-function verifiedRefs(pull, repository, { pr, head }) {
+function verifiedRefs(pull, repository, { pr, head, updateBase }) {
   const branch = pull.head?.ref;
   if (
+    (updateBase && !pull.auto_merge?.enabled_by?.id) ||
     pull.number !== pr ||
     pull.state !== "open" ||
     pull.draft !== false ||
@@ -170,7 +171,7 @@ async function publishBundle(
   cwd,
   transport,
   headRef,
-  { pr, head, base, commit, bundle },
+  { pr, head, base, commit, bundle, updateBase },
   recheck,
 ) {
   const file = path.join(cwd, "incoming.bundle");
@@ -192,6 +193,7 @@ async function publishBundle(
   )
     throw new Error("Imported candidate does not match the repair checkpoint");
   checkBundle(head, base, commit, git);
+  if (updateBase) git(["merge-base", "--is-ancestor", base, commit]);
   await recheck();
   git(
     [

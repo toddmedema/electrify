@@ -181,3 +181,43 @@ A later wake can reconsider a deferred PR after the investigation stops, and `fo
 shared-failure deferral while respecting each PR's own reservation.
 
 The read-only follow-through job reports the trusted runner's last verified push for each recent PR. It checks GitHub for that commit's required CI and the PR's actual merge status separately. A sandbox export, attempted delivery, or passing check alone isn't a merge.
+
+### Independent acceptance after delivery
+
+The same wake passes its full digest to the dispatcher alongside ordinary repairs. A settled,
+authorized, same-repository PR with a verified delivery on its current branch gets a separate
+credential-free review when required CI is green. The reader checks the live base ref, the exact
+head's required Test Code aggregate, other required checks and CodeRabbit cooldown. A cancelled
+optional job doesn't fail that gate. For a newer head, the last delivery must still appear among
+the PR's latest 100 commits. If it doesn't, inspect the branch history manually.
+
+The reviewer compares the original PR and linked issue with the diff, regression coverage and
+validation evidence. It has no delivery helper. The state ref reserves a review separately from
+repair attempts and records the session ID, head, base, dispatch ID, count and observed status.
+The dispatcher reads the matching session's completed root answer directly. Comments, cached
+status and the repairer's own checkpoint cannot supply a verdict. The answer must include both
+full SHAs and nonempty evidence of at most 2,000 characters.
+
+- A rejection routes the findings to the existing validated repair worker. Ordinary authorization,
+  exact snapshot deduplication, attempt limits and bundle verification still apply. A changed
+  head needs fresh review. Master movement alone preserves the exact-head product verdict.
+  Pending checks and unchanged accepted results start no product sessions.
+- A blocked or malformed result needs owner inspection. Use Wake repair agent on master with
+  `retry_pr` and `retry_head` to retry that current head. At most six reviews run per PR plus one
+  explicit extra review. An unconfirmed reservation stays locked. Inspect the API audit before
+  recovering it just as for a pending repair.
+- The required aggregate's checkout log identifies the synthetic merge. Its Git parents must
+  match the live base and PR head to prove current integration. A green head rollup alone can
+  be stale. Missing evidence stays unconfirmed.
+- Only when auto-merge is already enabled and GitHub reports BEHIND or the tested base is stale
+  does the validated worker integrate the exact base. Delivery checks that auto-merge remains enabled and the candidate contains
+  that base. The next head must pass CI and review again.
+- A held PR stays held for the owner. The workflow never enables auto-merge or calls a merge
+  endpoint. GitHub can merge an already enabled PR as soon as its protections permit. This
+  asynchronous review isn't a required branch protection check and cannot delay GitHub.
+
+The read-only report distinguishes an observed merge from a verified accepted delivery. The
+latter requires the accepted delivered head, green required CI, GitHub's merge time and commit,
+and a first parent matching the tested base. Another merge strategy or a changed base may
+leave acceptance unconfirmed even when GitHub records a merge. The report checks the 20 most
+recently updated PRs within 14 days.

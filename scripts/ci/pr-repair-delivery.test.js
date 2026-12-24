@@ -126,7 +126,15 @@ test("trusted delivery imports the exact bundle and advances only the verified P
   );
   assert.equal(remoteHead(), head, "a stale base must not advance the PR");
   git("--git-dir", remote, "update-ref", "refs/heads/master", base);
-  assert.equal(await send()(update), candidate);
+  const enabled = { ...pull, auto_merge: { enabled_by: { id: 775657 } } };
+  const refresh = { ...update, updateBase: true };
+  reads = 0;
+  await assert.rejects(
+    send(async () => (++reads === 1 ? enabled : pull))(refresh),
+    /ineligible/,
+  );
+  assert.equal(remoteHead(), head);
+  assert.equal(await send(async () => enabled)(refresh), candidate);
   assert.equal(
     git("--git-dir", remote, "show-ref"),
     `${base} refs/heads/master\n${candidate} refs/heads/pr`,
