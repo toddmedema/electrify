@@ -97,7 +97,7 @@ function ProjectPaymentButton({
         // off-button release still uses native hit testing and click behavior.
         if (
           target instanceof Element &&
-          target.hasPointerCapture(event.pointerId)
+          target.hasPointerCapture?.(event.pointerId)
         )
           target.releasePointerCapture(event.pointerId);
         setPress(event.pointerId);
