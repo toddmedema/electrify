@@ -1,3 +1,5 @@
+import { acquisitionMarketFor } from "./UtilityMarket";
+import { regionalMapViews } from "./RegionalMap";
 import { store } from "../Store";
 import { playOutOnTheStore } from "../testing/LiveClockFixture";
 import { runEffects } from "../RunEndEffects";
@@ -329,25 +331,27 @@ test("late CEO reports keep bounded local windows in both linked and standalone 
   ).toBe(true);
 });
 
-test("First Light saves made before workshop growth still load after 1890", () => {
-  const game = closingCompany();
-  const key = "story:117:legacy-generation-1:workshop-growth";
-  expect(game.worldEvents.occurrences.some((e) => e.key === key)).toBe(true);
-  game.scoreVersionAtStart = 3;
-  game.worldEvents.occurrences = game.worldEvents.occurrences.filter(
-    (e) => e.key !== key,
-  );
-  game.worldEvents.active = game.worldEvents.active.filter(
-    (e) => e.key !== key,
-  );
-  game.worldEvents.checkedKeys = game.worldEvents.checkedKeys.filter(
-    (k) => k !== key,
-  );
-  game.reportedEventKeys = game.reportedEventKeys.filter((k) => k !== key);
-  expect(parseSave(serializeSave(game))).not.toBeNull();
-  game.scoreVersionAtStart = 4;
-  expect(parseSave(serializeSave(game))).toBeNull();
-});
+test.each([undefined, 3, 4])(
+  "First Light requires the workshop event regardless of score version %s",
+  (version) => {
+    const game = closingCompany();
+    const key = "story:117:legacy-generation-1:workshop-growth";
+    expect(game.worldEvents.occurrences.some((e) => e.key === key)).toBe(true);
+    game.scoreVersionAtStart = version;
+    expect(parseSave(serializeSave(game))).not.toBeNull();
+    game.worldEvents.occurrences = game.worldEvents.occurrences.filter(
+      (e) => e.key !== key,
+    );
+    game.worldEvents.active = game.worldEvents.active.filter(
+      (e) => e.key !== key,
+    );
+    game.worldEvents.checkedKeys = game.worldEvents.checkedKeys.filter(
+      (k) => k !== key,
+    );
+    game.reportedEventKeys = game.reportedEventKeys.filter((k) => k !== key);
+    expect(parseSave(serializeSave(game)) === null).toBe(true);
+  },
+);
 
 test("a resumed later generation does not mistake missing presentation history for an unclosed month", () => {
   const game = cloneDeep(reducer(closingCompany(), continueLegacyCampaign()));
@@ -369,6 +373,12 @@ test("all nine generations retain bounded, verifiable saves past 1200 global mon
     const outcomes: VictoryType[] = [];
     const handovers: { before: GameType; after: GameType }[] = [];
     for (let index = 0; index < 9; index++) {
+      expect(acquisitionMarketFor(game)!.competitors).toHaveLength(
+        [1, 2, 3, 4, 5, 6, 7, 9, 11][index],
+      );
+      expect(
+        regionalMapViews(game).some((v) => v.tile.city?.name === "Sunnyvale"),
+      ).toBe(true);
       const closing = prepareClosingProtocolGeneration(game);
       playOutOnTheStore(closing, (index + 1) * 240);
       game = cloneDeep(store.getState().game);

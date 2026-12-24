@@ -363,8 +363,8 @@ it("buys a sub-megawatt generator through the campaign's ordinary size and loan 
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("min", "-14");
   expect(slider).toHaveAttribute("max", "-5");
-  // The first order opens at the campaign default, not at the inherited plant's size.
-  expect(slider).toHaveAttribute("aria-valuetext", "50kW");
+  // The first step covering this seed’s forecast peak is 60 kW.
+  expect(slider).toHaveAttribute("aria-valuetext", "60kW");
   fireEvent.change(slider, { target: { value: "-14" } });
   expect(slider).toHaveAttribute("aria-valuetext", "50kW");
   fireEvent.click(
@@ -398,7 +398,7 @@ it("buys the early 750 kW hydro site without expanding the steam size range", ()
   );
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("max", "-5");
-  expect(slider).toHaveAttribute("aria-valuetext", "50kW");
+  expect(slider).toHaveAttribute("aria-valuetext", "60kW");
   fireEvent.click(
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   );
@@ -1979,6 +1979,22 @@ it("opens at the fleet average and remembers the player's chosen generator size"
   expect(screen.getByRole("slider")).toHaveAccessibleName(/30MW/);
 });
 
+it.each([1902, 1942])(
+  "sizes a %i order from expected demand even with a smaller inherited fleet",
+  (year) => {
+    const game = createGame({ scenarioId: 117, seed: 611 });
+    game.date = getDateFromMinute((year - 1882) * 12 * MINUTES_PER_MONTH, 1882);
+    game.campaign!.peakMW = 1.2;
+    render(
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2MW");
+  },
+);
 it("opens late campaign construction near inherited demand and remembers later size choices", () => {
   const game = createGame({ scenarioId: 117, seed: 611 });
   const offset = (1962 - 1882) * 12 * MINUTES_PER_MONTH;
@@ -2396,4 +2412,34 @@ it("inspects one month across every Build chart and keeps its day profile when r
   fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowRight" });
   expect(day()).toHaveTextContent("Nov day");
   expect(bars()).toEqual(november);
+});
+
+it("refreshes the opening order after a CEO handover on a mounted catalog", () => {
+  const first = createGame({ scenarioId: 117, seed: 611 });
+  const minute = 20 * 12 * MINUTES_PER_MONTH;
+  const next = {
+    ...first,
+    scenarioId: 118,
+    date: getDateFromMinute(minute, 1882),
+    timeline: first.timeline.map((t) => ({ ...t, minute: t.minute + minute })),
+    campaign: {
+      ...first.campaign!,
+      generationIndex: 1,
+      termStartMonth: 240,
+      peakMW: 1.2,
+    },
+  };
+  const memory = new Map<string, unknown>();
+  const catalog = (game: typeof first) => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>
+  );
+  const { rerender } = render(catalog(first));
+  rerender(catalog(next));
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2MW");
 });

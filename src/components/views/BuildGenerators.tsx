@@ -26,6 +26,7 @@ import {
 import * as React from "react";
 import {
   useBuildSize,
+  generatorSizeKey,
   useToolState,
   useToolScroll,
 } from "../base/GameToolMemory";
@@ -122,6 +123,7 @@ import { useUnits } from "../base/UnitsContext";
 import BuildOptionCard from "../base/BuildOptionCard";
 import {
   averageBuildSize,
+  forecastOrderTick,
   buildSizeOptions,
   largestAffordableBuildSize,
   sliderTickToW,
@@ -1351,24 +1353,15 @@ function BuildGenerators(props: Props): React.JSX.Element {
     [],
   );
   const [sliderTick, setSliderTick, exactSizes, setExactSizes] = useBuildSize(
-    memoryKey,
+    generatorSizeKey(memoryKey, game.campaign?.generationIndex),
     () =>
-      onPickSite
-        ? legacyBounds
-          ? wToSliderTick(legacyBounds.defaultW)
-          : 10
-        : baseClampSizeTick(
-            wToSliderTick(
-              // The campaign opens at its default: the small first plant says nothing
-              // about the next order, and late terms outgrow their inherited average.
-              legacyBounds && (game.date.year < 1902 || game.date.year >= 1942)
-                ? legacyBounds.defaultW
-                : game.facilities.length
-                  ? averageBuildSize(game.facilities, false)
-                  : (legacyBounds?.defaultW ??
-                    averageBuildSize(game.facilities, false)),
+      legacyBounds
+        ? forecastOrderTick(game, legacyBounds)
+        : onPickSite
+          ? 10
+          : baseClampSizeTick(
+              wToSliderTick(averageBuildSize(game.facilities, false)),
             ),
-          ),
     tileId,
     clearProjectHydroSize,
   );

@@ -114,7 +114,8 @@ test("production Hydro data retains every gameplay field and skips site and inve
   const config = productionCompression(createConfig("production"));
   const file = require.resolve("../../src/data/HydroSiteCatalogue.json");
   const rule = config.module.rules.find(({ test }) => test?.test(file));
-  assert.ok(rule?.parser?.parse);
+  assert.equal(rule?.type, "javascript/auto");
+  const load = require(rule.loader);
   assert.equal(
     rule.test.test(file.replace("HydroSiteCatalogue", "RegionalTerrain")),
     false,
@@ -124,7 +125,10 @@ test("production Hydro data retains every gameplay field and skips site and inve
   Object.values(catalogue.inventories)[0].futureGameplayField = {
     capacity: 42,
   };
-  const shipped = rule.parser.parse(JSON.stringify(catalogue));
+  catalogue.sites[0].futureSiteField = true;
+  const module = {};
+  vm.runInNewContext(load(JSON.stringify(catalogue)), { module });
+  const shipped = structuredClone(module.exports);
   const inventories = {};
   for (const [id, { researchDisposition, ...gameplay }] of Object.entries(
     catalogue.inventories,
@@ -137,15 +141,20 @@ test("production Hydro data retains every gameplay field and skips site and inve
     );
     inventories[id] = gameplay;
   }
+  const { metadata, ...gameplayCatalogue } = catalogue;
+  assert.ok(metadata);
   assert.deepEqual(shipped, {
-    ...catalogue,
+    ...gameplayCatalogue,
     inventories,
-    sites: catalogue.sites.map(({ id, name, maxPeakW, lat, lon }) => ({
-      id,
-      name,
-      maxPeakW,
-      lat,
-      lon,
-    })),
+    sites: catalogue.sites.map(
+      ({ id, name, maxPeakW, lat, lon, futureSiteField }) => ({
+        ...(futureSiteField ? { futureSiteField } : {}),
+        id,
+        name,
+        maxPeakW,
+        lat,
+        lon,
+      }),
+    ),
   });
 });

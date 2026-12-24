@@ -120,8 +120,8 @@ test("California players can build and understand an intertie @phone @minimum-ph
     .first()
     .click();
   const review = page.getByRole("dialog");
-  await expect(review).toContainText("$13.5M now + ");
-  await expect(review.getByText(/^\$13\.5M now \+ /)).toContainText("/mo");
+  await expect(review).toContainText("$11.5M now + ");
+  await expect(review.getByText(/^\$11\.5M now \+ /)).toContainText("/mo");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Take loan" })

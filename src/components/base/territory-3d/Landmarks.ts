@@ -68,7 +68,13 @@ export function mapLandmarks(
     if (!site) continue;
     const [dq, dr] = site.offset;
     const tile = tiles.find((t) => t.q === q + dq && t.r === r + dr);
-    if (!tile || tile.city || !compatible(site.setting, tile, tiles)) continue;
+    if (
+      !tile ||
+      tile.landmarkCity !== city.name ||
+      tile.city ||
+      !compatible(site.setting, tile, tiles)
+    )
+      continue;
     const model = models.get(site) ?? buildSite(site);
     models.set(site, model);
     landmarks.set(tile.id, model);

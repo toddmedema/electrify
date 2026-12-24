@@ -626,6 +626,11 @@ describe("SaveGame", () => {
       expect(parseSave(corrupt)).toBeNull();
     }
 
+    const future = JSON.parse(JSON.stringify(save));
+    future.game.transmission.lines[0].minuteCreated =
+      future.game.date.minute + 1;
+    expect(parseSave(future) === null).toBe(true);
+
     const wrongCapacity = JSON.parse(JSON.stringify(save));
     wrongCapacity.game.transmission.lines[0].capacityW = 1;
     expect(parseSave(wrongCapacity)).toBeNull();

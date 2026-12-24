@@ -1526,6 +1526,15 @@ export function getScenario(
   );
 }
 
+/** A built-in scenario's authored data. A custom or modded copy never inherits it. */
+export function authoredScenario(
+  game: Partial<Pick<GameType, "scenarioId" | "customScenario">>,
+): ScenarioType | undefined {
+  return game.customScenario || game.scenarioId === undefined
+    ? undefined
+    : getScenario(game.scenarioId);
+}
+
 /** Resolve the authored behavior of the current step without coupling callers to its index. */
 export function getTutorialStep(
   game: Pick<GameType, "scenarioId" | "customScenario" | "tutorialStep">,

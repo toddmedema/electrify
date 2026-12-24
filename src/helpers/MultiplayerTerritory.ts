@@ -1,8 +1,11 @@
+import { feederFactor } from "./Territories";
+import { getMonthYearFromMinute } from "./DateTime";
 import {
   quoteRoute,
   connectionRoutes,
   type ConnectionRoute,
 } from "./ConnectionRoutes";
+import { visibleLandmarkCity } from "../data/LandmarkNames";
 import { compatible, landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import {
@@ -1079,6 +1082,11 @@ const damTiles = new WeakMap<InheritedDam, BoardTile>();
 
 /** An inherited dam's plot can rebuild that dam even on older shared boards. */
 function withInheritedDam(game: GameType, tile: BoardTile): BoardTile {
+  if (
+    tile.landmarkCity &&
+    !visibleLandmarkCity(tile.landmarkCity, game.date.year)
+  )
+    tile = { ...tile, landmarkCity: undefined };
   const dam = game.multiplayer?.territorial?.inheritedDams?.find(
     ({ tileId }) => tileId === tile.id,
   );
@@ -1164,9 +1172,12 @@ function quoteClaim(
   const duration = game.multiplayer?.buildingStartingGrid
     ? 0
     : tileConnectionDuration(game.difficulty);
+  const factor = feederFactor(
+    getMonthYearFromMinute(game.date.minute, game.startingYear).year,
+  );
   return {
     ...quoteRoute(route, game.date.minute, duration, (tileId) => ({
-      price: claimPrice[tileAt(tileId)!.terrain],
+      price: claimPrice[tileAt(tileId)!.terrain] * factor,
     })),
     territorial: true as const,
   };
@@ -1211,7 +1222,11 @@ export function validClaimStep(
   if (
     !tile ||
     !multiplayerTerritoryClaimable(tile) ||
-    claimPrice[tile.terrain] !== receipt.price
+    claimPrice[tile.terrain] *
+      feederFactor(
+        getMonthYearFromMinute(receipt.minute, game.startingYear).year,
+      ) !==
+      receipt.price
   )
     return false;
   const owned = new Set(multiplayerOwnedTileIds(game));

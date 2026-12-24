@@ -589,11 +589,9 @@ export function validScenarioRuleState(game: GameType): boolean {
       return false;
   }
   for (const event of definitions) {
-    // Older saves have no activation for events added after the run began.
+    // The forecasting tutorial restores this activation on resume.
     const predatesEvent =
-      (event.key === FORECASTING_HEAT_WAVE_KEY ||
-        (event.key === "story:117:legacy-generation-1:workshop-growth" &&
-          (game.scoreVersionAtStart ?? 2) < 4)) &&
+      event.key === FORECASTING_HEAT_WAVE_KEY &&
       !game.worldEvents.checkedKeys.includes(event.key) &&
       !game.reportedEventKeys.includes(event.key);
     if (
