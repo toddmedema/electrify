@@ -443,10 +443,8 @@ export default function Manual(props: Props): React.JSX.Element {
         {matches.length === 0 && (
           <div className="manual-empty" role="status">
             <Typography variant="body1">
-              No entries match "{searchTerm}".
-            </Typography>
-            <Typography variant="body2">
-              Missing something? <a href={FEEDBACK_URL}>Let us know</a>.
+              No entries match "{searchTerm}" — try fewer words or{" "}
+              <a href={FEEDBACK_URL}>let us know</a>.
             </Typography>
           </div>
         )}

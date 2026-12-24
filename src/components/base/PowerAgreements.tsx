@@ -19,6 +19,7 @@ import {
   utilityOwnedAt,
 } from "../../helpers/PowerAgreements";
 import { formatNumber, formatPercent, formatWatts } from "../../helpers/Format";
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
   adjacentMarketPricePerMWh,
@@ -41,6 +42,7 @@ import { gameUtilityBranding } from "../../helpers/UtilityBranding";
 import { marketUtility } from "../../helpers/UtilityMarket";
 import {
   agreementMarketFor,
+  regionalContractEndMinute,
   REGIONAL_CONTRACT_PRODUCTS,
   type RegionalContractProduct,
 } from "../../helpers/RegionalPowerContracts";
@@ -294,6 +296,22 @@ function ActiveAgreementDetails({
   );
 }
 
+function noOffersMessage(game: GameType) {
+  if (!game.regionalContracts) return "Check back later for new offers.";
+  if (
+    regionalContractEndMinute(game) - game.date.minute <
+    12 * MINUTES_PER_MONTH
+  )
+    return "New agreements require at least a year left in your term.";
+  const lines = game.transmission?.lines ?? [];
+  if (!lines.length) return "Build an intertie to see offers.";
+  if (lines.every((line) => line.yearsToBuildLeft > 0))
+    return "Check for offers when your next intertie opens.";
+  if (!lines.some((line) => line.yearsToBuildLeft <= 0 && !line.paused))
+    return "Resume an intertie in Fleet to check for offers.";
+  return "Check back later for new offers.";
+}
+
 export default function PowerAgreements({
   game,
   line,
@@ -534,7 +552,9 @@ export default function PowerAgreements({
           })}
           {!active.length && (
             <Typography color="textSecondary" variant="body2">
-              No active agreements.
+              {offers.length
+                ? "Review an offer below to start an agreement."
+                : "No active agreements."}
             </Typography>
           )}
         </div>
@@ -598,12 +618,7 @@ export default function PowerAgreements({
           ))}
           {!offers.length && (
             <Typography color="textSecondary" variant="body2">
-              {game.regionalContracts &&
-              !game.transmission?.lines.some(
-                (line) => line.yearsToBuildLeft <= 0 && !line.paused,
-              )
-                ? "Build or resume an intertie to see offers."
-                : "No offers right now."}
+              {noOffersMessage(game)}
             </Typography>
           )}
         </div>

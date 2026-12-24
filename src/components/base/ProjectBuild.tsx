@@ -436,8 +436,7 @@ export default function ProjectBuild({
             )}
             {!siteSelected && compatibleSites === 0 && (
               <Alert severity="info">
-                No compatible sites are available for this project. Change the
-                technology or size.
+                Try a different technology or size to find a compatible site.
               </Alert>
             )}
             {siteSelected && !ready && (

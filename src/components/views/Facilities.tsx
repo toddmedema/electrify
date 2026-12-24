@@ -1503,7 +1503,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     variant="body2"
                     style={{ textAlign: "center", marginTop: "12px" }}
                   >
-                    Choose Build to add a generator or storage.
+                    Open Build to add a generator or storage.
                   </Typography>
                 )}
                 {powerContracts && game.transmission && (

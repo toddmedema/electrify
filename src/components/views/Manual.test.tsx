@@ -203,7 +203,7 @@ describe("Manual", () => {
     expect(
       screen.getByText(/No entries match "hydrogen fuel cells"/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Let us know" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /let us know/i })).toHaveAttribute(
       "href",
       "https://forms.gle/nSpkVzcFcXMQMMgb9",
     );

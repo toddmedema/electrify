@@ -539,7 +539,7 @@ export default function LocationPicker({
             fail(
               unavailable.current
                 ? INTERNET_REQUIRED
-                : "No nearby location could be found. Search for a city or use the map.",
+                : "Search for a city or use the map to choose another location.",
             );
             return;
           }

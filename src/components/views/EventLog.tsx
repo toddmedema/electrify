@@ -9,6 +9,7 @@ import {
   MenuItem,
   Typography,
 } from "@mui/material";
+import EmptyResults from "../base/EmptyResults";
 import { Tooltip } from "../base/ThemedTooltip";
 import AppIcon from "../base/AppIcon";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -61,7 +62,7 @@ const EVENT_HISTORY_FILTERS: {
   label: string;
   // Matches the glyph the filter's rows show, so the menu previews what it keeps
   concept: ConceptNameType;
-  emptyMessage?: string;
+  emptyMessage: string;
   kinds: GameEventKindType[];
 }[] = [
   {
@@ -332,6 +333,9 @@ export default function EventLog(props: Props): React.JSX.Element {
   React.useEffect(() => {
     setStorageKeyValue("eventHistoryFilters", historyFilters);
   }, [historyFilters]);
+  const filterButton = React.useRef<HTMLButtonElement>(null);
+  const showAllEvents = () =>
+    setHistoryFilters(EVENT_HISTORY_FILTERS.map((filter) => filter.value));
   const [filterAnchor, setFilterAnchor] = React.useState<HTMLElement | null>(
     null,
   );
@@ -566,6 +570,7 @@ export default function EventLog(props: Props): React.JSX.Element {
               >
                 <Button
                   id="eventHistoryFilterButton"
+                  ref={filterButton}
                   className="eventLogSectionAction"
                   size="small"
                   onClick={(event) => setFilterAnchor(event.currentTarget)}
@@ -603,13 +608,7 @@ export default function EventLog(props: Props): React.JSX.Element {
                   },
                 }}
               >
-                <MenuItem
-                  onClick={() =>
-                    setHistoryFilters(
-                      EVENT_HISTORY_FILTERS.map((filter) => filter.value),
-                    )
-                  }
-                >
+                <MenuItem onClick={showAllEvents}>
                   <ListItemIcon className="eventHistoryFilterCheck" />
                   <ListItemIcon />
                   <ListItemText>Show all events</ListItemText>
@@ -661,17 +660,22 @@ export default function EventLog(props: Props): React.JSX.Element {
               </Typography>
             )}
             {events.length > 0 && visibleEvents.length === 0 && (
-              <Typography
-                className="eventLogEmpty"
-                variant="body2"
-                color="textSecondary"
-              >
-                {activeFilters.length === 0
-                  ? "Select an event type to show its history."
-                  : activeFilters.length === 1
-                    ? activeFilters[0].emptyMessage
-                    : "No events match the selected types yet."}
-              </Typography>
+              <div className="eventLogEmpty">
+                <EmptyResults
+                  message={
+                    activeFilters.length === 0
+                      ? "Select an event type to show its history."
+                      : activeFilters.length === 1
+                        ? activeFilters[0].emptyMessage
+                        : "No events match the selected types yet."
+                  }
+                  action="Show all events"
+                  onReset={() => {
+                    showAllEvents();
+                    filterButton.current?.focus();
+                  }}
+                />
+              </div>
             )}
             {showBlackoutSummary && (
               <section
