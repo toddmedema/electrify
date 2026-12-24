@@ -29,6 +29,7 @@ import type {
 import type { InstalledMod } from "../src/mods/Types";
 import type { LobbyState } from "../src/multiplayer/SessionTransport";
 import { editSavedGame, readSavedGame, readSaveRecords } from "./save-fixture";
+import { holdTopBarForecast, releaseTopBarForecast } from "./top-bar-forecast";
 
 const test = base.extend<{ initialInterfaceScale: string | undefined }>({
   initialInterfaceScale: [undefined, { option: true }],
@@ -1932,6 +1933,7 @@ test.describe(() => {
 });
 
 async function cycleTools(page: Page, floating: boolean) {
+  if (floating) await holdTopBarForecast(page);
   await page.goto("/?scenario=116");
   if (!floating)
     await expect(page.locator("html")).toHaveAttribute(
@@ -1960,11 +1962,24 @@ async function cycleTools(page: Page, floating: boolean) {
   if (floating) {
     const bounds = () =>
       firstPanel.evaluate((panel) => panel.getAttribute("style"));
+    const notice = page
+      .locator("#appbar .missionRiskText")
+      .filter({ hasText: /Upcoming:|Next:/ });
+    await expect(notice).toHaveCount(0);
     const originalBounds = await bounds();
+    await releaseTopBarForecast(page);
+    await expect(notice).toBeVisible();
     await input(page, "down");
     await expect(title).not.toBeFocused();
     await expect(firstPanel.locator(":focus")).toHaveCount(1);
-    expect(await bounds()).toBe(originalBounds);
+    const step = "Fleet bounds stay fixed when the notice arrives";
+    await test.step(step, async () => {
+      expect(await bounds()).toBe(originalBounds);
+      await test.info().attach(`repair-proof:${step}`, {
+        body: "passed",
+        contentType: "text/plain",
+      });
+    });
   }
   const fleetRows = firstPanel.locator(".facilityRow");
   await fleetRows.first().locator(".facilityDisclosure").click();
