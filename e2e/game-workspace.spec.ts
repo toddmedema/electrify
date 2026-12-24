@@ -68,6 +68,13 @@ for (const [width, padding, available] of [
     });
     await expect(pause).toHaveAttribute("aria-pressed", "true");
     await expect(ultra).toHaveCount(available ? 1 : 0);
+    const arrows = page.locator(
+      '#speedChangeButtons button[aria-label$=" speed"] svg',
+    );
+    await expect(arrows).toHaveCount(available ? 4 : 3);
+    for (const arrow of await arrows.all()) {
+      await expect(arrow).toHaveCSS("height", "24px");
+    }
     await page.keyboard.press("4");
     await expect(available ? ultra : pause).toHaveAttribute(
       "aria-pressed",
