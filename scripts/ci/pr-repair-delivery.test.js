@@ -115,6 +115,23 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     "the lease leaves a concurrent change untouched",
   );
   git("--git-dir", remote, "update-ref", "refs/heads/pr", head);
+  // A rewrite can also race bundle import without changing the branch name.
+  reads = 0;
+  await assert.rejects(
+    send(async () => {
+      if (++reads === 2)
+        git(
+          "--git-dir",
+          remote,
+          "update-ref",
+          "refs/heads/master",
+          previousBase,
+        );
+      return pull;
+    })(update),
+    /no longer contains the repair base/,
+  );
+  assert.equal(remoteHead(), head);
   // A rewritten base that dropped the repair's base blocks delivery.
   git("--git-dir", remote, "update-ref", "refs/heads/master", previousBase);
   await assert.rejects(send()(update), /no longer contains the repair base/);

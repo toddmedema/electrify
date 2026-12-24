@@ -1181,11 +1181,15 @@ test("a candidate whose base was rewritten is repaired again, not stranded", asy
     metadata: posts[0].body.metadata,
   });
   const base = "d".repeat(40);
+  const rewritten = async () => {
+    throw new RepairBaseGoneError();
+  };
+  // The first wake still has the old digest when the writer sees the rewrite.
+  await dispatch({ deliver: rewritten });
+  assert.equal(posts.length, 1);
   await dispatch({
     records: [{ ...record, base }],
-    deliver: async () => {
-      throw new RepairBaseGoneError();
-    },
+    deliver: rewritten,
   });
   assert.equal(posts.length, 2);
   assert.equal(posts[1].body.metadata.base, base);
