@@ -134,21 +134,16 @@
   min-height: 2.5rem;
   box-sizing: border-box;
   padding: 8px 16px;
-  font-size: var(--font-size-body2);
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--font-color-faded);
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-emphasis);
+  line-height: 1.4;
+  color: var(--font-color-primary);
 }
 .facilitySectionLabel > .facilitySectionFlow {
   font-size: var(--font-size-caption);
   font-weight: 400;
-  color: var(--font-color-faded);
 }
-.facilities .facilitySectionLabel > .facilitySectionTitle {
-  flex-shrink: 0;
-}
-.facilities .fleetAgreementsHeading {
+.facilities .facilitySectionLabel:not(.facilityDispatchSelecting) {
   flex-wrap: wrap;
 }
 .facilityRowHeader {

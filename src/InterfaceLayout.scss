@@ -73,9 +73,20 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   }
   .gameToolHeader {
     min-height: 2.75rem;
-    padding: 0 0.5rem 0 1rem;
-    h2 {
-      font-size: 1.125rem;
+    padding-block: 0;
+
+    // Keep the text at its chosen scale. In a narrow sheet, give it the
+    // decorative icon's space before splitting a tool name across lines.
+    .gameToolTitle {
+      container: tool-title / inline-size;
+    }
+    @container tool-title (max-width: 9rem) {
+      .gameToolTitleIcon {
+        display: none;
+      }
+    }
+    .MuiIconButton-root {
+      max-width: 64px;
     }
   }
   .chartLegend {

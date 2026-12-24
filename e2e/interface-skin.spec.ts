@@ -201,3 +201,74 @@ weatherRequestTest(
     await expect(page.locator("#appbar:visible")).toBeVisible();
   },
 );
+
+test("game tools share a section hierarchy and text inset @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const sections = {
+    Fleet: ".facilityDispatchHeader",
+    Agreements: ".powerAgreementSection > h3, .availableInterties > h3",
+    Programs: ".programsPricingHeader h3, .customerProgramSection > h3",
+    Insights: ".insightsTrackHeader > h3",
+    Events: ".eventLogSectionHeader > h3",
+    Scenario: "#scenario-goals-title",
+  };
+  for (const [name, selector] of Object.entries(sections)) {
+    const pane = page.getByRole("region", { name, exact: true });
+    await openPane(pane, page.getByRole("button", { name, exact: true }));
+    const headings = pane.locator(selector);
+    await expect(headings.first()).toBeVisible();
+    const readings = await headings.evaluateAll((elements) =>
+      elements.map((heading) => {
+        const title = heading
+          .closest(".gameToolPanel")!
+          .querySelector(".gameToolTitle")!;
+        const style = getComputedStyle(heading);
+        return {
+          size: style.fontSize,
+          weight: style.fontWeight,
+          inset: Math.round(
+            heading.getBoundingClientRect().left +
+              parseFloat(style.paddingLeft) -
+              title.getBoundingClientRect().left,
+          ),
+        };
+      }),
+    );
+    for (const reading of readings) {
+      expect
+        .soft(reading, name)
+        .toEqual({ size: "16px", weight: "600", inset: 0 });
+    }
+  }
+});
+
+test("enlarged tool titles keep their scale beside Close @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  await openPane(
+    pane,
+    page.getByRole("button", { name: "Agreements", exact: true }),
+  );
+  const title = pane.getByRole("heading", { name: "Agreements", exact: true });
+  await expect(title).toBeVisible();
+  const line = await title.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      size: style.fontSize,
+      height: el.clientHeight,
+      line: parseFloat(style.lineHeight),
+    };
+  });
+  expect.soft(line.size).toBe("40px");
+  expect(line.height).toBeLessThanOrEqual(line.line + 1);
+  await expect(
+    pane.getByRole("button", { name: "Close Agreements" }),
+  ).toBeInViewport();
+});

@@ -41,12 +41,6 @@
   padding: 0 $space-4;
   background: var(--console-finish) var(--bg-raised);
   box-shadow: inset 0 -1px var(--border-subtle);
-
-  h3 {
-    margin: 0;
-    font-size: var(--font-size-body2);
-    font-weight: var(--font-weight-emphasis);
-  }
 }
 
 // Text buttons in a section header line their label up with the rows' right edge.

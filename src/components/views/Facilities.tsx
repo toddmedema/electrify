@@ -1386,7 +1386,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                   component="div"
                   id="dispatch-order"
                   className={`facilitySectionLabel facilityDispatchHeader${selectionMode || selectionCount > 1 ? " facilityDispatchSelecting" : ""}`}
-                  variant="overline"
+                  variant="subtitle2"
                 >
                   <span className="facilitySectionTitle">Plants & storage</span>
                   {selectionEnabled && (selectionMode || selectionCount > 1) ? (

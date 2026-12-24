@@ -472,6 +472,15 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   }
   .insights .insightsTrackHeader {
     padding-block: 0;
+
+    > h3 {
+      white-space: normal;
+      overflow-wrap: anywhere;
+
+      .manual-link {
+        max-width: 100%;
+      }
+    }
   }
 }
 

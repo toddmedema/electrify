@@ -19,12 +19,12 @@
   table-layout: fixed;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
-  font-size: 0.875rem;
+  font-size: var(--font-size-body2);
   line-height: 1.35;
 
   th,
   td {
-    padding: 8px 6px;
+    padding: 8px 4px;
     border-bottom: 1px solid var(--border-subtle);
   }
 
@@ -32,7 +32,7 @@
     background: var(--bg-raised);
 
     th {
-      font-size: 0.8125rem;
+      font-size: var(--font-size-caption);
     }
   }
 
@@ -50,7 +50,7 @@
 
   th {
     text-align: left;
-    font-weight: 550;
+    font-weight: var(--font-weight-emphasis);
   }
 
   thead th,
@@ -76,7 +76,7 @@
   }
 
   .insightsFinanceExpense > th {
-    padding-left: 14px;
+    padding-left: 12px;
     font-weight: 400;
     color: var(--font-color-faded);
   }
@@ -97,9 +97,9 @@
 
 .insightsFinancePeriod {
   display: block;
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--font-color-faded);
-  font-size: 0.75rem;
+  font-size: var(--font-size-caption-sm);
   font-weight: 400;
 }
 
