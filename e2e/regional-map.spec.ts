@@ -78,9 +78,9 @@ test("starts a Bengaluru map by searching for Bangalore @phone @minimum-phone", 
   );
 });
 
-test("builds a named off-map hydro project and saves its dam identity @minimum-phone", async ({
+test("builds a named hydro project and saves its dam identity @minimum-phone", async ({
   page,
-}) => {
+}, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startRegionalGame(page);
   const build = await openBuild(page);
@@ -89,26 +89,19 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     .getByRole("button", { name: /^(Choose sites for|Select site for) Hydro$/ })
     .click();
   const project = page.getByRole("dialog", {
-    name: "20MW Hydro",
+    name: "20MW Hydro + Connection",
     exact: true,
   });
-  const offMap = project.getByRole("button", {
-    name: "Off-map hydro sites",
-    exact: true,
-  });
-  await expect(offMap).toHaveAttribute("aria-expanded", "false");
-  await offMap.click();
-  const unionValley = project.getByRole("button", {
-    name: "Union Valley 40MW max",
-    exact: true,
-  });
-  await unionValley.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() =>
-      project.locator(".projectCandidateScroll").evaluate((el) => el.scrollTop),
-    )
-    .toBeGreaterThan(0);
-  await unionValley.click();
+  const before = (await readSavedGame(page))!;
+  loadSimData(before.location);
+  const unionValley = regionalMapViews(before).find(
+    (view) => view.tile.hydroSiteId === "union-valley-us",
+  )!.tile;
+  const route = regionalConnectionQuotes(before).get(unionValley.id)!;
+  await selectTerritoryMapTile(page, unionValley, regionalMap(page));
+  await expect(project.locator(".projectSiteEstimate")).toContainText(
+    "to connect " + route.purchases.length + " tile",
+  );
   await expect(
     project.getByRole("columnheader", { name: "Cash", exact: true }),
   ).toBeInViewport({ ratio: 1 });
@@ -125,11 +118,19 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     project.getByRole("button", { name: "Choose another site", exact: true }),
   ).toHaveCount(0);
   await expect(
-    project.getByRole("heading", { name: "20MW Hydro" }),
+    project.getByRole("heading", { name: "20MW Hydro + Connection" }),
   ).toBeFocused();
   await expect(
     project.getByRole("table", { name: "Cash and loan comparison" }),
   ).toBeVisible();
+  if (process.env.REVIEW_SCREENSHOT_DIR) {
+    await page.mouse.move(0, 0);
+    await expect(project.getByText(/Estimating this choice/)).toBeHidden();
+  }
+  await reviewScreenshot(project, {
+    path: info.outputPath("dam-price.png"),
+    animations: "disabled",
+  });
   await project.getByRole("button", { name: "Cash", exact: true }).click();
   await expect(project).toHaveCount(0);
   await waitForSavedGame(
@@ -139,10 +140,28 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
         (facility) =>
           facility.hydroSiteId === "union-valley-us" &&
           facility.peakW === 20e6 &&
-          facility.tileId === undefined,
+          facility.tileId === unionValley.id,
       ),
-    "the saved off-map plant uses Union Valley without claiming a map tile",
+    "the saved plant occupies Union Valley",
   );
+  const views = regionalMapViews((await readSavedGame(page))!);
+  for (const { tileId } of route.purchases) {
+    const { tile } = views.find((v) => v.tile.id === tileId)!;
+    const target = await panToTerritoryMapTile(page, tile, regionalMap(page));
+    await expect(target).toHaveAttribute("data-owner", "you");
+  }
+  if (process.env.REVIEW_SCREENSHOT_DIR) {
+    await expect(
+      page.getByText(/Connection and Hydro construction started/),
+    ).toBeHidden();
+    await regionalMap(page).locator(".territoryMapViewport").hover();
+    await page.mouse.wheel(0, 1500);
+    await page.mouse.move(0, 0);
+    await reviewScreenshot(page, {
+      path: info.outputPath("dam-route.png"),
+      animations: "disabled",
+    });
+  }
 });
 
 test("the facility card balances its actions and aligns expanded sections", async ({
@@ -316,8 +335,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const layers = map.getByRole("button", { name: "Map layers" });
   await expect(layers).toBeInViewport();
   const before = (await readSavedGame(page))!;
+  // A neighbor of the grid keeps the city near enough to focus afterward.
   const connectionSite = regionalMapViews(before).find(
-    ({ tile, connectable, owned }) => connectable && !owned && !tile.city,
+    ({ tile, route, owned }) =>
+      route?.tileIds.length === 1 && !owned && !tile.city,
   )!.tile;
   await selectTerritoryMapTile(page, connectionSite, map);
   const surface = page.locator(".tileWorkspaceSurface");
@@ -606,7 +627,7 @@ test("Build offers adjacent regional land with the connection price included", a
     .click();
   const project = page.getByRole("dialog", { name: "1MW Solar" });
   const tile = regionalMap(page)
-    .locator('[data-project-site="connection"]')
+    .getByRole("button", { name: /Connection included · 1 tile ·/ })
     .first();
   await expect(tile).toHaveAccessibleName(
     /Total project cost.*Connection included/,
@@ -703,6 +724,18 @@ test("the regional Build dock selects a real site and saves the chosen construct
     toast.x >= bounds.x + bounds.width || toast.y >= bounds.y + bounds.height,
   ).toBe(true);
   await expect(approval).toBeVisible();
+  const viewEvents = approval.getByRole("button", { name: "View events" });
+  await expect(viewEvents.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(viewEvents).toHaveAccessibleDescription(
+    /Construction started: solar plant/,
+  );
+  await expect(approval.getByText("View events", { exact: true })).toHaveCount(
+    0,
+  );
+  await reviewScreenshot(approval, {
+    path: info.outputPath("construction-receipt-eye.png"),
+    animations: "disabled",
+  });
   if (info.project.use.hasTouch) {
     // The phone notification has no close button; swipe the message as a player would.
     const message = approval.getByText(/Construction started: solar plant/);

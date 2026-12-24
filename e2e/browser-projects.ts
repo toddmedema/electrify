@@ -56,6 +56,7 @@ const phone = {
     "chart-touch",
     "contextual-learning",
     "facility-selection",
+    "plant-overhaul",
     "game-workspace",
     "grid-status",
 
@@ -95,6 +96,7 @@ const minimumPhone = {
     "modal-layout",
     "multiline-text",
     "project-build",
+    "plant-overhaul",
     "regional-contracts",
     "regional-map",
     "save-resume",

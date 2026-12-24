@@ -15,7 +15,6 @@ import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
 import { getHydroAvailability } from "../../data/HydroSites";
 import {
   regionalMapViews,
-  regionalOffMapHydroSites,
   regionalProjectSites,
 } from "../../helpers/RegionalMap";
 import { LEGACY_CAMPAIGN_ID } from "../../data/LegacyCampaign";
@@ -35,10 +34,17 @@ import {
 import { formatPurchasePrice } from "../../helpers/Format";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { tileFitsFacility } from "../../helpers/TerritoryTiles";
+import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
+import { applyCommand, createWorld, roomView } from "../../multiplayer/World";
+import { facilityConstructionReview } from "../../helpers/FacilityConstructionReview";
+import * as ConnectionRoutes from "../../helpers/ConnectionRoutes";
 
 import {
   createMultiplayerTerritory,
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuote,
+  multiplayerClaimQuotes,
+  multiplayerClaimRoutes,
+  multiplayerOwnedTileIds,
   multiplayerTerritoryTile,
 } from "../../helpers/MultiplayerTerritory";
 
@@ -151,12 +157,11 @@ it("shows the full storage description only in Advanced", () => {
   expect(preview.getByText(battery.description)).toBeVisible();
 });
 
-it("can plan Hydro from the rail when all available dams are off the map", () => {
+it("can plan Hydro from the rail at a named reservoir", () => {
   const { game, onProject } = show(undefined, undefined, undefined, 100);
   const project = { name: "Hydro", fuel: "Hydro" as const, peakW: 20e6 };
-  expect(regionalProjectSites(regionalMapViews(game), project)).toHaveLength(0);
-  expect(regionalOffMapHydroSites(game)).toContainEqual(
-    expect.objectContaining({ id: "union-valley-us", maxPeakW: 40e6 }),
+  expect(regionalProjectSites(regionalMapViews(game), project)).toContainEqual(
+    expect.objectContaining({ hydroSiteId: "union-valley-us", maxPeakW: 40e6 }),
   );
   const choose = screen.getByRole("button", { name: "Choose sites for Hydro" });
   expect(choose).toBeEnabled();
@@ -330,6 +335,130 @@ function prepareTerritorialGame(game: GameType, buildingStartingGrid?: true) {
   return game.multiplayer.territorial!;
 }
 
+it("routes the co-op board a few times per render, not once per priced site", () => {
+  const routing = jest.spyOn(ConnectionRoutes, "connectionRoutes");
+  show(undefined, (game) => {
+    prepareTerritorialGame(game);
+  });
+  expect(routing.mock.calls.length).toBeLessThan(10);
+  routing.mockRestore();
+});
+
+it("enables offshore wind at the cheapest legal setup price after each claim expands the coast", () => {
+  loadSimData("SF");
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      buildStartingGrid: true,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        seed: 1,
+        startingYear: 2020,
+        cash: 2376e6,
+      },
+    },
+    coopSeats(2),
+    "board",
+    "epoch",
+  );
+  const action = (seat: string, name: string, payload: unknown) => {
+    expect(
+      applyCommand(world, seat, {
+        matchId: world.matchId,
+        epoch: world.epoch,
+        sequence: (world.sequences[seat] ?? 0) + 1,
+        command: { kind: "action", name, payload },
+      }),
+    ).toBeUndefined();
+  };
+  const claim = (seat: string, coords: string) =>
+    action(
+      seat,
+      "acquireTile",
+      multiplayerClaimQuote(roomView(world, seat).game!, `frontier:${coords}`),
+    );
+  // Occupy the near-shore plots on both grids, leaving sites on the expanding edge.
+  claim("0", "-7:4");
+  const initial = roomView(world, "0").game!;
+  const project = {
+    name: "Offshore Wind",
+    fuel: "Offshore Wind",
+    peakW: 1e9,
+    resilience: {},
+  } as const;
+  const tileId = "frontier:-2:-1";
+  const facility = projectSiteQuote(
+    initial,
+    { ...project, peakW: 5e6 },
+    tileId,
+  ).facility!;
+  action("0", "buildFacility", {
+    facility,
+    tileId,
+    financed: false,
+    reviewKey: facilityConstructionReview(initial, facility, false, tileId).key,
+  });
+  for (const coords of [
+    "-1:-1",
+    "-2:-2",
+    "1:-3",
+    "-2:1",
+    "-3:-2",
+    "-3:3",
+    "-3:4",
+    "-4:-3",
+    "-3:5",
+    "-4:6",
+  ])
+    claim("1", coords);
+
+  const game = roomView(world, "0").game!;
+  const routes = multiplayerClaimRoutes(game);
+  const sites = [
+    ...multiplayerOwnedTileIds(game),
+    ...multiplayerClaimQuotes(game).map(({ tileId }) => tileId),
+  ];
+  const minimum = Math.min(
+    ...sites.flatMap((id) => {
+      if (multiplayerTerritoryTile(game, id)?.terrain !== "ocean") return [];
+      const quote = projectSiteQuote(game, project, id, routes.get(id));
+      return quote.facility ? [projectReview(game, quote, false).required] : [];
+    }),
+  );
+  const tick = currentTick(game)!;
+  expect(tick.cash).toBeGreaterThan(minimum);
+  const memory = new Map([
+    ["project.generators.size", wToSliderTick(project.peakW)],
+  ]);
+  const onProject = jest.fn();
+  const rail = () => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <DesktopBuildRail
+        game={game}
+        busy={false}
+        focusRequest={0}
+        onProject={onProject}
+      />
+    </GameToolMemoryContext.Provider>
+  );
+  const { rerender } = render(rail());
+  const button = screen.getByRole("button", {
+    name: "Choose sites for Offshore Wind",
+  });
+  expect(button).toHaveAttribute("aria-disabled", "false");
+  fireEvent.click(button);
+  expect(onProject).toHaveBeenCalledWith(
+    expect.objectContaining({ name: project.name, peakW: project.peakW }),
+  );
+  tick.cash = minimum - 1;
+  rerender(rail());
+  expect(button).toHaveAttribute("aria-disabled", "true");
+  tick.cash = minimum;
+  rerender(rail());
+  expect(button).toHaveAttribute("aria-disabled", "false");
+});
+
 it("opens a territorial project when an owned site is cheaper than the preferred claim", () => {
   const project = { name: "Wind", fuel: "Wind", peakW: 20e6 } as const;
   let adjacentSiteId: TerritoryTileId;
@@ -355,7 +484,7 @@ it("opens a territorial project when an owned site is cheaper than the preferred
     });
     const citySite = citySiteIds.find((id) => {
       territory.startingTileIds = [territory.homeTileId, id];
-      const plains = multiplayerAdjacentClaimQuotes(game).find(({ tileId }) => {
+      const plains = multiplayerClaimQuotes(game).find(({ tileId }) => {
         const tile = multiplayerTerritoryTile(game, tileId);
         return tile?.terrain === "plains" && tileFitsFacility(tile, project);
       });
@@ -365,7 +494,7 @@ it("opens a territorial project when an owned site is cheaper than the preferred
     });
     if (!citySite)
       throw new Error("No buildable city and adjacent plains pair");
-    const claims = multiplayerAdjacentClaimQuotes(game);
+    const claims = multiplayerClaimQuotes(game);
     game.multiplayer!.tileOwners = Object.fromEntries(
       claims
         .filter(({ tileId }) => tileId !== adjacentSiteId)
@@ -407,7 +536,7 @@ it("opens a territorial project without requiring cash for default winterization
     )!;
     const project = selectProject(gas);
     if (isStorage(project)) throw new Error("Expected a gas generator");
-    const site = multiplayerAdjacentClaimQuotes(game).find(({ tileId }) =>
+    const site = multiplayerClaimQuotes(game).find(({ tileId }) =>
       Boolean(projectSiteQuote(game, project, tileId).facility),
     );
     if (!site) throw new Error("No adjacent gas site in the test board");

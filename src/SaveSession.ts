@@ -125,6 +125,7 @@ export function getSaveErrorMessage(error: unknown): string {
       case "invalid":
         return "This save cannot be opened because its contents are invalid.";
       case "incompatible":
+      case "unsupported":
         return error.message;
       default:
         return "Browser storage is unavailable. Enable storage for this site, or export your current game.";
@@ -408,13 +409,18 @@ function noteUnavailable(id: string, error: unknown, revision?: number): void {
     entry &&
     entry.revision === revision &&
     error instanceof SaveRepositoryError &&
-    (error.code === "invalid" || error.code === "missing")
+    (error.code === "invalid" ||
+      error.code === "missing" ||
+      error.code === "unsupported")
   ) {
     getStore().dispatch(
       saveUnavailable({
         id,
         revision: entry.revision,
-        message: "Save unavailable. Download its recovery data or delete it.",
+        message:
+          error.code === "unsupported"
+            ? "Earlier save format. Download its recovery data or delete it."
+            : "Save unavailable. Download its recovery data or delete it.",
       }),
     );
   }

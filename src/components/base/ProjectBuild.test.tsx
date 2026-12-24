@@ -14,6 +14,7 @@ import { TerritoryTilePurchasesProvider } from "./TerritoryTilePurchases";
 import { createGame } from "../../testing/Simulator";
 import { loadSimData } from "../../testing/SimData";
 import { currentTick } from "../../helpers/GameSelectors";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import {
   floorToTwoSignificantDigits,
   formatMoneyConcise,
@@ -40,7 +41,7 @@ import {
   coopSeats,
 } from "../../testing/MultiplayerFixtures";
 import {
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { pendingTileConnections } from "../../helpers/TerritoryConnections";
@@ -550,18 +551,15 @@ function reviewProject(
   });
   function Workspace() {
     const current = useSelector((state: { game: GameType }) => state.game);
-    const [regionalHydroSiteId, selectRegionalHydro] = React.useState<string>();
     return (
       <TerritoryTilePurchasesProvider game={current}>
         <ProjectBuild
           game={current}
           project={project}
           candidate={tileId}
-          regionalHydroSiteId={regionalHydroSiteId}
           compatibleSites={tileId ? 1 : 0}
           catalogue={false}
           onProject={() => undefined}
-          onRegionalHydroSite={selectRegionalHydro}
           onClose={() => undefined}
           onBuilt={() => undefined}
           onBusy={() => undefined}
@@ -587,7 +585,7 @@ it.each(["Solar", "Lithium Battery"])(
       "pending-project",
       "opening",
     ).grids[0];
-    const claim = multiplayerAdjacentClaimQuotes(game).find(
+    const claim = multiplayerClaimQuotes(game).find(
       ({ tileId }) =>
         "facility" in
         projectSiteQuote(
@@ -642,6 +640,48 @@ it.each(["Solar", "Lithium Battery"])(
   },
 );
 
+it("updates the remaining connection duration while a project review stays open", () => {
+  loadSimData("SF");
+  const opening = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1 },
+    coopSeats(2),
+    "pending-project",
+    "opening",
+  ).grids[0];
+  const at = (game: GameType, month: number): GameType => {
+    const minute = month * MINUTES_PER_MONTH;
+    return {
+      ...game,
+      date: getDateFromMinute(minute, game.startingYear),
+      timeline: [{ ...currentTick(opening)!, minute }],
+    };
+  };
+  const buying = at(opening, 0.25);
+  const route = multiplayerClaimQuotes(buying).find(
+    ({ purchases }) => purchases.length === 2,
+  )!;
+  // A resumed older order may have an explicit upstream delay.
+  const delayed = buying.date.minute + 4 * MINUTES_PER_MONTH;
+  const claims = route.purchases.map((step, i) =>
+    i === 0 ? step : { ...step, connectionMinute: delayed },
+  );
+  const game = at(withMultiplayerProjectClaims(buying, claims), 1);
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const target = multiplayerClaimQuotes(game).find(
+    ({ tileId, purchases, connectionMinute }) =>
+      purchases.length === 1 &&
+      connectionMinute === delayed &&
+      !!projectSiteQuote(game, project, tileId).facility,
+  )!;
+  const store = reviewProject(game, project, target.tileId);
+  const estimate = screen.getByText(/includes .* to connect 1 tile/i);
+  expect(estimate).toHaveTextContent("4 months");
+  act(() => {
+    store.dispatch(replace(at(game, 1.5)));
+  });
+  expect(estimate).toHaveTextContent("3 months");
+});
+
 it("keeps construction available while the connection is pending on a newly claimed tile", () => {
   loadSimData("SF");
   const game = createWorld(
@@ -651,7 +691,7 @@ it("keeps construction available while the connection is pending on a newly clai
     "opening",
   ).grids[0];
   const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
-  const claim = multiplayerAdjacentClaimQuotes(game).find(
+  const claim = multiplayerClaimQuotes(game).find(
     ({ tileId }) => "facility" in projectSiteQuote(game, project, tileId),
   )!;
   const owned = withMultiplayerProjectClaims(game, [claim]);
@@ -692,15 +732,11 @@ it("withholds cash when the hydro plant is too large for the named site", () => 
 
 it("keeps the dam limit in site selection and only the online date in the summary", () => {
   const game = createGame({ scenarioId: 100, seed: 931 });
-  reviewNamedHydro(game);
-  const disclosure = screen.getByRole("button", {
-    name: "Off-map hydro sites",
-  });
-  expect(disclosure).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(disclosure);
-  expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  fireEvent.click(
-    screen.getByRole("button", { name: "Union Valley 40MW max" }),
+  reviewNamedHydro(
+    game,
+    regionalMapViews(game).find(
+      (view) => view.tile.hydroSiteId === "union-valley-us",
+    )!.tile.id,
   );
   expect(screen.queryByText("Site max")).not.toBeInTheDocument();
   expect(screen.getByText("Online date")).toBeVisible();

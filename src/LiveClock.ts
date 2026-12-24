@@ -18,8 +18,6 @@ import type { AppStateType, SpeedType } from "./Types";
 import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
 import { presentMonthEnd } from "./RunEndEffects";
 import { constructionCompletionTitle } from "./helpers/BuildConsequences";
-import { facilityDestination } from "./helpers/RegionalMap";
-import { isSoloRegionalGame } from "./helpers/SoloMapVersion";
 import { openEvidence } from "./helpers/Evidence";
 import { selectTutorialActions } from "./reducers/Tutorial";
 import {
@@ -209,6 +207,7 @@ export const liveClockMiddleware: Middleware<
             runId: before.ui.evidenceRunId ?? 0,
             timeout: 6000,
             actionLabel: "View blackouts",
+            actionPlacement: "view",
             group: "fast-forward-blackout-history",
             routine: true,
             action: () => {
@@ -314,6 +313,7 @@ export const liveClockMiddleware: Middleware<
               group: BLACKOUT_NOTICE_GROUP,
               routine: true,
               actionLabel: "View blackouts",
+              actionPlacement: "view",
               action: () =>
                 api.dispatch(
                   openEvidence({
@@ -329,11 +329,6 @@ export const liveClockMiddleware: Middleware<
             ({ id }) => id === notice.facilityId,
           );
           if (!facility) return;
-          const destination = facilityDestination(
-            isSoloRegionalGame(current),
-            facility,
-            current.startingMonth,
-          );
           api.dispatch(
             snackbarOpen({
               open: true,
@@ -348,21 +343,12 @@ export const liveClockMiddleware: Middleware<
                   ? `commissioning:${notice.facilityId}`
                   : `upgrade:${notice.facilityId}`,
               routine: true,
-              actionLabel:
-                destination === "FLEET" ? "Show in Fleet" : "Show on map",
+              actionLabel: "Show on map",
+              actionPlacement: "view",
               action: () => {
                 const { card, game } = api.getState();
                 if (!game.facilities.some(({ id }) => id === notice.facilityId))
                   return;
-                if (destination === "FLEET") {
-                  api.dispatch(
-                    openEvidence({
-                      card: "FACILITIES",
-                      facilityId: facility.id,
-                    }),
-                  );
-                  return;
-                }
                 if (card.name !== "FACILITIES")
                   api.dispatch(navigate("FACILITIES"));
                 api.dispatch(

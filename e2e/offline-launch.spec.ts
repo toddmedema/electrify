@@ -246,8 +246,9 @@ test("a cold offline launch restores a paid regional connection and rejects corr
   const map = page.getByRole("region", { name: "Regional map workspace" });
   const before = (await readSavedGame(page))!;
   const site = regionalMapViews(before).find(
-    ({ tile, connectable, owned }) =>
-      connectable &&
+    ({ tile, route, owned }) =>
+      // One tile keeps the purchase to a single receipt.
+      route?.tileIds.length === 1 &&
       !owned &&
       !tile.city &&
       (regionalConnectionQuote(before, tile.id)?.price ?? Infinity) <=

@@ -1687,7 +1687,10 @@ async function ownedSite(page: Page) {
 /** The dry land beside the company's grid, nearest Burlington, that a connection can reach. */
 async function connectableSite(page: Page) {
   return regionalMapViews((await readSavedGame(page))!)
-    .filter(({ connectable, tile }) => connectable && !WATER.has(tile.terrain))
+    .filter(
+      ({ route, tile }) =>
+        route?.tileIds.length === 1 && !WATER.has(tile.terrain),
+    )
     .sort(nearestFirst)[0].tile;
 }
 
@@ -1718,7 +1721,7 @@ function approachToSeller(
     regionalConnectionTerrain(view.tile) &&
     !!regionalTileCoordinates(view.tile.id);
   const queue = views
-    .filter(({ connectable }) => connectable)
+    .filter(({ route }) => route?.tileIds.length === 1)
     .map((view) => ({ view, path: [view] }));
   const seen = new Set(queue.map(({ view }) => view.tile.id));
   for (const { view, path } of queue) {

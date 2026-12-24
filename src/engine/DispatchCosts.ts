@@ -42,7 +42,13 @@ export function minimumStableOperatingCost(
   // An installation outage cannot incur the variable cost of staying online.
   if (retrofitOutputMultiplier(generator, tick.minute) === 0) return 0;
   const ticksPerHour = 60 / stepMinutes;
-  const minimumW = generator.peakW * (generator.minimumStableOutput || 0);
+  const renewalLimit =
+    generator.upgradeInProgress?.upgrade === "renewal"
+      ? retrofitOutputMultiplier(generator, tick.minute)
+      : 1;
+  const minimumW =
+    generator.peakW *
+    Math.min(generator.minimumStableOutput || 0, renewalLimit);
   const generatedWh = (minimumW / ticksPerHour) * GAME_TO_REAL_YEARS;
   const tickDate = getDateFromMinute(tick.minute, state.startingYear);
   const effects = effectsAt(tickDate);

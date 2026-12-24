@@ -11,12 +11,12 @@ see the optional sign-in invitation only after their first successful Save & Qui
 
 Backups must pass current-format validation before restore; see [save formats](saves.md).
 
-Backups using a future save schema stay untouched in the account, and
-Saved games offers **Refresh to update**. They do not block healthy backups or cause the
-generic automatic-retry warning. The client remembers each incompatible save and cloud
-version for the signed-in account, so unchanged payloads are not downloaded again at
-each checkpoint; a changed version, or signing in again, validates them again. Other
-read and write failures still retry normally.
+Backups in older or newer formats stay untouched in the account. Saved games explains
+when backups use an older format and offers **Refresh to update** only for newer formats.
+Both warnings can appear together. Neither blocks healthy backups or triggers an automatic
+retry warning. The client remembers each incompatible save ID and cloud version for the
+signed-in account. It checks the backup again when its version changes or the player signs
+in again. Other read and write failures still retry normally.
 
 Each backup has an opaque version checked in a Firestore transaction. Concurrent
 offline edits keep both copies; an active local writer is never replaced. Local

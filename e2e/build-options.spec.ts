@@ -959,17 +959,28 @@ test.describe(() => {
         });
       }
       await detailReview.click();
-      const project =
+      let project =
         kind === "Generator"
           ? page.getByRole("dialog", { name: "50MW Hydro", exact: true })
           : await selectOwnedProjectSite(page);
       if (kind === "Generator") {
-        await project
-          .getByRole("button", { name: "Off-map hydro sites", exact: true })
-          .click();
-        await project
-          .getByRole("button", { name: "Racine 50MW max", exact: true })
-          .click();
+        const racine = regionalMapViews((await readSavedGame(page))!).find(
+          (view) => view.tile.hydroSiteId === "racine-us",
+        )!.tile;
+        await expect(project).toBeVisible();
+        await selectTerritoryMapTile(
+          page,
+          racine,
+          page.getByRole("region", { name: "Regional map workspace" }),
+        );
+        project = page.getByRole("dialog", {
+          name: "50MW Hydro + Connection",
+          exact: true,
+        });
+        await expect(project).toBeVisible();
+        await expect(project.locator(".projectSiteEstimate")).toContainText(
+          "to connect",
+        );
         await expect(project.getByText("Site max")).toHaveCount(0);
       }
       await expect(project.locator(".projectOutput")).toHaveCount(0);

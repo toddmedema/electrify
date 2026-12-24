@@ -1,3 +1,5 @@
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
+import { cancelWindowMinutes } from "../helpers/RetrofitReceipts";
 import { scenarioRules, scenarioRulesIdentity } from "../helpers/ScenarioRules";
 import {
   scenarioRuleLoadOrder,
@@ -97,6 +99,12 @@ export function trimWorldEventOccurrences(state: GameType) {
   state.worldEvents.occurrences = occurrences.filter(
     (event) =>
       retainedSet.has(event) ||
+      // Keep payments until cancellation closes, including longer gas conversions.
+      (event.attributes.retrofit === true &&
+        event.startsMinute >=
+          state.date.minute -
+            (cancelWindowMinutes(event.attributes.upgrade) ??
+              MINUTES_PER_MONTH)) ||
       declaredKeys.has(event.key) ||
       event.attributes.ruleEvent === true ||
       event.attributes.ruleEventEnd === true ||

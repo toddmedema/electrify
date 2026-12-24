@@ -92,6 +92,7 @@ import ExpandedFacilityDetails, {
 } from "../base/ExpandedFacilityDetails";
 import { signature } from "../base/DeferredProjection";
 import {
+  projectBuildMonths,
   projectMapSites,
   projectSiteQuote,
   projectTitle,
@@ -337,8 +338,6 @@ function TileNetwork(props: Props) {
   );
   const [pickedSite, setPickedSite] = React.useState<TerritoryTileId>();
   const candidate = boundTile?.id ?? pickedSite;
-  const [regionalHydroSiteId, setRegionalHydroSiteId] =
-    React.useState<string>();
   const [guidedSitePrompt, setGuidedSitePrompt] =
     React.useState<HTMLParagraphElement | null>(null);
   const projectBusy = React.useRef(false);
@@ -506,7 +505,6 @@ function TileNetwork(props: Props) {
     setPlanning(false);
     setBoundTile(undefined);
     setPickedSite(undefined);
-    setRegionalHydroSiteId(undefined);
     setRailSite(undefined);
   }, []);
   const close = React.useCallback(() => {
@@ -590,7 +588,6 @@ function TileNetwork(props: Props) {
       setSelected(site && territoryMapTileKey(site.tile));
       setBoundTile(buildGuide ? undefined : site?.tile);
       setPickedSite(undefined);
-      setRegionalHydroSiteId(undefined);
       setCatalogue(true);
       setRailSite(undefined);
       // On desktop this lesson opens the rail. On narrow layouts it opens the catalogue.
@@ -696,13 +693,13 @@ function TileNetwork(props: Props) {
     if (!projectSites?.size) return undefined;
     let shortest = Infinity;
     let longest = 0;
-    for (const { facility } of projectSites.values()) {
-      const months = Math.round(facility.yearsToBuild * 12);
+    for (const site of projectSites.values()) {
+      const months = projectBuildMonths(game, site);
       shortest = Math.min(shortest, months);
       longest = Math.max(longest, months);
     }
     return shortest === longest ? String(shortest) : `${shortest}–${longest}`;
-  }, [projectSites]);
+  }, [game, projectSites]);
   const inspect = (
     key: TerritoryMapTileKey,
     activate = false,
@@ -763,7 +760,6 @@ function TileNetwork(props: Props) {
     if (!mode && planning && !catalogue) {
       // A peer's retained alias can share an economic ID with a local site.
       const site = activated.owned || id === key ? id : undefined;
-      setRegionalHydroSiteId(undefined);
       if (site && site === candidate) {
         setSelected(undefined);
         setPickedSite(undefined);
@@ -776,7 +772,6 @@ function TileNetwork(props: Props) {
     if (planning) {
       setPlanning(false);
       setPickedSite(undefined);
-      setRegionalHydroSiteId(undefined);
     }
     setExpandRequest(mode === "expand" ? activation + 1 : undefined);
     setActivation((value) => value + 1);
@@ -854,7 +849,6 @@ function TileNetwork(props: Props) {
         fromRail && preferredKey === inspected ? inspected : undefined,
     };
     setPickedSite(preferredTile?.id);
-    setRegionalHydroSiteId(undefined);
     setSelected(preferredKey);
   };
   return (
@@ -872,9 +866,6 @@ function TileNetwork(props: Props) {
           onWidthChange={panel?.setBuildRailWidth}
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
-          regionalHydroSiteId={
-            showingLiveProject ? regionalHydroSiteId : undefined
-          }
           siteId={buildGuide ? undefined : preferredSite}
           buildGuide={buildGuide}
           busy={projectPending || pendingIds.size > 0}
@@ -1001,7 +992,6 @@ function TileNetwork(props: Props) {
                     project={project}
                     candidate={candidate}
                     siteLabel={boundTile && terrainLabel(boundTile)}
-                    regionalHydroSiteId={regionalHydroSiteId}
                     compatibleSites={projectSites?.size ?? 0}
                     siteConstructionMonths={siteConstructionMonths}
                     catalogue={showingCatalogue}
@@ -1015,16 +1005,6 @@ function TileNetwork(props: Props) {
                     onUpdateProject={(selection) => {
                       if (!projectBusy.current) setProject(selection);
                     }}
-                    onRegionalHydroSite={
-                      regional
-                        ? (siteId) => {
-                            if (projectBusy.current) return;
-                            setPickedSite(undefined);
-                            setSelected(undefined);
-                            setRegionalHydroSiteId(siteId);
-                          }
-                        : undefined
-                    }
                     onClose={dismissProject}
                     onBuilt={({ tile, connection }, facilityId) => {
                       const key = tile && territoryMapTileKey(tile);
@@ -1257,9 +1237,17 @@ function TileNetwork(props: Props) {
           </div>
           {canConnectHere && quote && (
             <div className="tilePurchaseSummary">
-              {!territorial && quote.buildMonths !== undefined && (
+              {(!territorial || quote.purchases.length > 1) && (
                 <Typography variant="body2">
-                  {formatConnectionDuration(quote.buildMonths)} to connect
+                  {[
+                    quote.purchases.length > 1 &&
+                      `${quote.purchases.length} tiles`,
+                    // Starting-grid routes connect at once, so no wait to state.
+                    quote.buildMonths > 0 &&
+                      `${formatConnectionDuration(quote.buildMonths)} to connect`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </Typography>
               )}
               {availableCash < quote.price && (
@@ -1286,7 +1274,7 @@ function TileNetwork(props: Props) {
                   : `Connect (${formatPurchasePrice(quote.price)})`}
                 {!pendingIds.has(tile.id) &&
                   territorial &&
-                  quote.buildMonths !== undefined &&
+                  quote.purchases.length === 1 &&
                   ` · ${formatConnectionDuration(quote.buildMonths)}`}
               </Button>
               {showConnectAndBuild && (

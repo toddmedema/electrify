@@ -1,3 +1,4 @@
+import { completeRenewal } from "../helpers/FacilityRenewal";
 import { expansionRetentionBaseline } from "../helpers/Expansion";
 import { completeGasConversion } from "../helpers/GasConversion";
 import {
@@ -61,6 +62,8 @@ function completeForecastConversion(
   };
   if (isCoalRepower(project.upgrade)) {
     if (!completeCoalRepower(facility, context, project)) return false;
+  } else if (project.upgrade === "renewal") {
+    completeRenewal(facility, project);
   } else if (
     project.upgrade === "combinedCycle" &&
     facility.gasCycle === "simple"
@@ -94,7 +97,9 @@ function advanceForecastConversions(
     }
     if (
       minute < work.completesMinute ||
-      (!repower && work.upgrade !== "combinedCycle")
+      (!repower &&
+        work.upgrade !== "combinedCycle" &&
+        work.upgrade !== "renewal")
     )
       continue;
     if (
@@ -356,7 +361,9 @@ export function reforecastSupply(
     const project = facility.upgradeInProgress;
     const repower = isCoalRepower(project?.upgrade);
     const conversionMinute =
-      project?.upgrade === "combinedCycle" || repower
+      project?.upgrade === "combinedCycle" ||
+      project?.upgrade === "renewal" ||
+      repower
         ? project?.completesMinute
         : undefined;
     const converted =
@@ -498,9 +505,12 @@ function generateTimeline(
     state.transmission?.lines,
     state,
   );
+  const settledFrame = getTimeFromTimeline(
+    readOnlyState.date.minute,
+    readOnlyState.timeline,
+  );
   const currentCustomerRate =
-    getTimeFromTimeline(readOnlyState.date.minute, readOnlyState.timeline)
-      ?.customerRate || readOnlyState.customerRate;
+    settledFrame?.customerRate || readOnlyState.customerRate;
   // Retention responds to the last delivered-energy bill, with one tick of lag.
   // Carry that signal across month boundaries and isolated forecast horizons.
   const currentBillingRate =
@@ -511,6 +521,15 @@ function generateTimeline(
   for (let i = 0; i < ticks; i++) {
     state.timeline[i] = {
       minute: state.date.minute + i * stepMinutes,
+      ...(i === 0 &&
+        settledFrame?.minute === state.date.minute && {
+          ...(settledFrame.expensesRenewal !== undefined && {
+            expensesRenewal: settledFrame.expensesRenewal,
+          }),
+          ...(settledFrame.expensesRetrofit !== undefined && {
+            expensesRetrofit: settledFrame.expensesRetrofit,
+          }),
+        }),
       supplyW: 0,
       demandW: 0,
       demandByType: {

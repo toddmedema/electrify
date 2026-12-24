@@ -109,6 +109,17 @@ operating asset retains its purchased vintage. The catalog's normal modern path 
   equipment; old plants do not improve automatically.
 - Four fictional, dated Sierra hydro sites use the existing reservoir dispatch and permanent
   site ledger. Their capacities and costs are authored proxies, not reconstructions of dams.
+  Each occupies surveyed freshwater on the SF map: First Falls at (13, −9), Upper River at
+  (16, −11), Valley Reservoir at (18, −13), and Regional Reservoir at (18, −18).
+  The board reserves the sites from the start and extends to each unlocked dam if needed.
+  The dam order buys every unowned tile along the shortest legal route to the grid. Players pay
+  the connection price up front even when financing the dam. Canceling or selling the dam keeps
+  the land and reopens the site.
+- Regional line prices use the same terrain and distance charges for individual and automatic
+  purchases. Before 2005, Legacy converts the 2005 cost to the purchase year's dollars. Local
+  feeders start at 3% of that cost in 1882. Their share rises to 100% in 2005 by adding 97
+  percentage points times the squared fraction of the period elapsed. Reservoir capacity sets
+  the generation limit independently. Later generations validate receipts at the purchase date.
 - Postwar Oil represents steam generation, with slower response and the national 1955/1960
   steam heat-rate benchmarks. Gas combined cycle, geothermal, wind, solar, nuclear ordering,
   and storage retain explicit regional availability dates.

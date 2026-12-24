@@ -47,7 +47,14 @@ export default function CloudSaveStatus(): React.JSX.Element | null {
   if (!incompatibleCloudSaves.length && !cloudConflicts) return null;
   return (
     <Stack spacing={1}>
-      {!!incompatibleCloudSaves.length && (
+      {incompatibleCloudSaves.some(({ code }) => code === "unsupported") && (
+        <Alert severity="warning">
+          <AlertTitle>Some backups use an older format</AlertTitle>
+          These backups are still in your account, but Electrify can’t open
+          them.
+        </Alert>
+      )}
+      {incompatibleCloudSaves.some(({ code }) => code === "incompatible") && (
         <Alert severity="warning">
           <AlertTitle>Some backups need the latest version</AlertTitle>
           <Typography variant="body2" sx={{ mb: 2 }}>

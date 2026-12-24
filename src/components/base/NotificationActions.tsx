@@ -10,6 +10,7 @@ import { useSwipeToDismiss } from "./SwipeDismiss";
 
 type NotificationLink = {
   label: string;
+  view?: boolean;
   onClick: React.MouseEventHandler<HTMLButtonElement>;
 } & Pick<
   React.AriaAttributes,
@@ -107,9 +108,7 @@ export function NotificationCard({
 }) {
   const messageId = React.useId();
   const actionId = React.useId();
-  const { label: actionLabel, ...actionProps } = link ?? {};
-  const view =
-    actionLabel === "Show on map" || actionLabel?.startsWith("View ");
+  const { label: actionLabel, view = false, ...actionProps } = link ?? {};
   const accessibleName = link?.["aria-label"] ?? actionLabel;
   const content = React.useRef<HTMLDivElement>(null);
   const swipe = useSwipeToDismiss(content, onDismiss, true);

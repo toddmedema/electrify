@@ -227,7 +227,7 @@ it("surfaces partial failures while preserving normal local save state", async (
 });
 
 it("shows incompatible backups separately and clears them on account changes", async () => {
-  const issues = [{ id: "old", version: "1" }];
+  const issues = [{ id: "old", version: "1", code: "unsupported" }];
   mockSync.mockResolvedValueOnce({
     conflicts: false,
     deferred: false,
@@ -330,13 +330,19 @@ it("followers consume account-scoped status and backup warnings without a second
   expect(mockSubscribe).toHaveBeenCalledTimes(1);
   expect(followerStore.getState().saves.cloudState).toBe("synced");
   const key = "electrify-sync:cloud-saves:alice:status";
-  const incompatibleCloudSaves = [{ id: "newer-schema", version: "1" }];
+  const incompatibleCloudSaves = [
+    { id: "newer-schema", version: "1", code: "incompatible" },
+    { id: "older-schema", version: "2", code: "unsupported" },
+  ];
   localStorage.setItem(
     key,
     JSON.stringify({
       cloudState: "synced",
       cloudConflicts: true,
-      incompatibleCloudSaves,
+      incompatibleCloudSaves: [
+        ...incompatibleCloudSaves,
+        { id: "invalid", version: "3", code: "invalid" },
+      ],
     }),
   );
   window.dispatchEvent(new StorageEvent("storage", { key }));

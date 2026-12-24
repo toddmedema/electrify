@@ -13,7 +13,7 @@ import {
 } from "../helpers/GasConversion";
 import {
   multiplayerBorderConnection,
-  multiplayerClaimQuote,
+  validClaimStep,
   multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
 import {
@@ -167,8 +167,7 @@ export function validTerritorialOwnership(world: World, initial: World) {
         receipt.price <= 0 ||
         !validMinute(receipt.minute, grid.date.minute) ||
         receipt.minute < lastMinute ||
-        multiplayerClaimQuote(quotingGrid, receipt.tileId)?.price !==
-          receipt.price
+        !validClaimStep(quotingGrid, receipt)
       )
         return false;
       if (!receipt.setup) regularPlay = true;

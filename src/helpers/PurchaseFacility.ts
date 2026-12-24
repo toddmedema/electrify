@@ -1,3 +1,4 @@
+import { multiplayerClaimQuote } from "./MultiplayerTerritory";
 import type { AppThunk } from "../Store";
 import type {
   FacilityShoppingType,
@@ -55,6 +56,10 @@ export const purchaseFacility =
           (territoryId === undefined || candidate.territoryId === territoryId),
       );
     const before = currentTick(initial.game)?.cash;
+    const route =
+      connectionQuoteKey && tileId
+        ? multiplayerClaimQuote(initial.game, tileId)
+        : undefined;
     const acknowledge = (built: NonNullable<ReturnType<typeof findBuilt>>) => {
       const game = getState().game;
       const after = currentTick(game)?.cash;
@@ -67,7 +72,10 @@ export const purchaseFacility =
         const site = connectionQuoteKey
           ? sites?.find((receipt) => receipt.tileId === built.tileId)
           : undefined;
-        amount = built.buildCost - built.loanAmountTotal + (site?.price ?? 0);
+        amount =
+          built.buildCost -
+          built.loanAmountTotal +
+          (route?.price ?? site?.price ?? 0);
       }
       dispatch(facilityPurchased({ id: built.id, amount, at: Date.now() }));
       dispatch(
@@ -75,14 +83,17 @@ export const purchaseFacility =
           message: initial.game.multiplayer?.buildingStartingGrid
             ? `${facility.name} is online`
             : connectionQuoteKey
-              ? initial.game.multiplayer?.territorial
-                ? `Site connected. ${facility.name} construction started.`
-                : `Connection and ${facility.name} construction started.`
-              : buildConsequenceMessage(facility),
+              ? `Connection and ${facility.name} construction started.`
+              : // A pending tile's build waits for its connection first.
+                buildConsequenceMessage({
+                  ...facility,
+                  yearsToBuild: built.yearsToBuild,
+                }),
           paid: amount > 0 ? amount : undefined,
           open: true,
           timeout: 8000,
-          actionLabel: "Events",
+          actionLabel: "View events",
+          actionPlacement: "view",
           action: () => dispatch(navigate("EVENTS")),
         }),
       );

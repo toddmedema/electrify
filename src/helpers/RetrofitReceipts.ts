@@ -3,31 +3,29 @@ import { GAS_CONVERSION_MINUTES } from "./GasConversion";
 import { RETROFIT_DOWNTIME_MINUTES } from "./Hazards";
 
 /** How long after its charge a receipted retrofit can still be canceled. */
-function cancelWindowMinutes(upgrade: unknown): number | undefined {
+export function cancelWindowMinutes(upgrade: unknown): number | undefined {
   if (upgrade === "coldWeatherPackage") return RETROFIT_DOWNTIME_MINUTES;
   if (upgrade === "combinedCycle") return GAS_CONVERSION_MINUTES;
   return undefined;
 }
 
-const REFUND_ATTRIBUTES = ["retrofit", "facilityId", "upgrade", "cost"];
+const RECEIPT_ATTRIBUTES = ["retrofit", "facilityId", "upgrade", "cost"];
 
-/**
- * A cancellation refund exactly as the reducer records it, with nothing else riding on it. The
- * value must already have an event's shape; validWorldEvent asks once it has checked that.
- */
-export function isRetrofitRefund(value: object): boolean {
-  const event = value as ActiveWorldEventType;
+/** A zero-length receipt carries one signed transfer and no other effects. */
+function validReceipt(event: ActiveWorldEventType): boolean {
   const { retrofit, facilityId, upgrade, cost } = event.attributes;
-  const key = `retrofit-refund:${facilityId}:${upgrade}:${event.startsMinute}`;
+  const prefix = Number(cost) < 0 ? "retrofit-refund" : "retrofit";
+  const key = `${prefix}:${facilityId}:${upgrade}:${event.startsMinute}`;
   return (
     retrofit === true &&
+    typeof facilityId === "number" &&
     Number.isSafeInteger(facilityId) &&
+    facilityId >= 0 &&
     cancelWindowMinutes(upgrade) !== undefined &&
-    typeof cost === "number" &&
-    Number.isFinite(cost) &&
-    cost < 0 &&
+    Number.isSafeInteger(cost) &&
+    Number.isSafeInteger(event.startsMinute) &&
     Object.keys(event.attributes).every((name) =>
-      REFUND_ATTRIBUTES.includes(name),
+      RECEIPT_ATTRIBUTES.includes(name),
     ) &&
     Object.keys(event.effects).length === 0 &&
     event.key === key &&
@@ -36,41 +34,67 @@ export function isRetrofitRefund(value: object): boolean {
   );
 }
 
-/**
- * A refund is money in, so one that can still reach cash must hand back an earlier charge in full
- * while that work could be canceled. A past refund is never booked again, and its charge may have
- * left the bounded event log.
+export function isRetrofitRefund(value: object): boolean {
+  const event = value as ActiveWorldEventType;
+  return Number(event.attributes.cost) < 0 && validReceipt(event);
+}
+
+/** Each refund reverses the latest charge for that project. A past refund can outlive
+ * its charge in the bounded event log. Renewal receipts have their own start identities.
  */
 export function validRetrofitRefunds({
   date,
   facilities,
   worldEvents,
-}: Pick<GameType, "date" | "facilities" | "worldEvents">): boolean {
-  if (worldEvents.active.some(isRetrofitRefund)) return false;
-  // Each plant's latest receipt per project: an unrefunded charge, or null once handed back.
+  timeline,
+}: Pick<
+  GameType,
+  "date" | "facilities" | "worldEvents" | "timeline"
+>): boolean {
+  if (worldEvents.active.some((event) => event.attributes.retrofit === true))
+    return false;
   const charges = new Map<string, ActiveWorldEventType | null>();
+  const transfers = new Map<number, number>();
   for (const event of worldEvents.occurrences) {
     const { retrofit, facilityId, upgrade, cost } = event.attributes;
-    if (retrofit !== true) continue;
+    if (retrofit !== true || upgrade === "renewal") continue;
+    if (!validReceipt(event) || event.startsMinute > date.minute) return false;
+    if (event.startsMinute >= (timeline[0]?.minute ?? date.minute))
+      transfers.set(
+        event.startsMinute,
+        (transfers.get(event.startsMinute) ?? 0) + Number(cost),
+      );
     const project = `${facilityId}:${upgrade}`;
-    if (!isRetrofitRefund(event)) {
+    if (Number(cost) >= 0) {
       charges.set(project, event);
       continue;
     }
     const charge = charges.get(project);
-    if (
-      event.startsMinute >= date.minute &&
-      !(
-        event.startsMinute === date.minute &&
-        charge &&
-        charge.attributes.cost === -Number(cost) &&
-        date.minute - charge.startsMinute < cancelWindowMinutes(upgrade)!
+    if (charge) {
+      const elapsed = event.startsMinute - charge.startsMinute;
+      if (
+        charge.attributes.cost !== -Number(cost) ||
+        elapsed < 0 ||
+        elapsed >= cancelWindowMinutes(upgrade)!
       )
-    )
+        return false;
+    } else if (charge === null || event.startsMinute === date.minute)
       return false;
     charges.set(project, null);
   }
-  // A plant still doing the work can't also have had its price handed back.
+  // Historical receipts may be trimmed. Current or future postings must always
+  // match, as must any earlier debit still present in the retained timeline.
+  for (const tick of timeline) {
+    const booked = tick.expensesRetrofit;
+    if (booked !== undefined && !Number.isSafeInteger(booked)) return false;
+    if (
+      (tick.minute >= date.minute || transfers.has(tick.minute)) &&
+      (booked ?? 0) !== (transfers.get(tick.minute) ?? 0)
+    )
+      return false;
+    transfers.delete(tick.minute);
+  }
+  if (transfers.size) return false;
   return facilities.every(
     ({ id, upgradeInProgress }) =>
       !upgradeInProgress ||

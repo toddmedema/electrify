@@ -7,22 +7,19 @@ import { GENERATORS, getBuildFacilityQuote, STORAGE } from "../data/Facilities";
 import { generatorMaxPeakW, storageMaxPeakWh } from "../data/FacilityCapacity";
 import { getHydroAvailability } from "../data/HydroSites";
 import {
+  projectBuildMonths,
   projectReview,
   projectSiteQuote,
   projectCatalogue,
   projectMapSites,
-  regionalHydroProjectQuote,
   selectProject,
   type ProjectSelection,
 } from "./ProjectBuild";
 import { regionalConnectionQuotes } from "./RegionalConnections";
 import cloneDeep from "lodash.clonedeep";
-import gameReducer, {
-  buildFacility,
-  previewFacilityBuild,
-  tickState,
-} from "../reducers/Game";
+import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import { getDateFromMinute } from "./DateTime";
+import { formatBuildMonths } from "./Format";
 import { validUtilityExpansion } from "./ExpansionValidation";
 import { TICKS_PER_YEAR, TICK_MINUTES } from "../Constants";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -89,81 +86,21 @@ it("builds and restores a regional project on the selected plot", () => {
 
 const hydroProject = { name: "Hydro", fuel: "Hydro", peakW: 10e6 } as const;
 
-it("prices and builds the requested off-map dam and rejects a stale review", () => {
-  const game = createGame({ scenarioId: 100, seed: 931 });
-  currentTick(game)!.cash = 1e12;
-  const choice = { ...hydroProject, hydroSiteId: "edward-c-hyatt-us" };
-  const otherChoice = { ...hydroProject, hydroSiteId: "donnells-us" };
-  const selected = getBuildFacilityQuote(game, choice)!;
-  expect(selected).toMatchObject({
-    hydroSiteId: "edward-c-hyatt-us",
-    maxPeakW: 400e6,
-  });
-  const other = getBuildFacilityQuote(game, otherChoice)!;
-  expect(other.buildCost).toBe(selected.buildCost);
-  expect(
-    getBuildFacilityQuote(game, { ...choice, peakW: 400e6 + 1 }),
-  ).toBeUndefined();
-
-  const reviewKey = facilityConstructionReview(game, selected, false).key;
-  const order = { facility: choice, financed: false, reviewKey };
-  expect(
-    gameReducer(game, buildFacility({ ...order, facility: otherChoice })),
-  ).toBe(game);
-
-  const built = gameReducer(game, buildFacility(order));
-  const plant = built.facilities.find(
-    ({ hydroSiteId }) => hydroSiteId === choice.hydroSiteId,
-  );
-  expect(plant).toBeDefined();
-  expect(plant?.tileId).toBeUndefined();
-  expect(currentTick(built)!.cash).toBeCloseTo(
-    currentTick(game)!.cash - selected.buildCost,
-    2,
-  );
-  expect(gameReducer(built, buildFacility(order))).toBe(built);
-  expect(() => previewFacilityBuild(built, selected)).toThrow(
-    "This facility is unavailable at the selected site",
-  );
-});
-
-it("keeps an explicit site on an unreviewed full regional Hydro quote", () => {
-  const game = createGame({ scenarioId: 100, seed: 931 });
-  currentTick(game)!.cash = 1e12;
-  const hydroSiteId = "edward-c-hyatt-us";
-  const quote = regionalHydroProjectQuote(game, hydroProject, hydroSiteId);
-  if (!quote.facility) throw new Error(quote.reason);
-
-  const order = buildFacility({ facility: quote.facility, financed: false });
-  const built = gameReducer(game, order);
-  expect(built.facilities).toHaveLength(game.facilities.length + 1);
-  const dam = built.facilities.find(
-    (facility) => facility.hydroSiteId === hydroSiteId,
-  );
-  expect(dam).toBeDefined();
-  expect(dam?.tileId).toBeUndefined();
-  // Other dams still fit this request, but the same order may not buy one.
-  expect(
-    getHydroAvailability(built, hydroProject.peakW).selected,
-  ).toBeDefined();
-  expect(gameReducer(built, order)).toBe(built);
-});
-
 it("validates the exact named dam selected on a surveyed water tile", () => {
   const game = createGame({ scenarioId: 107, seed: 123 });
   currentTick(game)!.cash = 1e12;
   const tileId = "frontier:0:-1";
   const mapped = projectSiteQuote(game, hydroProject, tileId);
-  const remote = regionalHydroProjectQuote(game, hydroProject, "whitney-us");
-  if (!mapped.facility || !remote.facility)
-    throw new Error("Expected an eligible local and off-map project");
+  const whitney = regionalMapViews(game).find(
+    (view) => view.tile.hydroSiteId === "whitney-us",
+  )!.tile;
+  const other = projectSiteQuote(game, hydroProject, whitney.id);
+  if (!mapped.facility || !other.facility)
+    throw new Error("Expected two eligible dam sites");
   expect(mapped.tile.hydroSiteId).toBe("austin-us");
   expect(mapped.facility.hydroSiteId).toBe("austin-us");
-  expect(remote.facility.buildCost).toBe(mapped.facility.buildCost);
-  expect(remote.tile).toBeUndefined();
-  expect(
-    regionalHydroProjectQuote(game, hydroProject, "austin-us").facility,
-  ).toBeUndefined();
+  expect(other.facility.buildCost).toBe(mapped.facility.buildCost);
+  expect(getBuildFacilityQuote(game, mapped.facility)).toBeUndefined();
   const mappedOrder = {
     facility: mapped.facility,
     financed: false,
@@ -172,20 +109,26 @@ it("validates the exact named dam selected on a surveyed water tile", () => {
   expect(
     gameReducer(
       game,
-      buildFacility({ ...mappedOrder, facility: remote.facility }),
+      buildFacility({ ...mappedOrder, facility: other.facility }),
     ),
   ).toBe(game);
   const order = {
     ...mappedOrder,
+    connectionQuoteKey: mapped.connection?.quoteKey,
     reviewKey: projectReview(game, mapped, false).buildKey,
   };
   expect(
-    gameReducer(game, buildFacility({ ...order, facility: remote.facility })),
+    gameReducer(game, buildFacility({ ...order, facility: other.facility })),
   ).toBe(game);
   const accepted = gameReducer(game, buildFacility(order));
   expect(
     accepted.facilities.find((facility) => facility.tileId === tileId),
   ).toMatchObject({ hydroSiteId: "austin-us" });
+  expect(currentTick(accepted)!.cash).toBeCloseTo(
+    currentTick(game)!.cash - mapped.facility.buildCost - mapped.connectionCost,
+    2,
+  );
+  expect(gameReducer(accepted, buildFacility(order))).toBe(accepted);
 });
 
 it("quotes Hydro only at named regional sites when a plot is selected", () => {
@@ -317,6 +260,18 @@ it("reviews the canonical project loan and invalidates changed review details", 
   expect(projectReview(game, quote, true, 100).key).not.toBe(review.key);
 });
 
+it("rounds a map site's build time like the catalogue does", () => {
+  const game = createGame({ scenarioId: 116, seed: 188 });
+  currentTick(game)!.cash = 1e9;
+  const project = { name: "Solar", fuel: "Sun", peakW: 10e6 } as const;
+  const site = [
+    ...projectMapSites(game, project, regionalMapViews(game)).values(),
+  ].find(({ connection }) => !connection)!;
+  // 9.4 months of work: the catalogue card reads 9, so the map must too.
+  expect(formatBuildMonths(site.facility.yearsToBuild)).toBe("9 mo");
+  expect(projectBuildMonths(game, site)).toBe(9);
+});
+
 it("shows the actual reducer completion month for fractional-month construction", () => {
   const { game, project } = fixture();
   game.difficulty = "Manager";
@@ -360,7 +315,7 @@ it.each([
   ["Facility", 20e6, false],
   ["Connection", 10e3, true],
 ] as const)(
-  "%s finishes last when both jobs start together",
+  "adds connection time when the longer job is %s",
   (last, peakW, financed) => {
     const game = createGame({
       scenarioId: 116,
@@ -400,7 +355,7 @@ it.each([
     const lineFinishesLast = last === "Connection";
     expect(connects > facilityOnly.online.minute).toBe(lineFinishesLast);
     expect(review.online.minute).toBe(
-      Math.max(connects, facilityOnly.online.minute),
+      connects - game.date.minute + facilityOnly.online.minute,
     );
     const order = {
       facility: quote.facility,
@@ -432,7 +387,8 @@ it.each([
     )!;
     expect(started).toMatchObject({
       minuteCreated: game.date.minute,
-      yearsToBuildLeft: quote.facility.yearsToBuild,
+      yearsToBuildLeft:
+        quote.facility.yearsToBuild + quote.connection.buildMonths / 12,
     });
     expect(started.loanAmountTotal).toBe(review.terms.loanAmount);
     expect(started.loanMonthlyPayment).toBe(review.terms.monthlyPayment);
@@ -462,14 +418,12 @@ it.each([
     expect(savedBeforeConnection).not.toBeNull();
     expect(
       plant.constructionKgco2eEmitted === plant.constructionKgco2eTotal,
-    ).toBe(lineFinishesLast);
+    ).toBe(false);
     tickState(state);
-    expect(plant.minuteOperational).toBe(
-      lineFinishesLast ? connects : undefined,
-    );
+    expect(plant.minuteOperational).toBeUndefined();
     while (
       plant.yearsToBuildLeft > 0 &&
-      state.date.minute <= facilityOnly.online.minute
+      state.date.minute <= review.online.minute
     )
       tickState(state);
     const opening = getDateFromMinute(
@@ -481,9 +435,7 @@ it.each([
       year: review.online.year,
     });
     expect(plant.yearsToBuildLeft).toBe(0);
-    expect(plant.minuteOperational).toBeLessThan(
-      facilityOnly.online.minute + (connects - game.date.minute),
-    );
+    expect(plant.minuteOperational).toBeLessThanOrEqual(review.online.minute);
   },
 );
 

@@ -1,3 +1,8 @@
+import {
+  quoteRoute,
+  connectionRoutes,
+  type ConnectionRoute,
+} from "./ConnectionRoutes";
 import { compatible, landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import {
@@ -5,7 +10,6 @@ import {
   pendingTileConnections,
   tileConnectionDuration,
 } from "./TerritoryConnections";
-import { MINUTES_PER_MONTH } from "./DateTime";
 import { bankDamSites } from "./WaterwayFlow";
 import { isCityTerrain } from "./CityTerrain";
 import {
@@ -106,6 +110,7 @@ export interface TerritorialState {
     minute: number;
     price: number;
     setup?: true;
+    connectionMinute?: number;
   }[];
   /** Starting grids only: the plots of the dams that were traded for cash. */
   inheritedDams?: (InheritedDam & { tileId: FrontierTerritoryId })[];
@@ -872,13 +877,7 @@ function boardFor(
 
   const finishedTiles = new Map(
     connectedCityTerrain(
-      bankDamSites(
-        [...byId.values()],
-        (tile) => tile.siteKind === "hydro",
-        undefined,
-        undefined,
-        (tile) => used.has(tile.id),
-      ),
+      bankDamSites([...byId.values()], (tile) => tile.siteKind === "hydro"),
     ).map((tile) => [tile.id, tile] as const),
   );
   if (waterCoverage?.refinements?.length) {
@@ -1010,6 +1009,16 @@ export function createMultiplayerTerritory(
 
 const grownBoards = new WeakMap<Board, Map<number, Board>>();
 
+const tileRings = new Map<string, number>();
+function tileRing(id: string): number {
+  let ring = tileRings.get(id);
+  if (ring === undefined) {
+    const position = frontierCoordinates(id);
+    tileRings.set(id, (ring = position ? hexRadius(position) : 0));
+  }
+  return ring;
+}
+
 /**
  * The common board grows as companies do: every company's land keeps spare rings beyond it
  * (`grownBoardRadius`). Each client reads all companies' land from the shared owners, so they
@@ -1017,14 +1026,17 @@ const grownBoards = new WeakMap<Board, Map<number, Board>>();
  * check it. Rings are appended, so the opening board and its tiles never change.
  */
 function grown(game: GameType, board: Board): Board {
-  const rings = [
-    ...multiplayerOwnedTileIds(game),
-    ...(Object.keys(game.multiplayer?.tileOwners ?? {}) as TerritoryTileId[]),
-  ].flatMap((id) => {
-    const position = frontierCoordinates(id);
-    return position ? [hexRadius(position)] : [];
-  });
-  const radius = grownBoardRadius(board.radius, rings);
+  // Every tile lookup checks this, and catalogue quotes can treat hundreds of
+  // reachable tiles as claimed, so avoid reparsing or copying the id lists.
+  let farthest = 0;
+  const reach = (id: string) => {
+    farthest = Math.max(farthest, tileRing(id));
+  };
+  const state = game.multiplayer?.territorial;
+  state?.startingTileIds.forEach(reach);
+  state?.claims.forEach(({ tileId }) => reach(tileId));
+  Object.keys(game.multiplayer?.tileOwners ?? {}).forEach(reach);
+  const radius = grownBoardRadius(board.radius, [farthest]);
   if (radius === board.radius) return board;
   let sizes = grownBoards.get(board);
   if (!sizes) grownBoards.set(board, (sizes = new Map()));
@@ -1080,12 +1092,20 @@ function withInheritedDam(game: GameType, tile: BoardTile): BoardTile {
   return marked;
 }
 
+/** One board for a whole pass: resolving it rechecks every claim. */
+function tileLookup(game: GameType) {
+  const board = territories(game);
+  return (id: unknown) => {
+    const tile =
+      typeof id === "string"
+        ? board?.byId.get(id as FrontierTerritoryId)
+        : undefined;
+    return tile && withInheritedDam(game, tile);
+  };
+}
+
 export function multiplayerTerritoryTile(game: GameType, id: unknown) {
-  const tile =
-    typeof id === "string"
-      ? territories(game)?.byId.get(id as FrontierTerritoryId)
-      : undefined;
-  return tile && withInheritedDam(game, tile);
+  return tileLookup(game)(id);
 }
 
 export function multiplayerTerritoryTiles(game: GameType) {
@@ -1125,48 +1145,109 @@ const claimPrice: Record<TerrainType, number> = {
   ocean: 3_500_000,
 };
 
-const canClaimTile = (
-  game: GameType,
-  tile: BoardTile,
-  owned: ReadonlySet<FrontierTerritoryId>,
-) =>
-  multiplayerTerritoryClaimable(tile) &&
-  !game.multiplayer?.tileOwners?.[tile.id] &&
-  !owned.has(tile.id) &&
-  neighbors(tile).some((neighbor) => owned.has(neighbor));
+function claimRoutes(game: GameType, tiles: BoardTile[]) {
+  return connectionRoutes(
+    tiles,
+    new Set(multiplayerOwnedTileIds(game)),
+    pendingTileConnections(game),
+    (tile) =>
+      multiplayerTerritoryClaimable(tile) &&
+      !game.multiplayer?.tileOwners?.[tile.id],
+  );
+}
 
-function quoteClaim(game: GameType, tile: BoardTile) {
+function quoteClaim(
+  game: GameType,
+  route: ConnectionRoute,
+  tileAt: ReturnType<typeof tileLookup>,
+) {
   const duration = game.multiplayer?.buildingStartingGrid
     ? 0
     : tileConnectionDuration(game.difficulty);
-  const price = claimPrice[tile.terrain];
   return {
-    tileId: tile.id,
-    price,
+    ...quoteRoute(route, game.date.minute, duration, (tileId) => ({
+      price: claimPrice[tileAt(tileId)!.terrain],
+    })),
     territorial: true as const,
-    buildMonths: duration / MINUTES_PER_MONTH,
-    connectionMinute: game.date.minute + duration,
-    quoteKey: `territorial-v1:${tile.id}:${price}:${duration}`,
   };
 }
 
-export function multiplayerClaimQuote(game: GameType, id: unknown) {
-  const tile = multiplayerTerritoryTile(game, id);
-  if (
-    !tile ||
-    !canClaimTile(game, tile, new Set(multiplayerOwnedTileIds(game)))
-  )
-    return undefined;
-  return quoteClaim(game, tile);
+/** Every reachable tile's route in one pass. Quote many tiles from this. */
+export function multiplayerClaimRoutes(game: GameType) {
+  return claimRoutes(game, multiplayerTerritoryTiles(game));
 }
 
-export function multiplayerAdjacentClaimQuotes(game: GameType) {
-  const board = territories(game);
-  if (!board) return [];
-  const owned = new Set(multiplayerOwnedTileIds(game));
-  return [...board.byId.values()].flatMap((tile) =>
-    canClaimTile(game, tile, owned) ? [quoteClaim(game, tile)] : [],
+export function multiplayerClaimQuote(
+  game: GameType,
+  id: unknown,
+  knownRoute?: ConnectionRoute,
+) {
+  const tileAt = tileLookup(game);
+  const tile = tileAt(id);
+  if (
+    !tile ||
+    !multiplayerTerritoryClaimable(tile) ||
+    game.multiplayer?.tileOwners?.[tile.id] ||
+    multiplayerOwnedTileIds(game).includes(tile.id)
+  )
+    return undefined;
+  const route = knownRoute ?? multiplayerClaimRoutes(game).get(tile.id);
+  return route && quoteClaim(game, route, tileAt);
+}
+
+export function multiplayerClaimQuotes(game: GameType) {
+  const tileAt = tileLookup(game);
+  return [...multiplayerClaimRoutes(game).values()].map((route) =>
+    quoteClaim(game, route, tileAt),
   );
+}
+
+/** Replay validates one receipt at a time, including upstream construction delays. */
+export function validClaimStep(
+  game: GameType,
+  receipt: TerritorialState["claims"][number],
+) {
+  const tile = multiplayerTerritoryTile(game, receipt.tileId);
+  if (
+    !tile ||
+    !multiplayerTerritoryClaimable(tile) ||
+    claimPrice[tile.terrain] !== receipt.price
+  )
+    return false;
+  const owned = new Set(multiplayerOwnedTileIds(game));
+  const adjacent = neighbors(tile).filter((id) => owned.has(id));
+  if (!adjacent.length) return false;
+  const claims = game.multiplayer!.territorial!.claims;
+  if (receipt.connectionMinute === undefined) {
+    // Separate orders can build in parallel, but at least one adjacent
+    // starting tile or earlier purchase must be live by this tower's finish.
+    const finish = claimConnectionMinute(receipt, game.difficulty);
+    return adjacent.some((id) => {
+      const parent = claims.find((c) => c.tileId === id);
+      return (
+        !parent || claimConnectionMinute(parent, game.difficulty) <= finish
+      );
+    });
+  }
+  // A route step never finishes before a tower of its own could.
+  if (
+    receipt.setup ||
+    receipt.connectionMinute <
+      receipt.minute + tileConnectionDuration(game.difficulty)
+  )
+    return false;
+  return adjacent.some((id) => {
+    const parent = claims.find((c) => c.tileId === id);
+    return (
+      parent &&
+      claimConnectionMinute(parent, game.difficulty) > receipt.minute &&
+      (receipt.connectionMinute ===
+        claimConnectionMinute(parent, game.difficulty) ||
+        receipt.connectionMinute ===
+          claimConnectionMinute(parent, game.difficulty) +
+            tileConnectionDuration(game.difficulty))
+    );
+  });
 }
 
 /** Ready can end setup without advancing the clock. Keep the phase on the receipt. */
@@ -1175,13 +1256,22 @@ export function multiplayerClaimReceipt(
   {
     tileId,
     price,
-  }: Pick<TerritorialState["claims"][number], "tileId" | "price">,
+    connectionMinute,
+  }: Pick<
+    TerritorialState["claims"][number],
+    "tileId" | "price" | "connectionMinute"
+  >,
 ): TerritorialState["claims"][number] {
   return {
     tileId,
     price,
     minute: game.date.minute,
     ...(game.multiplayer?.buildingStartingGrid && { setup: true }),
+    ...(connectionMinute !== undefined &&
+      connectionMinute >
+        game.date.minute + tileConnectionDuration(game.difficulty) && {
+        connectionMinute,
+      }),
   };
 }
 
@@ -1253,8 +1343,9 @@ export function multiplayerHydroAvailability(
   const sites = new Map<string, number>();
   const offer = (siteId: string, limit: number) =>
     sites.set(siteId, Math.max(limit, sites.get(siteId) ?? 0));
+  const tileAt = tileLookup(game);
   for (const id of own) {
-    const tile = multiplayerTerritoryTile(game, id);
+    const tile = tileAt(id);
     if (!tile || game.facilities.some((facility) => facility.tileId === id))
       continue;
     const { inheritedDam, hydroSiteId } = tile;
@@ -1298,8 +1389,9 @@ export function multiplayerBuildAvailability(
   const own = new Set(multiplayerOwnedTileIds(game));
   const occupied = new Set(game.facilities.map((plant) => plant.tileId));
   const sourceIds = tileId === undefined ? own : [tileId];
+  const tileAt = tileLookup(game);
   const compatible = [...sourceIds].flatMap((id) => {
-    const tile = multiplayerTerritoryTile(game, id);
+    const tile = tileAt(id);
     return tile &&
       own.has(tile.id) &&
       tileSupportsFacilityTechnology(tile, facility)
@@ -1379,6 +1471,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   )?.name;
   const groundClimate = regionalGroundClimate(game.location);
   const tiles = multiplayerTerritoryTiles(game);
+  const routes = claimRoutes(game, tiles);
   const fade = territoryFade(tiles.filter(({ id }) => own.has(id)));
   return tiles.map((tile) => {
     const owned = own.has(tile.id);
@@ -1399,7 +1492,8 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
       owned,
       developed: (owned || !!owner) && !connection && !owner?.connectionHalted,
       connection,
-      connectable: canClaimTile(game, tile, own),
+      connectable: routes.has(tile.id),
+      route: routes.get(tile.id),
       operatingFacility,
       facility,
       reserved: !!facility || tile.landmark === "protected",

@@ -27,11 +27,13 @@ import {
 import { regionalMapViews } from "../../helpers/RegionalMap";
 import {
   getDateFromMinute,
+  MINUTES_PER_MONTH,
   type getSunriseSunset,
 } from "../../helpers/DateTime";
 import {
   ownsRegionalTile,
   regionalConnectionQuote,
+  regionalConnectionQuotes,
 } from "../../helpers/RegionalConnections";
 import type { TerritoryMapTileKey } from "../../helpers/TerritoryMapState";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
@@ -396,7 +398,7 @@ function show(
   const target = (id: TerritoryTileId) =>
     tiles(`[data-map-target="${id}"]`).find(isExposedButton)!;
   // Vacant land the company can connect, from the live game state.
-  const candidates = () => {
+  const firstCandidate = (matches?: (button: HTMLButtonElement) => boolean) => {
     const ids = new Set(
       regionalMapViews(store.getState().game)
         .filter(
@@ -405,9 +407,13 @@ function show(
         )
         .map(({ tile }) => tile.id),
     );
-    return tiles()
-      .filter((button) => ids.has(idOf(button)))
-      .filter(isExposedButton);
+    // Stop once the first accessible match is found on the board.
+    return tiles().find(
+      (button) =>
+        ids.has(idOf(button)) &&
+        isExposedButton(button) &&
+        (!matches || matches(button)),
+    )!;
   };
   return {
     ...utils,
@@ -416,7 +422,7 @@ function show(
     viewport,
     tiles,
     target,
-    candidates,
+    firstCandidate,
     onSelect,
     onTileMenu,
     closeInspection,
@@ -1019,14 +1025,12 @@ it.each([1280, 360])(
       .spyOn(HTMLElement.prototype, "clientWidth", "get")
       .mockReturnValue(width);
     const map = show();
-    const candidate = map
-      .candidates()
-      .find(
-        (button) =>
-          regionalMapViews(map.store.getState().game).find(
-            ({ tile }) => tile.id === idOf(button),
-          )?.visibilityDistance === 1,
-      )!;
+    const candidate = map.firstCandidate(
+      (button) =>
+        regionalMapViews(map.store.getState().game).find(
+          ({ tile }) => tile.id === idOf(button),
+        )?.visibilityDistance === 1,
+    );
     const id = idOf(candidate);
     const initialCount = regionalMapViews(map.store.getState().game).length;
     const position = { left: candidate.style.left, top: candidate.style.top };
@@ -1074,9 +1078,7 @@ it("updates the tooltip and company color after a peer claims a tile", async () 
   const local = roomView(world, "0").game!;
   const peer = roomView(world, "1").game!;
   const candidate = multiplayerTerritoryViews(peer).find(
-    ({ tile }) =>
-      multiplayerClaimQuote(peer, tile.id) &&
-      !multiplayerClaimQuote(local, tile.id),
+    ({ route }) => route?.tileIds.length === 1,
   )!.tile;
   const quote = multiplayerClaimQuote(peer, candidate.id)!;
   const store = configureStore({ reducer: { game: () => local } });
@@ -1314,7 +1316,7 @@ it("keeps focus from following a rejected map arrow", () => {
 
 it("keeps focus, arrows and repeated activation keys free of purchases", () => {
   const map = show();
-  const tile = map.candidates()[0];
+  const tile = map.firstCandidate();
   act(() => tile.focus());
   expect(fireEvent.keyDown(tile, { key: "Enter", repeat: true })).toBe(false);
   expect(fireEvent.keyDown(tile, { key: " ", repeat: true })).toBe(false);
@@ -1340,7 +1342,7 @@ it("keeps focus, arrows and repeated activation keys free of purchases", () => {
 
 it("suppresses clicks after panning and a second touch, and allows the next deliberate tap", () => {
   const map = show();
-  const tile = map.candidates()[0];
+  const tile = map.firstCandidate();
   const id = idOf(tile);
   const activations = () =>
     map.onSelect.mock.calls.filter(([, activate]) => activate).length;
@@ -1406,9 +1408,10 @@ it("shares pending cash with the surface, prevents duplicates, and waits for aut
   const map = show(cash);
   const host = fakeHost();
   const game = map.store.getState().game;
-  const prices = (id: TerritoryTileId) =>
-    regionalConnectionQuote(game, id)!.price;
-  const ids = regionalMapViews(game)
+  const views = regionalMapViews(game);
+  const quotes = regionalConnectionQuotes(game, views);
+  const prices = (id: TerritoryTileId) => quotes.get(id)!.price;
+  const ids = views
     .filter(
       ({ tile, connectable, owned, facility }) =>
         connectable && !owned && !facility && !tile.city,
@@ -1545,7 +1548,7 @@ it("lets controller Up return from Map layers to an active Pan or Zoom objective
 it("closes inspection and deselects with one Escape on the map", () => {
   const map = show(1e9, true);
   layerToggleLayout();
-  const tile = map.candidates()[0];
+  const tile = map.firstCandidate();
   fireEvent.keyDown(tile, { key: "Escape" });
   expect(map.closeInspection).toHaveBeenCalledTimes(1);
   expect(map.target(HOME)).toHaveAttribute("aria-pressed", "false");
@@ -1678,7 +1681,7 @@ it("keeps phone targets large and unaffordable land inspectable without spending
   const cash = 1e6;
   const map = show(cash);
   const game = map.store.getState().game;
-  const tile = map.candidates().find((button) => {
+  const tile = map.firstCandidate((button) => {
     const quote = regionalConnectionQuote(game, idOf(button));
     if (!quote) throw new Error(`Missing connection quote for ${idOf(button)}`);
     return quote.price > cash;
@@ -1858,7 +1861,7 @@ it("hovers and activates the hex under the pointer while keyboard and explicit p
     const facility = regionalMapViews(map.store.getState().game).find(
       (view) => view.operatingFacility,
     )!;
-    const ground = map.candidates()[0],
+    const ground = map.firstCandidate(),
       model = map.target(facility.tile.id);
     fireEvent.pointerMove(model, { pointerId: 1, clientX: 90, clientY: 90 });
     fireEvent.pointerMove(model, { pointerId: 1, clientX: 100, clientY: 100 });
@@ -1904,7 +1907,7 @@ it("requires a fresh tile press when the renderer recovers during a gesture", as
   try {
     const map = show();
     await screen.findByTestId("map-scene");
-    const candidate = map.candidates()[0];
+    const candidate = map.firstCandidate();
     const id = idOf(candidate);
     const gesture = { pointerId: 1, clientX: 100, clientY: 100 };
 
@@ -2055,19 +2058,112 @@ it("shows the inherited dam capacity on water even when Hydro is too large", () 
   );
 });
 
+it("states no total wait for a route priced in the starting grid", () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "starting-route",
+    "opening",
+  ).grids[0];
+  const views = multiplayerTerritoryViews(game);
+  const site = views.find(
+    ({ tile, route }) =>
+      route?.tileIds.length === 2 && tile.terrain === "plains",
+  )!.tile.id;
+  const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+  const store = configureStore({ reducer: { game: () => game } });
+  render(
+    <Provider store={store}>
+      <TerritoryTilePurchasesProvider game={game}>
+        <TerritoryHexMap
+          game={game}
+          views={views}
+          project={project}
+          projectPlanning
+          projectSites={projectMapSites(game, project, views)}
+          selected={site}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    </Provider>,
+  );
+  const selected = screen.getByRole("button", {
+    pressed: true,
+    name: /Inspect/,
+  });
+  expect(selected).toHaveAccessibleName(/Connection included · 2 tiles/);
+  expect(selected).not.toHaveAccessibleName(/Instant total/);
+});
+
 /** Water with no named dam, away from towns and other companies. */
 const sceneryWater = (game: GameType, terrain: "lake" | "river") =>
   regionalMapViews(game).find(
-    ({ tile, facility, reserved, ownerKey, connectable }) =>
+    ({ tile, facility, reserved, ownerKey }) =>
       !facility &&
       !reserved &&
       !ownerKey &&
-      !connectable &&
       !tile.city &&
       !tile.urbanRiver &&
       !tile.hydroSiteId &&
       tile.terrain === terrain,
   )!;
+
+it("brings an off-screen project site into view without moving a chosen one", () => {
+  // A short map, so the two farthest dams cannot share the screen.
+  jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
+  const opening = createGame({ scenarioId: 117, seed: 123 });
+  const game = { ...opening, date: { ...opening.date, year: 1942 } };
+  const views = regionalMapViews(game);
+  const store = configureStore({ reducer: { game: () => game } });
+  const surface = (project?: ProjectSelection, selected?: TerritoryTileId) => (
+    <Provider store={store}>
+      <TerritoryTilePurchasesProvider game={game}>
+        <TerritoryHexMap
+          game={game}
+          views={views}
+          project={project}
+          projectPlanning={!!project}
+          projectSites={project && projectMapSites(game, project, views)}
+          selected={selected}
+          onSelect={jest.fn()}
+        />
+      </TerritoryTilePurchasesProvider>
+    </Provider>
+  );
+  const { rerender } = render(surface());
+  const viewport = screen.getByRole("region", { name: "Regional map" });
+  // eslint-disable-next-line testing-library/no-node-access
+  const stage = viewport.querySelector<HTMLElement>(".territoryMapStage")!;
+  const camera = () => stage.style.transform;
+  const opened = camera();
+
+  // Coal can use land beside the city, which is already on screen.
+  rerender(surface({ name: "Coal", fuel: "Coal", peakW: 1e6 }));
+  expect(camera()).toBe(opened);
+  rerender(surface());
+
+  // Every dam is at least 13 hexes away. The nearest to hold 1MW is Upper River.
+  const hydro = { name: "Hydro", fuel: "Hydro", peakW: 1e6 } as const;
+  rerender(surface(hydro));
+  const dam = "frontier:16:-11";
+  // eslint-disable-next-line testing-library/no-node-access
+  const site = stage.querySelector<HTMLButtonElement>(
+    `[data-map-target="${dam}"][data-project-site]`,
+  )!;
+  expect(site).toBeInTheDocument();
+  const center = tileCenter(site, stage);
+  expect(center.x).toBeGreaterThan(0);
+  expect(center.x).toBeLessThan(viewport.clientWidth);
+  expect(center.y).toBeGreaterThan(0);
+  expect(center.y).toBeLessThan(viewport.clientHeight);
+
+  // Resizing past the chosen dam's limit leaves the camera on it.
+  rerender(surface(hydro, dam));
+  const chosen = camera();
+  rerender(surface({ ...hydro, peakW: 100e6 }, dam));
+  expect(camera()).toBe(chosen);
+});
 
 it("offers Hydro crossing connections only when the river can be claimed", () => {
   const game = createGame({ scenarioId: 116, seed: 188 });
@@ -2208,7 +2304,13 @@ function showNamedHydroMap() {
       <Workspace />
     </Provider>,
   );
-  return formatPurchasePrice(projectSiteCapitalCost(sites.get(tigerCreek)!));
+  const site = sites.get(tigerCreek)!;
+  // All seven paid segments start together on Employee difficulty.
+  const ready = game.date.minute + 2 * MINUTES_PER_MONTH;
+  expect(
+    site.connection?.purchases.map((step) => step.connectionMinute),
+  ).toEqual(Array(7).fill(ready));
+  return formatPurchasePrice(projectSiteCapitalCost(site));
 }
 
 it("prices only the named hydro sites that can hold the plant", () => {
@@ -2218,7 +2320,7 @@ it("prices only the named hydro sites that can hold the plant", () => {
   });
   expect(within(tigerCreekButton).getByText(price)).toBeVisible();
   expect(tigerCreekButton).toHaveAccessibleName(
-    `Inspect Tiger Creek · 50MW max · Total project cost ${price} · Available site`,
+    `Inspect Tiger Creek · 50MW max · Total project cost ${price} · Connection included · 7 tiles · 23 months total`,
   );
   expect(tigerCreekButton).toHaveAttribute(
     "data-tooltip",

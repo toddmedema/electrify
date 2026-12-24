@@ -6,7 +6,7 @@ import {
   isStorage,
 } from "../Types";
 import { facilityAgeYears, facilityPermanentlyShutdown } from "./Financials";
-import { replacementValue } from "./Hazards";
+import { replacementValue, RETROFIT_DOWNTIME_MINUTES } from "./Hazards";
 
 // Estimated fraction of equipment replacement cost for a full service life of renewal.
 // Use fuel and configuration because scenarios can replace the name with a local label.
@@ -66,7 +66,15 @@ function fullLifeShare(facility: FacilityOperatingType) {
 /** Quote in current dollars, before checking available cash. */
 export function retrofitCost(
   facility: FacilityOperatingType,
-  game: GameType,
+  game: Pick<
+    GameType,
+    "date" | "startingYear" | "seed" | "scenarioId" | "customScenario"
+  > & {
+    multiplayer?: Pick<
+      NonNullable<GameType["multiplayer"]>,
+      "buildingStartingGrid"
+    >;
+  },
 ): number | undefined {
   const minute = game.date.minute;
   if (
@@ -74,7 +82,7 @@ export function retrofitCost(
     facility.yearsToBuildLeft > 0 ||
     facility.upgradeInProgress ||
     facility.expansionInProgress ||
-    facilityPermanentlyShutdown(facility, minute)
+    facilityPermanentlyShutdown(facility, minute + RETROFIT_DOWNTIME_MINUTES)
   )
     return undefined;
   const years = facilityAgeYears(facility, minute);

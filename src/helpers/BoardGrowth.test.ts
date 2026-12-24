@@ -28,16 +28,13 @@ import { STARTING_TERRITORY_BUFFER } from "./HexNeighbors";
 import {
   createMultiplayerTerritory,
   multiplayerClaimQuote,
+  multiplayerClaimQuotes,
   multiplayerOwnedTileIds,
   multiplayerTerritoryTiles,
   multiplayerTerritoryViews,
 } from "./MultiplayerTerritory";
 import { regionalConnectionQuotes } from "./RegionalConnections";
-import {
-  regionalMapViews,
-  regionalOffMapHydroSites,
-  regionalTileCoordinates,
-} from "./RegionalMap";
+import { regionalMapViews, regionalTileCoordinates } from "./RegionalMap";
 
 const { cities } = JSON.parse(
   readFileSync(
@@ -116,11 +113,6 @@ describe.each(singlePlayerModes)("the regional board of %s", (_, start) => {
         onMap: at(regionalConnections).flatMap(({ id, hydroSiteId }) =>
           hydroSiteId ? [`${id} ${hydroSiteId}`] : [],
         ),
-        offMap: regionalOffMapHydroSites({
-          ...base,
-          location,
-          regionalConnections,
-        }).map(({ id }) => id),
       });
       const openingDams = dams([]);
       const opening = at([]);
@@ -268,6 +260,34 @@ describe("the co-op board", () => {
     expect(paired).toBeGreaterThan(locations.length / 2);
   });
 
+  it("quotes a grown board without rescanning owners for every route step", () => {
+    const [opening] = companies(cities.SF, cities.LA);
+    const game = withOwners(opening, ["frontier:13:0"]);
+    const owners = game.multiplayer.tileOwners;
+    let scans = 0;
+    game.multiplayer.tileOwners = new Proxy(owners, {
+      ownKeys(target) {
+        scans++;
+        return Reflect.ownKeys(target);
+      },
+    });
+
+    const quotes = multiplayerClaimQuotes(game);
+    // One board resolution for routing and at most one more for pricing.
+    expect(scans).toBeLessThanOrEqual(2);
+    const remote = quotes.find(({ purchases }) => purchases.length >= 3)!;
+    expect(remote).toBeDefined();
+    expect(multiplayerClaimQuote(game, remote.tileId)).toEqual(remote);
+
+    // New ownership must be visible even when the game object is reused.
+    owners[remote.tileId] = { seat: "peer", name: "Peer" };
+    expect(
+      multiplayerClaimQuotes(game).some(
+        ({ tileId }) => tileId === remote.tileId,
+      ),
+    ).toBe(false);
+  });
+
   it("lets a company claim outward to ring 18 and draws the grown board for its peer", () => {
     const [opening, peer] = companies(cities.SF, cities.LA);
     let game = opening;
@@ -285,14 +305,12 @@ describe("the co-op board", () => {
           Math.max(ring(tiles), ring(owned) + STARTING_TERRITORY_BUFFER),
         ),
       );
-      const quote = tiles
-        .flatMap(({ id }) => multiplayerClaimQuote(current, id) ?? [])
-        .sort(
-          (a, b) =>
-            hexRadius(regionalTileCoordinates(b.tileId)!) -
-              hexRadius(regionalTileCoordinates(a.tileId)!) ||
-            a.tileId.localeCompare(b.tileId),
-        )[0];
+      const quote = multiplayerClaimQuotes(current).sort(
+        (a, b) =>
+          hexRadius(regionalTileCoordinates(b.tileId) ?? { q: 0, r: 0 }) -
+            hexRadius(regionalTileCoordinates(a.tileId) ?? { q: 0, r: 0 }) ||
+          a.tileId.localeCompare(b.tileId),
+      )[0];
       expect(quote).toBeDefined();
       const next = gameReducer(
         game,
@@ -330,6 +348,7 @@ it("buys the 401st affordable connection and reopens the expanded board", () => 
   while (game.regionalConnections.length < 400) {
     const before = game.regionalConnections.length;
     for (const quote of regionalConnectionQuotes(game).values()) {
+      if (quote.purchases.length !== 1) continue;
       game.regionalConnections.push({
         ...quote.purchases[0],
         minute: game.date.minute,

@@ -14,11 +14,11 @@ import type {
   LocationType,
 } from "../../Types";
 
-import { regionalConnectionQuotes } from "../../helpers/RegionalConnections";
+import { regionalConnectionQuote } from "../../helpers/RegionalConnections";
 import {
   multiplayerTerritoryTile,
   multiplayerBuildAvailability,
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuotes,
   multiplayerClaimQuote,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
@@ -42,10 +42,7 @@ export function oceanBuildSite(game: GameType, id?: TerritoryTileId) {
 export function projectCatalogueGame(game: GameType, tileId?: TerritoryTileId) {
   if (!game.multiplayer?.territorial) return game;
   if (tileId === undefined)
-    return withMultiplayerProjectClaims(
-      game,
-      multiplayerAdjacentClaimQuotes(game),
-    );
+    return withMultiplayerProjectClaims(game, multiplayerClaimQuotes(game));
   const claim = multiplayerClaimQuote(game, tileId);
   return claim ? withMultiplayerProjectClaims(game, [claim]) : game;
 }
@@ -63,7 +60,7 @@ export function catalogueSiteAvailability(
   const canConnect =
     regional &&
     tileId !== undefined &&
-    regionalConnectionQuotes(game, regional).has(tileId);
+    !!regionalConnectionQuote(game, tileId, regional);
   return (
     facility: FacilityShoppingType,
   ): ReturnType<typeof multiplayerBuildAvailability> | undefined => {

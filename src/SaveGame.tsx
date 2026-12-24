@@ -45,6 +45,7 @@ import { decodeSave } from "./SaveEncoding";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import {
   validWorldEvent,
+  validRenewalRefunds,
   validTransmissionCapacityLimits,
 } from "./helpers/WorldEventValidation";
 import { validRetrofitRefunds } from "./helpers/RetrofitReceipts";
@@ -389,11 +390,13 @@ export function parseSave(
     return null;
   }
   const inheritedScenario = getScenario(game.scenarioId, game.customScenario);
+  // Rebuild the same seller fleet as live pricing, including campaign and demand scaling.
   const upgradeContext = {
+    ...game,
     date: game.date,
+    seed: game.seed,
     startingYear: game.startingYear,
     scenarioId: game.scenarioId,
-    customScenario: game.customScenario,
     difficulty: game.difficulty,
   };
   if (inheritedScenario && !Array.isArray(inheritedScenario.facilities))
@@ -726,7 +729,18 @@ export function parseSave(
     !Array.isArray(worldEvents.occurrences) ||
     !Array.isArray(worldEvents.checkedKeys) ||
     !worldEvents.active.every(validWorldEvent) ||
+    worldEvents.active.some(
+      (event) =>
+        event.attributes.retrofit === true &&
+        event.attributes.upgrade === "renewal",
+    ) ||
     !worldEvents.occurrences.every(validWorldEvent) ||
+    !validRenewalRefunds(
+      worldEvents.occurrences,
+      game.date.minute,
+      game.facilities,
+      game.timeline,
+    ) ||
     !worldEvents.checkedKeys.every((key) => typeof key === "string")
   ) {
     return null;

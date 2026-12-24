@@ -2,6 +2,7 @@ import type { LocationType } from "../Types";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
 import {
   hexRadius,
+  REGIONAL_MAP_TILE_KM,
   regionalHexes,
   type HexCoordinate,
 } from "./RegionalGeography";
@@ -180,6 +181,114 @@ export function catalogueRefinedWater(
   };
 }
 
+// These tidal channels are rivers on a city's own 10 km map. Coarser shared tiles can't
+// resolve them: drawn as river there they overwrite whole tiles of sea and shore, so those
+// boards read the sea that was there. A third value marks a cell that was already
+// restricted sea, with no offshore wind.
+type ChannelCell = readonly [q: number, r: number, restricted?: true];
+const CITY_MAP_CHANNELS: Partial<Record<string, readonly ChannelCell[]>> = {
+  Baltimore: [[10, -2]],
+  Belem: [[-15, 2]],
+  Brisbane: [[1, 0, true]],
+  Chittagong: [
+    [1, 0],
+    [-11, -5],
+    [-8, -9],
+  ],
+  Dhaka: [
+    [-14, 18],
+    [-6, 16],
+    [-2, 6],
+    [-2, 8],
+    [-1, 7],
+    [-4, 10],
+    [-4, 13],
+  ],
+  Edinburgh: [
+    [-6, 13],
+    [4, -6],
+  ],
+  Georgetown: [[0, 0, true]],
+  Guangzhou: [
+    [2, 1],
+    [4, 0],
+    [-5, 9],
+  ],
+  Guayaquil: [[2, -2]],
+  Hanoi: [[9, 1]],
+  HoChiMinhCity: [
+    [-9, 9],
+    [-8, 11],
+    [-1, 4],
+    [-13, 12],
+  ],
+  Hobart: [
+    [0, -2, true],
+    [0, -1, true],
+  ],
+  HongKong: [
+    [-9, 0],
+    [-2, -9],
+  ],
+  Kolkata: [
+    [-6, 4],
+    [13, 5],
+    [-5, 5],
+    [-5, 6],
+    [-6, 7],
+    [7, 9],
+  ],
+  London: [[5, 0]],
+  Manchester: [
+    [12, -3],
+    [14, -3],
+  ],
+  NewYork: [
+    [-16, 11],
+    [3, -4],
+  ],
+  Porto: [[0, 0, true]],
+  Riga: [[0, -1, true]],
+  Shanghai: [
+    [-5, -10],
+    [4, -7],
+    [-2, -10],
+  ],
+  Shenzhen: [
+    [-9, 0],
+    [-3, -7],
+  ],
+  Taipei: [[-1, -1, true]],
+  Yangon: [
+    [0, 1],
+    [12, 6],
+    [14, 4],
+  ],
+};
+
+const channelFreeViews = new WeakMap<Region, Region>();
+/** The survey as a shared board with tiles this wide reads it. */
+function surveyAt(region: Region, tileKm: number): Region {
+  const channels = CITY_MAP_CHANNELS[region.id];
+  if (!channels || tileKm <= REGIONAL_MAP_TILE_KM) return region;
+  let view = channelFreeViews.get(region);
+  if (!view) {
+    const grid = Array.from(region.grid);
+    const passages = new Set(region.passages);
+    const refined = new Set(region.refined);
+    for (const [q, r, restricted] of channels) {
+      const index = indexOf({ q, r });
+      // Each digit is a face mask above two terrain bits; 1 is ocean.
+      grid[index] = digits[(digits.indexOf(grid[index]) & ~3) | 1];
+      refined.delete(index);
+      if (!restricted) passages.delete(index);
+    }
+    view = { ...region, grid: grid.join(""), passages, refined };
+    channelFreeViews.set(region, view);
+  }
+  return view;
+}
+
 function projectRefinements(
   region: Region,
   projection: RegionalProjection,
@@ -331,7 +440,11 @@ export function catalogueWaterCoverage(
     { patch: ProjectedWaterRefinement; distance: number }
   >();
   for (const region of relevant)
-    for (const patch of projectRefinements(region, projection, radius)) {
+    for (const patch of projectRefinements(
+      surveyAt(region, projection.tileKm),
+      projection,
+      radius,
+    )) {
       const id = key(patch.cell);
       const distance = hexRadius(
         region.projection.project(projection.coordinates(patch.cell)),
@@ -348,11 +461,14 @@ export function catalogueWaterCoverage(
       const region = nearest(point);
       return (
         region &&
-        sampleAt(region, nearestRegionalHex(region.projection.project(point)))
+        sampleAt(
+          surveyAt(region, projection.tileKm),
+          nearestRegionalHex(region.projection.project(point)),
+        )
       );
     },
     reaches: relevant.flatMap((region) =>
-      reachesFor(region).filter(({ line }) => {
+      reachesFor(surveyAt(region, projection.tileKm)).filter(({ line }) => {
         const [long, lat] = line[0];
         const point = { lat, long };
         return (
