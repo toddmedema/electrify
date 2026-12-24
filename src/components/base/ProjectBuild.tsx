@@ -19,6 +19,7 @@ import {
   Alert,
   Checkbox,
   Button,
+  type ButtonProps,
   FormControlLabel,
 } from "@mui/material";
 import type { RootState } from "../../Store";
@@ -56,6 +57,67 @@ import ProjectFundingForecast from "./ProjectFundingForecast";
 import BuildPaymentComparison from "./BuildPaymentComparison";
 import BuildFacilities from "../views/BuildFacilities";
 import "./ProjectBuild.scss";
+
+function ProjectPaymentButton({
+  children,
+  disabled,
+  ...props
+}: Pick<
+  ButtonProps,
+  | "aria-describedby"
+  | "aria-label"
+  | "children"
+  | "disabled"
+  | "onClick"
+  | "startIcon"
+  | "variant"
+>) {
+  const [press, setPress] = React.useState<number | "Space" | null>(null);
+  React.useEffect(() => {
+    if (disabled) setPress(null);
+  }, [disabled]);
+
+  const releasePointer = ({
+    pointerId,
+  }: React.PointerEvent<HTMLButtonElement>) =>
+    setPress((current) => (current === pointerId ? null : current));
+
+  return (
+    <Button
+      {...props}
+      className="projectPaymentButton"
+      data-dialog-primary
+      data-pressed={!disabled && press !== null ? true : undefined}
+      disabled={disabled}
+      disableRipple
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        const target = event.target;
+        // Touch implicitly captures to the hit element. Release capture so an
+        // off-button release still uses native hit testing and click behavior.
+        if (
+          target instanceof Element &&
+          target.hasPointerCapture?.(event.pointerId)
+        )
+          target.releasePointerCapture(event.pointerId);
+        setPress(event.pointerId);
+      }}
+      onPointerUp={releasePointer}
+      onPointerLeave={releasePointer}
+      onPointerCancel={releasePointer}
+      onKeyDown={(event) => {
+        if (event.key === " " && !event.repeat) setPress("Space");
+      }}
+      onKeyUp={(event) => {
+        if (event.key === " ")
+          setPress((current) => (current === "Space" ? null : current));
+      }}
+      onBlur={() => setPress(null)}
+    >
+      <span className="projectPaymentLabel">{children}</span>
+    </Button>
+  );
+}
 
 function ProjectSize({
   game,
@@ -448,9 +510,8 @@ export default function ProjectBuild({
               >
                 Cancel
               </Button>
-              <Button
+              <ProjectPaymentButton
                 variant={loanLeads ? "outlined" : "contained"}
-                data-dialog-primary
                 disabled={!!progress || payment.cash.remaining < 0}
                 aria-describedby={
                   payment.cash.remaining < 0 ? cashLeftId : undefined
@@ -459,11 +520,10 @@ export default function ProjectBuild({
                 startIcon={<ConceptIcon concept="money" fontSize="small" />}
               >
                 {startingGrid ? "Build now" : "Cash"}
-              </Button>
+              </ProjectPaymentButton>
               {!startingGrid && (
-                <Button
+                <ProjectPaymentButton
                   variant={loanLeads ? "contained" : "outlined"}
-                  data-dialog-primary
                   disabled={!!progress || payment.loan.remaining < 0}
                   onClick={() => void confirm(true)}
                   aria-label="Loan"
@@ -473,7 +533,7 @@ export default function ProjectBuild({
                   }
                 >
                   Loan
-                </Button>
+                </ProjectPaymentButton>
               )}
             </div>
           )}

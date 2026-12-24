@@ -148,9 +148,14 @@ test("explains a rejected Solar site on hover or tap", async ({
 /** The label sits inside the button it names, not past its edge. */
 const labelFits = (button: Locator) =>
   button.evaluate((element) => {
-    const text = Array.from(element.childNodes).find(
-      (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
-    );
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        node.textContent?.trim() &&
+        !node.parentElement?.closest("svg, [aria-hidden='true']")
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT,
+    });
+    const text = texts.nextNode();
     if (!text) return false;
     const range = document.createRange();
     range.selectNode(text);

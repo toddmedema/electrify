@@ -2485,13 +2485,28 @@ test(
     await reviewScreenshot(host.locator(".projectCandidateContent"), {
       path: testInfo.outputPath("starting-grid-purchase.png"),
     });
-    await host.getByRole("button", { name: "Build now", exact: true }).click();
+    const buildNow = host.getByRole("button", {
+      name: "Build now",
+      exact: true,
+    });
+    const raised = await buildNow.evaluate(
+      (button) => getComputedStyle(button).boxShadow,
+    );
+    await buildNow.focus();
+    await host.keyboard.down("Space");
+    try {
+      await expect(buildNow).not.toHaveCSS("box-shadow", raised);
+      expect((await projection(host))?.game?.facilities).toEqual([]);
+    } finally {
+      await host.keyboard.up("Space");
+    }
     await expect
       .poll(
         async () =>
           (await projection(host))?.game?.facilities[0]?.yearsToBuildLeft,
       )
       .toBe(0);
+    expect((await projection(host))?.game?.facilities).toHaveLength(1);
     expect((await projection(host))?.game?.date.minute).toBe(
       opening.date.minute,
     );
