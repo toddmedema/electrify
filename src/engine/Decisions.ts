@@ -148,9 +148,7 @@ function applyCompiledScenarioResponse(
     ? storyEffectsAt(state.date, state)
     : undefined;
   const previousLoadIds = new Set(state.loadAdditions.map((load) => load.id));
-  const retiresCoal =
-    decision.key === TRANSITION_GRANT_KEY && option.id === "retire";
-  if (retiresCoal) {
+  if (decision.key === TRANSITION_GRANT_KEY && option.id === "retire") {
     const plant = transitionPlant(state);
     if (!plant) return false;
     Object.assign(plant, TRANSITION_TERMS);
@@ -262,11 +260,15 @@ function applyCompiledScenarioResponse(
         canonicalRuleJson(beforeEffects?.fuelPriceMultipliers ?? {})
     )
       state.timeline = reforecastWeatherAndPrices(state);
-    // The retirement grant is already booked and the plant still runs. Start the
-    // forecast next tick so the settled bill does not age again while paused.
+    // Native and imported catalog commitments already booked their transfers.
+    // Unless delivery changed, start both forecast passes on the next tick so
+    // the rolling bill cannot age while paused. Retrofits change the fleet directly.
     state.timeline = reforecastSupply(state, {
       simulated: true,
-      preserveCurrentFrame: retiresCoal,
+      preserveCurrentFrame:
+        !!decision.source &&
+        !isBulkWinterizationChoice(decision) &&
+        canonicalRuleJson(effects) === canonicalRuleJson(beforeEffects),
     });
   }
   return true;
