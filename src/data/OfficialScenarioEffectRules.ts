@@ -797,6 +797,21 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
   },
 };
 
+const renewableOrderDiscount = {
+  constructionCostMultipliersByFuel: {
+    Sun: values((difficulty) => RENEWABLES_BALANCE[difficulty].solarBuildCost),
+    Wind: values((difficulty) => RENEWABLES_BALANCE[difficulty].windBuildCost),
+  },
+};
+const renewableSavings = (difficulty: DifficultyType) => {
+  const { solarBuildCost, windBuildCost } = RENEWABLES_BALANCE[difficulty];
+  return `${Math.round((1 - solarBuildCost) * 100)}% off solar and ${Math.round((1 - windBuildCost) * 100)}% off onshore wind`;
+};
+export const EARLY_ORDER_PROMPTS = byDifficulty(
+  (difficulty) =>
+    `Suppliers offer ${renewableSavings(difficulty)} a year early. The discount excludes land and projects already ordered.`,
+);
+
 export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
   scenarioId: 101,
   arcId: "renewables-scale",
@@ -820,7 +835,28 @@ export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
         },
       },
       {
+        id: "early-pricing",
+        title: "Your early discount starts",
+        message:
+          "New solar and onshore wind projects qualify for early pricing.",
+        startMonth: 73,
+        durationMonths: 12,
+        requiresChoice: {
+          arc: 101,
+          choiceId: "early-orders",
+          optionIds: ["reserve"],
+        },
+        preview:
+          "New solar and onshore wind orders will qualify for early pricing.",
+        effects: renewableOrderDiscount,
+      },
+      {
         id: "manufacturing-warning",
+        requiresChoice: {
+          arc: 101,
+          choiceId: "early-orders",
+          optionIds: ["defer"],
+        },
         title: "Cheaper solar and wind forecast",
         message:
           "New solar and wind projects cost less from January 2009. Existing projects keep their price.",
@@ -829,23 +865,14 @@ export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
       },
       {
         id: "procurement-step",
-        title: "Solar and wind prices fall",
+        title: "Solar and wind discounts open to all",
         message: "New solar and wind projects cost less through mission end.",
         startMonth: 85,
         durationMonths: 60,
         visibility: "forecast",
         preview:
-          "New solar plants and wind farms will become cheaper to build.",
-        effects: {
-          constructionCostMultipliersByFuel: {
-            Sun: values(
-              (difficulty) => RENEWABLES_BALANCE[difficulty].solarBuildCost,
-            ),
-            Wind: values(
-              (difficulty) => RENEWABLES_BALANCE[difficulty].windBuildCost,
-            ),
-          },
-        },
+          "All utilities will qualify for the same solar and onshore wind discounts.",
+        effects: renewableOrderDiscount,
       },
       {
         id: "clean-tech-load-warning",
@@ -892,6 +919,14 @@ export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
       })),
       source: source("build", "NOTABLE", GENERATOR_TARGET),
     },
+    "early-pricing": {
+      previewTitle: "Early pricing starts soon",
+      messageByDifficulty: byDifficulty(
+        (difficulty) =>
+          `Order this year for ${renewableSavings(difficulty)}. Land costs stay the same.`,
+      ),
+      source: source("build", "NOTABLE", GENERATOR_TARGET),
+    },
     "manufacturing-warning": {
       hidePreview: true,
       messageByDifficulty: byDifficulty(
@@ -901,7 +936,7 @@ export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
       source: source("build", "NOTABLE", GENERATOR_TARGET),
     },
     "procurement-step": {
-      previewTitle: "Solar and wind costs falling",
+      previewTitle: "Solar and wind discounts opening to all",
       messageByDifficulty: byDifficulty(
         (difficulty) =>
           `New solar projects cost ${Math.round((1 - RENEWABLES_BALANCE[difficulty].solarBuildCost) * 100)}% less and wind ${Math.round((1 - RENEWABLES_BALANCE[difficulty].windBuildCost) * 100)}% less through mission end.`,

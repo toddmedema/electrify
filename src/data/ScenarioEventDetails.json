@@ -48,6 +48,13 @@
     "forecast": "Manufacturers will start drawing power as their new factories open."
   },
   "story:101:renewables-scale:clean-tech-load-warning": "Manufacturers are getting their new production lines ready to switch on.",
+  "story:101:renewables-scale:early-orders": "Panel and turbine makers will reserve part of next year’s production for utilities that pay in advance.",
+  "story:101:renewables-scale:early-orders:defer": "Waiting leaves cash for other projects, but equipment ordered before the price cut still costs full price.",
+  "story:101:renewables-scale:early-orders:reserve": "Suppliers keep the fee to cover the factory space they’ve set aside for your orders.",
+  "story:101:renewables-scale:early-pricing": {
+    "body": "Your reservation lets you order panels and turbines at the new prices before other utilities.",
+    "forecast": "Your reservation will open the next production run to you a year early."
+  },
   "story:101:renewables-scale:integration-review": {
     "body": "Grid planners looked back at the factories' first year to see what covered demand when wind and solar fell short.",
     "forecast": "Grid planners will check what backup was available when wind and solar fell short."

@@ -1,3 +1,4 @@
+import { EARLY_ORDER_PROMPTS } from "./OfficialScenarioEffectRules";
 import type { DifficultyType } from "../Types";
 import type { RuleChoice, RuleOption } from "./ScenarioRules";
 
@@ -5,6 +6,7 @@ import type { RuleChoice, RuleOption } from "./ScenarioRules";
 export interface CatalogScenarioChoice {
   /** Requires a specific opening asset or customer contract absent from imported arcs. */
   nativeOnly?: true;
+  promptByDifficulty?: Record<DifficultyType, string>;
   scenarioId: number;
   arcId: string;
   choice: Omit<RuleChoice, "options"> & {
@@ -99,6 +101,38 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
             "Keep cash for construction or individual upgrades. Existing winterization still protects its plants.",
           message:
             "Construction budget kept. Existing winterization stays with its plants.",
+        },
+      ],
+    },
+  },
+  {
+    scenarioId: 101,
+    arcId: "renewables-scale",
+    promptByDifficulty: EARLY_ORDER_PROMPTS,
+    choice: {
+      id: "early-orders",
+      dueMonth: 72,
+      title: "Reserve early solar and wind prices?",
+      prompt:
+        "Suppliers offer lower prices a year early on new solar and onshore wind orders.",
+      options: [
+        {
+          id: "defer",
+          label: "Wait a year",
+          meaningful: false,
+          description:
+            "Keep your cash. You’ll pay regular prices in 2008 and get the same discounts in 2009 for free.",
+          message:
+            "Your solar and onshore wind discounts start in January 2009.",
+        },
+        {
+          id: "reserve",
+          label: "Reserve early pricing",
+          costDollars: 10000000,
+          description:
+            "Pay {cost} now for discounts on orders placed in 2008. The fee is nonrefundable, even if you build nothing.",
+          message:
+            "You’ll get the lower prices from January 2008. The discounts won’t double in 2009.",
         },
       ],
     },

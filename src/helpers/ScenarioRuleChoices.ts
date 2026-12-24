@@ -361,6 +361,8 @@ export function compileOfficialArcChoices(
         );
         continue;
       }
+      const prompt =
+        entry.promptByDifficulty?.[params.difficulty] ?? definition.prompt;
       const compiled: CompiledRuleChoice = {
         id,
         key: imported
@@ -368,9 +370,7 @@ export function compileOfficialArcChoices(
           : catalogChoiceKey(entry),
         dueMonth,
         title: definition.title,
-        prompt: imported
-          ? relocateYears(definition.prompt, yearShift)
-          : definition.prompt,
+        prompt: imported ? relocateYears(prompt, yearShift) : prompt,
         options,
         freeOptionId,
         ...(arc.includeChoices ? {} : { automatic: true }),
