@@ -1,44 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 import { editSavedGame, readSavedGame } from "./save-fixture";
-
-/**
- * The header's notice and risk warnings wait for the forecast worker, so they land after the map
- * is already up. Holding that reply gives a settled "before" to compare the arrival against.
- */
-async function holdTopBarForecast(page: Page) {
-  await page.addInitScript(() => {
-    localStorage.setItem("audioEnabled", "false");
-    let released = false;
-    const held: (() => void)[] = [];
-    Object.assign(window, {
-      releaseTopBarForecast: () => {
-        released = true;
-        held.splice(0).forEach((deliver) => deliver());
-      },
-    });
-    const NativeWorker = window.Worker;
-    window.Worker = class extends NativeWorker {
-      private readonly topBar = new Set<number>();
-      constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
-        // Registered first, so it runs before the app's onmessage handler.
-        this.addEventListener("message", (event) => {
-          if (released || !this.topBar.has(event.data.requestId)) return;
-          event.stopImmediatePropagation();
-          held.push(() =>
-            this.dispatchEvent(
-              new MessageEvent("message", { data: event.data }),
-            ),
-          );
-        });
-      }
-      postMessage(message: { scope?: string; requestId: number }) {
-        if (message.scope === "top-bar") this.topBar.add(message.requestId);
-        super.postMessage(message);
-      }
-    };
-  });
-}
+import { holdTopBarForecast, releaseTopBarForecast } from "./top-bar-forecast";
 
 const header = (page: Page) => page.locator("#appbar");
 
@@ -60,11 +22,7 @@ async function expectStableArrival(page: Page, arrival: RegExp) {
   await expect(header(page)).not.toContainText(arrival);
   const before = await headerLayout(page);
   expect(before.goalTruncated).toBe(false);
-  await page.evaluate(() =>
-    (
-      window as unknown as { releaseTopBarForecast: () => void }
-    ).releaseTopBarForecast(),
-  );
+  await releaseTopBarForecast(page);
   await expect(header(page)).toContainText(arrival);
   expect(await headerLayout(page)).toEqual(before);
   // Leave room for the first letters of the event after its prefix, or
@@ -106,6 +64,7 @@ test("the header keeps its height when the upcoming notice arrives @phone @minim
   page,
 }, info) => {
   test.setTimeout(120_000);
+  await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
   await holdTopBarForecast(page);
   for (const size of headerSizes(page, info.project.name)) {
     await test.step(`${size.width}x${size.height}`, async () => {
@@ -124,6 +83,7 @@ test("the header keeps its height when a cash warning arrives @phone @minimum-ph
   page,
 }, info) => {
   test.setTimeout(120_000);
+  await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
   await holdTopBarForecast(page);
   await page.goto("/?scenario=116");
   await page.getByRole("button", { name: "Start game", exact: true }).click();

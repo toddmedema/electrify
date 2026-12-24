@@ -1073,6 +1073,9 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   });
   const { map, canvas } = await startPausedMap(page, "light");
   await readyDiagnostics(canvas);
+  // The header's event notice waits for the forecast worker, then makes the
+  // header taller and the map shorter. Measure only after it has arrived.
+  await expect(page.getByLabel("Mission progress")).toContainText("Upcoming:");
   const viewport = map.locator(".territoryMapViewport");
   const initial = (await canvas.boundingBox())!;
   const zoomX = Math.round(initial.x + initial.width / 2) + 180;
@@ -1122,6 +1125,9 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
       )
       .toBeCloseTo(scale * zoom, 8);
   }
+
+  // A resize moves the ground under a still cursor, which is not zoom drift.
+  expect((await readFrame()).paint, "the map kept its size").toEqual(paint);
 
   // Unproject the cursor onto the ground (world Y = 0) in the initial
   // frame, then follow that same point through each WebGL projection.
