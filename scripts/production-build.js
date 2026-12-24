@@ -26,7 +26,7 @@ function productionCompression(
       rules: [
         ...config.module.rules,
         {
-          test: /[\/]src[\/]data[\/]StartingFacilityAgeCohorts\.json$/,
+          test: /[\\/]src[\\/]data[\\/]StartingFacilityAgeCohorts\.json$/,
           parser: {
             // StartingFacilityAges uses StartingRenewableAges for these fuels
             // outside the US state profiles, which ship separately.

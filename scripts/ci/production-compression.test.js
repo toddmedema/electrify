@@ -70,7 +70,7 @@ for (const profile of [false, true]) {
       const rules = optimized.module.rules;
       assert.equal(
         rules.at(-2).test.source,
-        /[\/]src[\/]data[\/]StartingFacilityAgeCohorts\.json$/.source,
+        /[\\/]src[\\/]data[\\/]StartingFacilityAgeCohorts\.json$/.source,
       );
       assert.equal(
         rules.at(-1).test.source,
