@@ -169,6 +169,7 @@ test("simultaneous decisions stay reachable after funding and a same-month condi
         requiresChoice: { choiceId: "b", optionIds: ["accept"] },
         effects: {
           outputMultipliersByFuel: { "Natural Gas": 0 },
+          fuelPriceMultipliers: { "Natural Gas": 2 },
           transactions: [{ kind: "grant", amountDollars: 2000 }],
         },
       },
@@ -179,11 +180,14 @@ test("simultaneous decisions stay reachable after funding and a same-month condi
   expect(pendingScenarioChoice(live)?.id).toBe("mod:choice-grid:a");
   live = cloneDeep(reducer(live, answer("a", "accept")));
   expect(pendingScenarioChoice(live)?.id).toBe("mod:choice-grid:b");
+  const gasPrice = now(live)["Natural Gas"]!;
+  expect(now(live).supplyW).toBeGreaterThan(0);
   live = cloneDeep(reducer(live, answer("b", "accept")));
   expect(pendingScenarioChoice(live)).toBeUndefined();
   expect(live.speed).toBe("PAUSED");
   expect(now(live).cash).toBe(7100);
   expect(now(live).supplyW).toBe(0);
+  expect(now(live)["Natural Gas"]).toBeCloseTo(gasPrice * 2);
   expect(now(live).revenueGrants).toBe(12000);
   expect(
     live.worldEvents.occurrences.filter(

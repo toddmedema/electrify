@@ -567,3 +567,26 @@ test("a saved imported choice executes with catalog lookup and source price call
     });
   }
 });
+
+test.each([101, 103, 105, 106, 113])(
+  "imported arc %i keeps the settled bill across a future commitment",
+  (arc) => {
+    const game = start(
+      pack(arc, true, { scenario: { cash: 1e12, startingCustomers: 10000 } }),
+    );
+    const choice = definition(game, arc);
+    advance(game, choice.dueMonth - 1);
+    const before = cloneDeep(
+      reducer(game, delta({ dollarsPerkWh: game.dollarsPerkWh + 0.01 })),
+    );
+    advance(before, choice.dueMonth);
+    const settled = now(before);
+    expect(settled.customerRate).not.toBe(settled.customerBillingRate);
+    for (const option of choice.options) {
+      const after = reducer(before, respond(choice.key, option.id));
+      expect(pendingScenarioChoice(after)).toBeUndefined();
+      expect(now(after).customerRate).toBe(settled.customerRate);
+      expect(now(after).cash).toBe(settled.cash + option.grant - option.cost);
+    }
+  },
+);
