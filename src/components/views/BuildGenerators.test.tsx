@@ -2413,3 +2413,33 @@ it("inspects one month across every Build chart and keeps its day profile when r
   expect(day()).toHaveTextContent("Nov day");
   expect(bars()).toEqual(november);
 });
+
+it("refreshes the opening order after a CEO handover on a mounted catalog", () => {
+  const first = createGame({ scenarioId: 117, seed: 611 });
+  const minute = 20 * 12 * MINUTES_PER_MONTH;
+  const next = {
+    ...first,
+    scenarioId: 118,
+    date: getDateFromMinute(minute, 1882),
+    timeline: first.timeline.map((t) => ({ ...t, minute: t.minute + minute })),
+    campaign: {
+      ...first.campaign!,
+      generationIndex: 1,
+      termStartMonth: 240,
+      peakMW: 1.2,
+    },
+  };
+  const memory = new Map<string, unknown>();
+  const catalog = (game: typeof first) => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>
+  );
+  const { rerender } = render(catalog(first));
+  rerender(catalog(next));
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2MW");
+});

@@ -331,3 +331,16 @@ test("a custom game cannot inherit a term's score scale", () => {
     computeScoreBreakdown(DEFAULT_CUSTOM_SCENARIO, summary, 0),
   );
 });
+test("edited opening wires cannot move the first municipal offer", () => {
+  const game = opening();
+  const edited = {
+    ...game,
+    municipalUtilities: {
+      ...game.municipalUtilities!,
+      openingTiles: game.municipalUtilities!.openingTiles.filter(
+        (id) => id !== "frontier:0:5",
+      ),
+    },
+  };
+  expect(acquisitionMarketFor(edited)!.competitors[0].town).toBe("Sunnyvale");
+});
