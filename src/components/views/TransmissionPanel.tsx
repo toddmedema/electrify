@@ -597,12 +597,7 @@ export default function TransmissionPanel({
       aria-labelledby={projectsOnly ? availableHeadingId : undefined}
     >
       {projectsOnly && (
-        <Typography
-          component="h3"
-          variant="overline"
-          className="sectionLabel"
-          id={availableHeadingId}
-        >
+        <Typography component="h3" variant="subtitle2" id={availableHeadingId}>
           Available Interties
         </Typography>
       )}
