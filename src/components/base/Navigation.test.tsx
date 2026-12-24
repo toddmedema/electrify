@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { store } from "../../Store";
 import { delta, markEventsRead } from "../../reducers/Game";
-import { ActiveWorldEventType } from "../../Types";
+import { openEvidence } from "../../helpers/Evidence";
+import { acknowledgeEvidence } from "../../reducers/UI";
+import { ActiveWorldEventType, EvidenceTargetType } from "../../Types";
 import MissionSummary from "./MissionSummary";
 import { createGame } from "../../testing/Simulator";
 import Navigation, { HeaderTools } from "./Navigation";
@@ -284,7 +286,12 @@ describe("Navigation", () => {
   it("toggles the same event notice but visits a new one in the open panel", () => {
     const game = createGame({ scenarioId: 101, seed: 263 });
     const onToggle = jest.fn();
-    const onEvidence = jest.fn();
+    const showEvidence = (target: EvidenceTargetType) => {
+      store.dispatch(openEvidence(target));
+      // EventLog consumes the request when it focuses the card.
+      store.dispatch(acknowledgeEvidence(store.getState().ui.evidenceRequest!));
+    };
+    const onEvidence = jest.fn(showEvidence);
     const summary = (key: string, open: boolean) => (
       <Provider store={store}>
         <MissionSummary
@@ -317,13 +324,26 @@ describe("Navigation", () => {
 
     view.rerender(summary("first", false));
     fireEvent.click(events);
+    view.rerender(summary("first", true));
+    act(() => showEvidence({ card: "EVENTS", eventKey: "toast", eventId: 9 }));
+    fireEvent.click(events);
+    expect(store.getState().card.storyTarget).toEqual({
+      card: "EVENTS",
+      eventKey: "first",
+    });
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(events);
+    expect(onToggle).toHaveBeenCalledTimes(2);
+
+    view.rerender(summary("first", false));
+    fireEvent.click(events);
     view.rerender(summary("second", true));
     fireEvent.click(events);
     expect(onEvidence).toHaveBeenLastCalledWith({
       card: "EVENTS",
       eventKey: "second",
     });
-    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onToggle).toHaveBeenCalledTimes(2);
   });
 
   it("keeps one calendar as the notice clears and puts the countdown inside Scenario", () => {
