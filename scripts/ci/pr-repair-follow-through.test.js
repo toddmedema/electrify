@@ -279,8 +279,9 @@ test("accepted delivery completion needs the tested base, exact required CI and 
     commit = githubCommit([aggregate]),
     tested = base,
     second = delivered,
+    actual = pr,
   ) => {
-    const { args } = fixture({ pr, commit });
+    const { args } = fixture({ pr: actual, commit });
     args.runGh = async (argv) =>
       argv[0] === "run"
         ? `check\tUNKNOWN STEP\t2026-12-23T07:00:56.0174277Z [command]/usr/bin/git -c protocol.version=2 fetch --depth=1 origin +${newer}:refs/remotes/pull/7/merge`
@@ -300,6 +301,14 @@ test("accepted delivery completion needs the tested base, exact required CI and 
   assert.doesNotMatch(await report({}, githubCommit([])), /Verified accepted/);
   assert.match(await report({ base: newer }), /Verified accepted/);
   assert.match(await report({}, undefined, newer), /Integration: stale/);
+  for (const missing of [
+    { state: "OPEN", headRefOid: delivered },
+    { ...pr, mergeCommit: { oid: merge } },
+  ]) {
+    const result = await report({}, undefined, base, delivered, missing);
+    assert.match(result, /Integration: unconfirmed/);
+    assert.doesNotMatch(result, /Verified accepted/);
+  }
   assert.match(
     await report({}, undefined, base, newer),
     /Integration: unconfirmed/,

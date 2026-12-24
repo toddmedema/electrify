@@ -9,6 +9,7 @@ const { dispatchState } = require("./pr-repair-state");
 const { repairAuthorization } = require("./pr-repair-authorization");
 const {
   githubPullRequest,
+  verifiedRefs,
   RepairBaseGoneError,
 } = require("./pr-repair-delivery");
 const { ciBaselineReader } = require("./pr-repair-evidence");
@@ -1807,6 +1808,103 @@ test("accepted stale base uses the normal validated worker only while auto-merge
   });
   assert.match(logs.at(-1), /awaiting GitHub protected auto-merge/);
   assert.equal(posts.length, 2);
+});
+
+test("review reservations and follow-ups cannot be consumed by a v1-only writer", async () => {
+  const tip = "1".repeat(40);
+  const tree = "2".repeat(40);
+  const acceptance = {
+    head: pilot.head,
+    base: pilot.base,
+    dispatch: "3".repeat(36),
+    id: "sess_review",
+    status: "accepted",
+    count: 6,
+  };
+  const receipt = {
+    sessions: ["sess_writer"],
+    pending: null,
+    acceptance,
+    lastDelivered: pilot.head,
+    deliveryAttempt: "sess_writer",
+    pendingDeliveryRestore: "sess_writer",
+  };
+  let message = "Electrify repair dispatch v1\n\n" + JSON.stringify(receipt);
+  let sha = tip;
+  const state = dispatchState(async (method, route, body) => {
+    if (method === "GET" && route.startsWith("ref/"))
+      return { ref: "refs/" + route.slice(4), object: { sha } };
+    if (method === "GET" && route === "commits/" + sha)
+      return { message, tree: { sha: tree } };
+    if (method === "POST" && route === "commits") {
+      assert.deepEqual(body.parents, [tip]);
+      message = body.message;
+      return { sha: "4".repeat(40) };
+    }
+    assert.equal(method, "PATCH");
+    assert.equal(body.force, false);
+    sha = body.sha;
+    return { ref: route, object: { sha } };
+  }, tip);
+  const before = await state.read(pilot.pr);
+  await state.write(pilot.pr, before, { ...before, acceptance: undefined });
+  assert.ok(!message.startsWith("Electrify repair dispatch v1\n\n"));
+  assert.deepEqual(await state.read(pilot.pr), { ...receipt, tree, tip: sha });
+});
+
+test("withdrawn auto-merge releases only the fresh delivery claim for a later eligible wake", async () => {
+  const candidate = "c".repeat(40);
+  const { wake, state, posts, deliveries } = await deliveredPilot(
+    (path) =>
+      path.includes("sess_test1")
+        ? { ...rejection, status: "accepted" }
+        : { status: "validated", commit: candidate },
+    Buffer.from("bundle"),
+  );
+  const readAcceptance = async () => ({
+    checks: "green",
+    behind: true,
+    autoMerge: true,
+  });
+  await wake({ readAcceptance });
+  await wake({ readAcceptance });
+  const before = await state.read(pilot.pr);
+  await assert.rejects(
+    wake({
+      readAcceptance,
+      deliver: async (update) => {
+        assert.equal(update.updateBase, true);
+        verifiedRefs({ auto_merge: null }, "fixture/repo", update);
+      },
+    }),
+    /ineligible/,
+  );
+  const restored = await state.read(pilot.pr);
+  assert.equal(restored.deliveryAttempt, undefined);
+  assert.equal(restored.pendingDeliveryRestore, undefined);
+  assert.deepEqual(restored.acceptance, before.acceptance);
+  await wake({ readAcceptance });
+  assert.equal(posts.length, 2);
+  assert.equal(deliveries.length, 1);
+  assert.equal((await state.read(pilot.pr)).lastDelivered, candidate);
+});
+
+test("optional failures do not divert a delivered head from review or exact retry", async () => {
+  for (const retry of [undefined, { pr: pilot.pr, head: pilot.head }]) {
+    const { wake, posts } = await deliveredPilot();
+    const snapshot = { ...pilot, failed: ["optional"] };
+    await wake({ records: [snapshot], snapshots: [snapshot], retry });
+    assert.equal(posts[0].body.metadata.delivery, "review");
+    assert.equal(posts.length, 1);
+  }
+  const { wake, posts } = await deliveredPilot();
+  const failed = { ...pilot, failed: ["check"] };
+  await wake({
+    records: [failed],
+    snapshots: [failed],
+    readAcceptance: async () => ({ checks: "red" }),
+  });
+  assert.equal(posts[0].body.metadata.delivery, "runner");
 });
 
 test("review receipts cannot consume or bypass a capped repair budget", async () => {

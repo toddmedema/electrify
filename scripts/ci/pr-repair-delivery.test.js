@@ -6,6 +6,8 @@ const path = require("node:path");
 const { test } = require("node:test");
 const {
   delivery,
+  PrePushError,
+  RepairBaseGoneError,
   githubPullRequest,
   GitHubPullUnavailableError,
 } = require("./pr-repair-delivery");
@@ -83,6 +85,14 @@ test("trusted delivery imports the exact bundle and advances only the verified P
     git("--git-dir", remote, "rev-parse", "refs/heads/pr");
   assert.equal(remoteHead(), head);
 
+  await assert.rejects(send()({ ...update, base: "f".repeat(40) }), (error) => {
+    assert.match(error.message, /merge-base failed .*128/);
+    assert.ok(error instanceof PrePushError);
+    assert.ok(!(error instanceof RepairBaseGoneError));
+    return true;
+  });
+  assert.equal(remoteHead(), head);
+
   // Retryable errors must never escape from a point after push. Test both
   // reads against the actual writer and verify the local remote did not move.
   const statuses = [503, 200, 503];
@@ -144,11 +154,18 @@ test("trusted delivery imports the exact bundle and advances only the verified P
   const later = advance(advanced);
   const enabled = { ...pull, auto_merge: { enabled_by: { id: 775657 } } };
   const refresh = { ...update, updateBase: true };
-  reads = 0;
-  await assert.rejects(
-    send(async () => (++reads === 1 ? enabled : pull))(refresh),
-    /ineligible/,
-  );
+  for (const withdrawn of [1, 2, 3]) {
+    reads = 0;
+    await assert.rejects(
+      send(async () => (++reads === withdrawn ? pull : enabled))(refresh),
+      (error) => {
+        assert.match(error.message, /ineligible/);
+        assert.ok(error instanceof PrePushError);
+        return true;
+      },
+    );
+    assert.equal(remoteHead(), head);
+  }
   assert.equal(remoteHead(), head);
   reads = 0;
   assert.equal(
