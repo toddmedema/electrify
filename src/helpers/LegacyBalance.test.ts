@@ -271,10 +271,38 @@ test("the same intertie is quoted and validated in order-year dollars across mod
     validTransmissionLine({ ...receipt, minuteCreated: 0 }, context, 1882),
   ).toBe(false);
 });
+test("a small custom opening follows local network reach without borrowing a campaign identity", () => {
+  const game = opening();
+  const small = {
+    ...game,
+    campaign: undefined,
+    scenarioId: 999,
+    customScenario: {
+      ...DEFAULT_CUSTOM_SCENARIO,
+      startingYear: 1882,
+      startingCustomers: 100,
+    },
+  };
+  expect(acquisitionMarketFor(small)!.competitors.map((t) => t.town)).toEqual([
+    "Sunnyvale",
+  ]);
+  const larger = {
+    ...small,
+    customScenario: { ...small.customScenario, startingCustomers: 100000 },
+  };
+  expect(acquisitionMarketFor(larger)!.competitors.length).toBeGreaterThan(1);
+  const inland = createGame({ scenarioId: 102, seed: 611 });
+  const town = acquisitionMarketFor({
+    ...small,
+    location: inland.location,
+    municipalUtilities: inland.municipalUtilities,
+  })!.competitors;
+  expect(town).toHaveLength(1);
+  expect(town[0].town).not.toBe("Sunnyvale");
+});
 test("a term's special treatment comes from its scenario data, not its id", () => {
   const first = LEGACY_SCENARIOS[0];
   const authored = { ...first };
-  delete first.cityGrowth;
   delete first.scoreScale;
   try {
     // An unused seed, so no board or market is cached from the authored data.
@@ -283,7 +311,7 @@ test("a term's special treatment comes from its scenario data, not its id", () =
       seed: 4117,
       difficulty: "Manager",
     });
-    expect(acquisitionMarketFor(game)!.competitors.length).toBeGreaterThan(11);
+    expect(acquisitionMarketFor(game)!.competitors).toHaveLength(1);
     // The standard investor rules: one point per TWh.
     expect(
       computeScoreBreakdown(first, { ...EMPTY_HISTORY, supplyWh: 1e12 }, 0),

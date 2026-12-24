@@ -1979,6 +1979,22 @@ it("opens at the fleet average and remembers the player's chosen generator size"
   expect(screen.getByRole("slider")).toHaveAccessibleName(/30MW/);
 });
 
+it.each([1902, 1942])(
+  "sizes a %i order from expected demand even with a smaller inherited fleet",
+  (year) => {
+    const game = createGame({ scenarioId: 117, seed: 611 });
+    game.date = getDateFromMinute((year - 1882) * 12 * MINUTES_PER_MONTH, 1882);
+    game.campaign!.peakMW = 1.2;
+    render(
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2MW");
+  },
+);
 it("opens late campaign construction near inherited demand and remembers later size choices", () => {
   const game = createGame({ scenarioId: 117, seed: 611 });
   const offset = (1962 - 1882) * 12 * MINUTES_PER_MONTH;
