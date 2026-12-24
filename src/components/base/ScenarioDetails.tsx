@@ -404,7 +404,7 @@ export function ScenarioDetailsContent({
     scoredPublicRateTarget(scenario),
     (kg) => formatLargeMassApprox(kg, units),
     currency,
-    scenario.scoreScale,
+    scenario.id,
   );
   const facts = [
     {
