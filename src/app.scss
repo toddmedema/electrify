@@ -3615,15 +3615,16 @@ $pane_header_height: 48px;
 
     .missionSectionHeader {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       background: transparent;
       color: $font_color_primary;
 
-      // Flush with the cards below: a negative inset let the button's fill overhang them.
+      // Keep the sort action whole on a second line when the heading needs the space.
       .MuiButton-root {
-        flex: 0 0 auto;
+        max-width: 100%;
         text-transform: none;
       }
     }
@@ -3696,12 +3697,16 @@ $pane_header_height: 48px;
     }
 
     .missionThemeTag {
-      height: 20px;
+      height: auto;
+      min-height: 20px;
+      max-width: 100%;
       color: $font_color_faded;
       font-size: var(--font-size-caption);
 
       .MuiChip-label {
         padding: 0 8px;
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
     }
   }
@@ -4912,9 +4917,19 @@ $homeSmokeCycle: 5.6s;
   margin-right: 0;
   border-radius: var(--radius-md);
 }
-.base_main .customSetupSettings #gameSetupTable {
-  width: 100%;
-  margin: 0;
+.base_main .customSetupSettings {
+  container: setup / inline-size;
+
+  #gameSetupTable {
+    width: 100%;
+    margin: 0;
+  }
+
+  .MuiSelect-select {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
 }
 .base_main .customSetupSettings #gameSetupTable td {
   padding: 8px 0;

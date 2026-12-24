@@ -378,10 +378,25 @@ html:has(
     > #appbar {
       flex-shrink: 1;
       overflow-y: auto;
+
+      // In a narrow enlarged header, scroll to the full status rows below
+      // the clock and speed controls instead of cutting through a warning.
+      @container phone-appbar (max-width: 16rem) {
+        > .gameStatusBar {
+          position: absolute;
+          inset-inline: 0;
+          top: 100%;
+        }
+      }
     }
 
     > .gameStage {
       min-height: min(8rem, 40%);
+      // With larger text the dock and title alone can consume eight rem. Let
+      // secondary status rows scroll before squeezing away the sheet's contents.
+      html[data-interface-scale]:not([data-interface-scale="1"]) & {
+        min-height: min(16rem, 75%);
+      }
       // Focusing a chart should scroll its contents, never the panel header.
       overflow: clip;
     }
