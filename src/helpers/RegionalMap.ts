@@ -22,6 +22,7 @@ import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
 import { isLegacyEraGame, LEGACY_HYDRO_SITES } from "../data/LegacyEra";
 import {
   getHydroAvailability,
+  hydroSiteOpen,
   getHydroSite,
   inheritedUtilityDamSite,
   isConventionalHydro,
@@ -348,6 +349,7 @@ function remainingNamedDams(
     | "location"
     | "scenarioId"
     | "customScenario"
+    | "worldEvents"
     | "commissionedHydroSiteIds"
     | "date"
     | "utilityExpansion"
@@ -379,6 +381,7 @@ function layoutFor(
     | "location"
     | "scenarioId"
     | "customScenario"
+    | "worldEvents"
     | "commissionedHydroSiteIds"
     | "date"
     | "retiredRegionalDams"
@@ -1023,7 +1026,7 @@ function layoutFor(
       }),
     ]),
     ...[...fixedDams].flatMap(([id, site]) =>
-      game.date.year >= (site.availableFromYear ?? 0)
+      hydroSiteOpen(game, site)
         ? [hexRadius(regionalTileCoordinates(id)!)]
         : [],
     ),
@@ -1322,9 +1325,7 @@ function regionalLayout(
   const citySize = growCitySize(game);
   const legacyHydroOffers =
     namedSiting && isLegacyEraGame(game)
-      ? LEGACY_HYDRO_SITES.filter(
-          ({ availableFromYear }) => game.date.year >= availableFromYear,
-        ).length
+      ? LEGACY_HYDRO_SITES.filter((site) => hydroSiteOpen(game, site)).length
       : undefined;
   const bought = game.regionalConnections?.map(({ tileId }) => tileId);
   const acquired = game.utilityExpansion?.acquisitions.map(

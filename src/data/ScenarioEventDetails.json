@@ -247,6 +247,9 @@
     "body": "More homes and shops have joined the grid.",
     "forecast": "More homes and shops will join the grid."
   },
+  "story:117:legacy-generation-1:survey": "A private survey would let you build at First Falls three years before the public survey ends.",
+  "story:117:legacy-generation-1:survey:defer": "The public survey costs the company nothing. If construction runs past January 1896, steam will have to cover the gap.",
+  "story:117:legacy-generation-1:survey:survey": "The survey clears the site for construction. A dam can save coal for your successor too.",
   "story:117:legacy-generation-1:hydro-opportunity": "First Falls can support up to 750 kW.",
   "story:118:legacy-generation-2:growth-first-decade": {
     "body": "Electric service is reaching more homes and shops.",

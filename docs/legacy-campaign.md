@@ -111,6 +111,8 @@ operating asset retains its purchased vintage. The catalog's normal modern path 
   site ledger. Their capacities and costs are authored proxies, not reconstructions of dams.
   Each occupies surveyed freshwater on the SF map: First Falls at (13, −9), Upper River at
   (16, −11), Valley Reservoir at (18, −13), and Regional Reservoir at (18, −18).
+  In January 1892, players can spend $15,000 on a private survey to open First Falls three
+  years early. Waiting for the free public survey leaves one year before demand rises 50% in 1896. The survey only opens the site. Players still fund the dam and the line separately.
   The board reserves the sites from the start and extends to each unlocked dam if needed.
   The dam order buys every unowned tile along the shortest legal route to the grid. Players pay
   the connection price up front even when financing the dam. Canceling or selling the dam keeps
