@@ -144,6 +144,33 @@ test("money the author left unset follows a changed starting year", () => {
   expect(explicit.dollarsPerkWh).toBe(0.2);
 });
 
+test("Hurricane Season imports require room for the latest restoration across difficulties", () => {
+  const pack = (durationMonths: number): ModPackage => ({
+    ...fixture(),
+    officialArcs: [{ scenarioId: 104, includeChoices: true }],
+    scenario: { durationMonths },
+  });
+  for (const months of [180, 234]) {
+    expect(modValidationDiagnostics(pack(months))).toContainEqual(
+      expect.objectContaining({
+        code: "outside-term",
+        path: "rules.officialArcs[104].restoration-2018",
+        severity: "error",
+        message: expect.stringContaining("month 235"),
+      }),
+    );
+  }
+  const events = modScenario(pack(235), undefined, "CEO").mod!.rules.arcEvents!;
+  expect(events.map((event) => event.source.phaseId).sort()).toEqual([
+    "landfall",
+    "landfall-2018",
+    "outlook",
+    "outlook-2018",
+    "restoration",
+    "restoration-2018",
+  ]);
+});
+
 test("mod event selection carries its future demand into the chosen era without replacing author prices or duration", () => {
   const scenario = modScenario({
     ...fixture(),
