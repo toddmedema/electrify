@@ -218,12 +218,14 @@ it("shows the Golden Gate on the mounted map at the 1937 rollover", () => {
       </Provider>
     );
   };
-  const { container, rerender } = render(surface(1936));
-  expect(container.querySelector(".besideBridge")).toBeNull();
+  const { rerender } = render(surface(1936));
+  expect(
+    screen.queryByText("San Francisco", { selector: ".besideBridge span" }),
+  ).toBeNull();
   rerender(surface(1937));
-  expect(container.querySelector(".besideBridge")).toHaveTextContent(
-    "San Francisco",
-  );
+  expect(
+    screen.queryByText("San Francisco", { selector: ".besideBridge span" }),
+  ).toHaveTextContent("San Francisco");
 });
 
 it("widens the Legacy map at every handover and restores the same view on a cold load", () => {

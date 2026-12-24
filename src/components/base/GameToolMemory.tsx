@@ -30,10 +30,15 @@ type SizeListener = (sliderChanged: boolean) => void;
 type ExactSizes = Record<string, number>;
 const noSizes: ExactSizes = {};
 
+type GeneratorTool = "project.generators" | "generators";
+export function generatorSizeKey(tool: GeneratorTool, term?: number) {
+  return term === undefined ? tool : (`${tool}.term${term}` as const);
+}
+
 // The rail and Build can both be mounted. A slider change replaces technology
 // shortcuts across sites, but a site maximum only affects its own quote.
 export function useBuildSize(
-  category: "project.generators" | "project.storage" | "generators" | "storage",
+  category: ReturnType<typeof generatorSizeKey> | "project.storage" | "storage",
   initial: number | (() => number),
   site?: string,
   clearLocalShortcut?: () => void,
@@ -41,8 +46,10 @@ export function useBuildSize(
   const workspace = React.useContext(GameToolMemoryContext);
   const [local] = React.useState(() => new Map<string, unknown>());
   const memory = workspace ?? local;
-  const [fallback] = React.useState(initial);
   const key = category + ".size";
+  const fallback =
+    (memory.get(key) as number | undefined) ??
+    (typeof initial === "function" ? initial() : initial);
   const overrides = category + ".exactSizes";
   const exactKey = site === undefined ? overrides : overrides + "." + site;
   const read = () => (memory.get(key) as number | undefined) ?? fallback;

@@ -1027,7 +1027,8 @@ describe("the interties view", () => {
       within(north).getByRole("button", { name: /Review purchase/ }),
     );
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("$13.5M");
+    expect(dialog).toHaveTextContent("$57.3M now");
+    expect(dialog).toHaveTextContent("$11.5M now + ");
     expect(dialog).toHaveTextContent("Loan option");
     expect(dialog).not.toHaveTextContent("Payments start now");
   });

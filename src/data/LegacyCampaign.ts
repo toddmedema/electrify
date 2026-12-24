@@ -277,21 +277,11 @@ export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
     feePerKgCO2e: 0,
     intertiesEnabled: generation.startYear >= 1962,
     facilities: portfolios[generation.index],
-    // A neighbor arrives alongside each new downtown parcel, then two once the city is
-    // full. The peninsula offers a land route at opening.
-    cityGrowth: {
-      cityTiles: generation.index + 1,
-      neighborUtilities: [1, 2, 3, 4, 5, 6, 7, 9, 11][generation.index],
-      firstNeighborTowns: ["Sunnyvale"],
-    },
     scoreScale: {
       supplyGWh: scoreScales[generation.index][0],
       netWorthDollars: scoreScales[generation.index][1],
       emissionsTonnes: scoreScales[generation.index][2],
     },
-    ...(generation.index === 0
-      ? { eventScoreVersions: { "workshop-growth": 4 } }
-      : {}),
   }),
 );
 

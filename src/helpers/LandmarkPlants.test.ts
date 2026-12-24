@@ -1,3 +1,4 @@
+import { visibleLandmarkCity } from "../data/LandmarkNames";
 import { REGIONAL_MULTIPLAYER_VERSION } from "../data/MultiplayerRegions";
 import {
   forecastCoopYearOne,
@@ -641,4 +642,9 @@ describe("manual opening location validation", () => {
       expect(parseSave(save) === null).toBe(true);
     }
   });
+});
+
+it("leaves undated scenery and unlisted cities visible", () => {
+  expect(visibleLandmarkCity("Hobart", 1882)).toBe("Hobart");
+  expect(visibleLandmarkCity("Unlisted", 1882)).toBe("Unlisted");
 });

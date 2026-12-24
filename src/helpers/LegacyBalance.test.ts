@@ -344,3 +344,26 @@ test("edited opening wires cannot move the first municipal offer", () => {
   };
   expect(acquisitionMarketFor(edited)!.competitors[0].town).toBe("Sunnyvale");
 });
+
+test("a small 1980 custom utility keeps its opening survey as demand changes", () => {
+  const scenario = {
+    ...DEFAULT_CUSTOM_SCENARIO,
+    startingYear: 1980,
+    startingCustomers: 10000,
+    facilities: [{ name: "Oil", fuel: "Oil" as const, peakW: 50e6 }],
+  };
+  const game = createGame({ scenarioId: scenario.id, scenario, seed: 611 });
+  const offers = acquisitionMarketFor(game)!.competitors.map((t) => t.id);
+  expect(offers).toHaveLength(5);
+  const later = {
+    ...game,
+    date: getDateFromMinute(25 * 12 * MINUTES_PER_MONTH, 1980),
+    customerMarketSize: 1e6,
+  };
+  expect(acquisitionMarketFor(later)!.competitors.map((t) => t.id)).toEqual(
+    offers,
+  );
+  expect(regionalMapViews(later).map((v) => v.tile.id)).toEqual(
+    regionalMapViews(game).map((v) => v.tile.id),
+  );
+});

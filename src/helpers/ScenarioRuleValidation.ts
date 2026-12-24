@@ -6,7 +6,7 @@ import type {
 } from "../data/ScenarioRules";
 import { officialPresentation } from "./ScenarioRulePresentation";
 import { isOfficialCatalogRules, scenarioRules } from "./ScenarioRules";
-import { authoredScenario, getScenario } from "../data/Scenarios";
+import { getScenario } from "../data/Scenarios";
 import { FORECASTING_HEAT_WAVE_KEY } from "../data/OfficialScenarioRules";
 import {
   ruleConditionMet,
@@ -588,13 +588,10 @@ export function validScenarioRuleState(game: GameType): boolean {
     )
       return false;
   }
-  const eventScoreVersions = authoredScenario(game)?.eventScoreVersions;
   for (const event of definitions) {
-    // Older saves have no activation for events added after the run began.
+    // The forecasting tutorial restores this activation on resume.
     const predatesEvent =
-      (event.key === FORECASTING_HEAT_WAVE_KEY ||
-        (game.scoreVersionAtStart ?? 2) <
-          (eventScoreVersions?.[event.id] ?? 0)) &&
+      event.key === FORECASTING_HEAT_WAVE_KEY &&
       !game.worldEvents.checkedKeys.includes(event.key) &&
       !game.reportedEventKeys.includes(event.key);
     if (

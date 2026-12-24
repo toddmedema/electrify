@@ -1123,16 +1123,6 @@ export interface FrozenStartingIntertieAccessType {
   }[];
 }
 
-/** How much of the home region a scenario has reached. */
-export interface ScenarioCityGrowthType {
-  /** Built-up tiles of the home city that are wired and painted, home first. */
-  cityTiles: number;
-  /** Neighboring municipal utilities for sale, nearest home first. */
-  neighborUtilities: number;
-  /** Towns offered ahead of the nearest-first order. */
-  firstNeighborTowns?: string[];
-}
-
 /** What one score point is worth, replacing the ownership's standard rules. */
 export interface ScenarioScoreScaleType {
   supplyGWh: number;
@@ -1219,11 +1209,7 @@ export interface ScenarioType {
   facilities: ScenarioFacilityType[];
   /** Neighboring utilities the company can acquire, with their inherited supply contracts. */
   utilityMarket?: UtilityMarketType;
-  /** Without it, the whole home region is there from the start. */
-  cityGrowth?: ScenarioCityGrowthType;
   scoreScale?: ScenarioScoreScaleType;
-  /** Rule events, by id, that runs started before this score version may have passed without. */
-  eventScoreVersions?: Record<string, number>;
 }
 
 export interface UtilityEnergySharesType {
