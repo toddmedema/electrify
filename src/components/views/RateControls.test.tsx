@@ -434,7 +434,7 @@ test.each(["India", "France"])(
   },
 );
 
-it("keeps the breakeven button focused and prevents stale commits while repricing", () => {
+it("keeps the breakeven button focused and ignores clicks while it has no quote", () => {
   const game = createGame({ scenarioId: 107, seed: 123 });
   const onDelta = jest.fn();
   const quote = jest

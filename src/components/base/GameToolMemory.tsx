@@ -110,11 +110,20 @@ export function useBuildSize(
 // About two seconds at 60fps: long enough for a sheet to lay out and a forecast to arrive.
 const RESTORE_FRAMES = 120;
 const CANCEL_SCROLL_RESTORE = "electrify:cancel-scroll-restoration";
-const rememberedPanes = new WeakMap<HTMLElement, () => void>();
+const scrollIntents = ["wheel", "touchstart", CANCEL_SCROLL_RESTORE] as const;
+interface RememberedPane {
+  remember: () => void;
+  // Still waiting to grow tall enough for its remembered position.
+  restoring: () => boolean;
+}
+const rememberedPanes = new WeakMap<HTMLElement, RememberedPane>();
 
 // A controller can switch tools before the browser delivers a scroll event.
 export function rememberControllerScroll(element: HTMLElement) {
-  rememberedPanes.get(element)?.();
+  const pane = rememberedPanes.get(element);
+  if (!pane) return;
+  cancelRememberedScrollOnPath(element);
+  pane.remember();
 }
 
 /** Explicit navigation wins on every remembered scroll surface enclosing its target. */
@@ -179,17 +188,14 @@ export function useRememberedScroll(
     const remember = () => {
       if (pending.current === undefined) memory.set(key, element.scrollTop);
     };
-    rememberedPanes.set(element, () => {
-      cancelRestoration();
-      remember();
+    rememberedPanes.set(element, {
+      remember: () => {
+        cancelRestoration();
+        remember();
+      },
+      restoring: () => pending.current !== undefined,
     });
-    const intents = [
-      "wheel",
-      "touchstart",
-      "pointerdown",
-      "keydown",
-      CANCEL_SCROLL_RESTORE,
-    ] as const;
+    const intents = [...scrollIntents, "pointerdown", "keydown"] as const;
     intents.forEach((type) =>
       element.addEventListener(type, cancelRestoration, { passive: true }),
     );
@@ -300,6 +306,8 @@ export function useToolFocusMemory(
     )
       return;
     const saved = rememberedToolFocus(memory, active);
+    const selector =
+      active === "map" ? ".gameMapStage" : `[data-game-tool="${active}"]`;
     if (!saved && active !== "map") return;
     let frame: number | undefined;
     let cancelled = false;
@@ -321,9 +329,7 @@ export function useToolFocusMemory(
         !focused.closest("[hidden],[inert],[aria-hidden=true]")
       )
         return;
-      const root = ref.current?.querySelector<HTMLElement>(
-        active === "map" ? ".gameMapStage" : `[data-game-tool="${active}"]`,
-      );
+      const root = ref.current?.querySelector<HTMLElement>(selector);
       const target =
         root && !root.hidden
           ? !saved
@@ -351,6 +357,17 @@ export function useToolFocusMemory(
         !target.closest("[hidden],[inert],[aria-hidden=true]") &&
         getComputedStyle(target).visibility !== "hidden"
       ) {
+        // A pane still short of its saved position reads as scrolled less than it will be,
+        // and revealing the control now would later drag the player back up to it.
+        for (let pane = target.parentElement; pane; pane = pane.parentElement) {
+          if (
+            attempt < RESTORE_FRAMES &&
+            rememberedPanes.get(pane)?.restoring()
+          ) {
+            frame = requestAnimationFrame(() => restore(attempt + 1));
+            return;
+          }
+        }
         // Scrolling independently of focus (right stick, wheel or touch) can leave
         // the last control outside the saved view. Keep focus on the heading then.
         const bounds = target.getBoundingClientRect();
@@ -373,7 +390,23 @@ export function useToolFocusMemory(
     };
     frame = requestAnimationFrame(() => restore(0));
     const stopInput = onToolInput(cancel, cancel);
+    // Only explicit input in this tool cancels its retry. A scroll event can
+    // also come from restoring the pane itself as its charts grow.
+    const workspace = ref.current;
+    const cancelOnScrollIntent = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(selector))
+        cancel();
+    };
+    scrollIntents.forEach((type) =>
+      workspace?.addEventListener(type, cancelOnScrollIntent, {
+        capture: true,
+        passive: true,
+      }),
+    );
     return () => {
+      scrollIntents.forEach((type) =>
+        workspace?.removeEventListener(type, cancelOnScrollIntent, true),
+      );
       cancel();
       stopInput();
     };
