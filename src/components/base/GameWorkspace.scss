@@ -365,6 +365,10 @@ html:has(
   display: none !important;
 }
 
+.gameStatusToggle {
+  display: none;
+}
+
 // The dock floats on every screen; on a short or narrow screen only the stage around it gives
 // way.
 .gameWorkspace[data-compact-dock="true"] {
@@ -379,24 +383,37 @@ html:has(
       flex-shrink: 1;
       overflow-y: auto;
 
-      // In a narrow enlarged header, scroll to the full status rows below
-      // the clock and speed controls instead of cutting through a warning.
+      // Keep a visible route to status and navigation at enlarged phone sizes.
       @container phone-appbar (max-width: 16rem) {
-        > .gameStatusBar {
-          position: absolute;
-          inset-inline: 0;
-          top: 100%;
+        > .gameStatusToggle {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          justify-content: center;
+          min-height: 44px;
+          gap: 8px;
+          padding: 4px 8px;
+          border: 0;
+          border-top: 1px solid var(--border-subtle);
+          color: var(--interactive-blue);
+          background: var(--bg-raised);
+          font: inherit;
+          font-size: var(--font-size-body2);
+          cursor: pointer;
+
+          &[aria-expanded="false"] + .gameStatusBar {
+            display: none;
+          }
         }
       }
     }
 
+    > #appbar:has(.gameStatusToggle[aria-expanded="true"]) ~ .gameStage {
+      min-height: var(--game-dock-clearance);
+    }
+
     > .gameStage {
       min-height: min(8rem, 40%);
-      // With larger text the dock and title alone can consume eight rem. Let
-      // secondary status rows scroll before squeezing away the sheet's contents.
-      html[data-interface-scale]:not([data-interface-scale="1"]) & {
-        min-height: min(16rem, 75%);
-      }
       // Focusing a chart should scroll its contents, never the panel header.
       overflow: clip;
     }

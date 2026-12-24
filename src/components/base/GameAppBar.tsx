@@ -1,3 +1,4 @@
+import { ChevronDownGlyph, ChevronUpGlyph } from "./Glyphs";
 import { HeaderTools, type HeaderToolsProps } from "./Navigation";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import { CouchPlayerText } from "../../couch/PlayerColor";
@@ -357,6 +358,10 @@ export function GameAppBar(props: Props) {
   const reading = useStatusReading(game, now, props.buildPayment);
   const gaugeCeilingW = useGridGaugeCeiling(game, now);
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const statusId = React.useId();
+  const [statusOpen, setStatusOpen] = React.useState(false);
+  const activeTool = props.headerTools?.openTools.at(-1);
+  React.useEffect(() => setStatusOpen(false), [activeTool]);
   const online = useOnline();
   // The Scenario tool opens by navigation (see evidenceCard); there is nothing in it to point at
   React.useEffect(() => {
@@ -612,7 +617,11 @@ export function GameAppBar(props: Props) {
   const inBlackout = gridHealth.state === "blackout";
   const activeEvents = (!isTutorial && props.activeEvents) || NO_ACTIVE_EVENTS;
   const statusRow = (
-    <div className="gameStatusBar">
+    <div
+      className="gameStatusBar"
+      id={statusId}
+      onClickCapture={statusOpen ? () => setStatusOpen(false) : undefined}
+    >
       <GridStatus
         game={game}
         now={reading.now}
@@ -758,6 +767,22 @@ export function GameAppBar(props: Props) {
               ? "Finish your grid before the countdown ends."
               : "Setup phase: Facilities and connections built instantly."}
         </Typography>
+      )}
+      {!singleRow && activeTool && !isTutorial && (
+        <button
+          type="button"
+          className="gameStatusToggle"
+          aria-controls={statusId}
+          aria-expanded={statusOpen}
+          onClick={() => setStatusOpen(!statusOpen)}
+        >
+          Grid and events
+          {statusOpen ? (
+            <ChevronUpGlyph aria-hidden />
+          ) : (
+            <ChevronDownGlyph aria-hidden />
+          )}
+        </button>
       )}
       {!singleRow && statusRow}
       {game.customScenario?.mod && (
