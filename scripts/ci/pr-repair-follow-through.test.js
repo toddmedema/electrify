@@ -11,6 +11,7 @@ const aggregate = {
   __typename: "CheckRun",
   isRequired: true,
   name: "check",
+  detailsUrl: `https://github.com/${repository}/actions/runs/123/job/456`,
   status: "COMPLETED",
   conclusion: "SUCCESS",
   checkSuite: {
@@ -245,4 +246,75 @@ test("keeps completed entries when the reporting budget expires", async () => {
   assert.match(summary, /#7 delivered .*required CI \*\*green/);
   assert.match(summary, /time limit before checking every PR/);
   assert.deepEqual(stateReads, [7]);
+});
+
+test("only GitHub's merge timestamp and commit confirm the delivered head merged", async () => {
+  const pr = {
+    state: "MERGED",
+    headRefOid: delivered,
+    mergedAt: "2026-12-04T14:00:00Z",
+    mergeCommit: { oid: merge },
+  };
+  for (const missing of [{ mergedAt: null }, { mergeCommit: null }])
+    assert.doesNotMatch(
+      await followThrough(fixture({ pr: { ...pr, ...missing } }).args),
+      /merged as/,
+    );
+  assert.match(
+    await followThrough(fixture({ pr }).args),
+    new RegExp("merged as `" + merge + "` \\(delivered head\\)"),
+  );
+});
+
+test("accepted delivery completion needs the tested base, exact required CI and GitHub merge receipt", async () => {
+  const base = "a".repeat(40);
+  const pr = {
+    state: "MERGED",
+    mergedAt: "2026-12-04T14:00:00Z",
+    headRefOid: delivered,
+    mergeCommit: { oid: merge, parents: { nodes: [{ oid: base }] } },
+  };
+  const report = async (
+    change = {},
+    commit = githubCommit([aggregate]),
+    tested = base,
+    second = delivered,
+    actual = pr,
+  ) => {
+    const { args } = fixture({ pr: actual, commit });
+    args.runGh = async (argv) =>
+      argv[0] === "run"
+        ? `check\tUNKNOWN STEP\t2026-12-23T07:00:56.0174277Z [command]/usr/bin/git -c protocol.version=2 fetch --depth=1 origin +${newer}:refs/remotes/pull/7/merge`
+        : JSON.stringify({
+            sha: newer,
+            parents: [{ sha: tested }, { sha: second }],
+          });
+    args.state.read = async () => ({
+      lastDelivered: delivered,
+      acceptance: { status: "accepted", head: delivered, base, ...change },
+    });
+    return followThrough(args);
+  };
+  assert.match(await report(), /Verified accepted delivery through merge/);
+  for (const change of [{ status: "rejected" }, { head: newer }])
+    assert.doesNotMatch(await report(change), /Verified accepted/);
+  assert.doesNotMatch(await report({}, githubCommit([])), /Verified accepted/);
+  assert.match(await report({ base: newer }), /Verified accepted/);
+  assert.match(await report({}, undefined, newer), /Integration: stale/);
+  for (const missing of [
+    { state: "OPEN", headRefOid: delivered },
+    { ...pr, mergeCommit: { oid: merge } },
+  ]) {
+    const result = await report({}, undefined, base, delivered, missing);
+    assert.match(result, /Integration: unconfirmed/);
+    assert.doesNotMatch(result, /Verified accepted/);
+  }
+  assert.match(
+    await report({}, undefined, base, newer),
+    /Integration: unconfirmed/,
+  );
+  pr.mergeCommit.parents = { nodes: [] };
+  const missingBase = await report();
+  assert.match(missingBase, /Integration: unconfirmed/);
+  assert.doesNotMatch(missingBase, /Verified accepted/);
 });

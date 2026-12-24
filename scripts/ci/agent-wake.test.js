@@ -474,3 +474,99 @@ test(
     assert.equal(workflow.permissions.contents, "read");
   },
 );
+
+test(
+  "scheduled digest routes green delivered heads past the ordinary repair filter for acceptance",
+  { skip: skipJq },
+  async () => {
+    const { dispatchRepair } = require("./dispatch-pr-repair");
+    const { acceptanceReader } = require("./pr-repair-acceptance");
+    const aggregate = {
+      ...check("check", "COMPLETED", "SUCCESS", ago(50)),
+      isRequired: true,
+      checkSuite: {
+        app: { slug: "github-actions" },
+        workflowRun: {
+          event: "pull_request",
+          file: { path: ".github/workflows/workflow.yml" },
+        },
+      },
+    };
+    const contexts = [
+      aggregate,
+      {
+        ...check("macOS", "COMPLETED", "CANCELLED", ago(60)),
+        isRequired: false,
+      },
+    ];
+    const entry = pr(1161, { contexts });
+    entry.headRefOid = "e31e3dbb144dbbe566fc7312b77809032b9a1f67";
+    const snapshots = records([entry]);
+    const ready = jqJson(program("SCOPED_ACTIONABLE"), snapshots);
+    assert.deepEqual(ready, []);
+    const { head, base } = snapshots[0];
+    const pullRequest = {
+      ...entry,
+      state: "OPEN",
+      isDraft: false,
+      isCrossRepository: false,
+      mergeStateStatus: "UNSTABLE",
+      autoMergeRequest: null,
+    };
+    const object = {
+      oid: head,
+      statusCheckRollup: {
+        contexts: { nodes: contexts, pageInfo: { hasNextPage: false } },
+      },
+    };
+    const repository = "toddmedema/electrify";
+    const readAcceptance = acceptanceReader(
+      repository,
+      async () =>
+        JSON.stringify({ data: { repository: { pullRequest, object } } }),
+      () => pullRequest,
+    );
+    let history = { lastDelivered: head, sessions: [], pending: null };
+    const starts = [];
+    const wake = () =>
+      dispatchRepair({
+        repository,
+        records: ready,
+        snapshots,
+        readAcceptance,
+        authorize: async () => "same-repository",
+        agentId: "agent_test",
+        templateId: "template_test",
+        log: () => {},
+        state: {
+          read: async () => history,
+          write: async (pr, previous, next) => {
+            assert.equal(previous, history);
+            history = next;
+            return history;
+          },
+        },
+        request: async (route, options) => {
+          if (route.startsWith("/agents/sessions?")) return { data: [] };
+          if (route === "/agents/agent_test") return { tools: [] };
+          assert.equal(route, "/agents/sessions");
+          starts.push(options.body);
+          return { id: "sess_review" };
+        },
+      });
+    aggregate.isRequired = false;
+    await wake();
+    aggregate.isRequired = true;
+    pullRequest.baseRef = { target: { oid: "c".repeat(40) } };
+    await wake();
+    pullRequest.baseRef = { target: { oid: base } };
+    pullRequest.headRefOid = "f".repeat(40);
+    await wake();
+    assert.equal(starts.length, 0);
+    pullRequest.headRefOid = head;
+    await wake();
+    assert.equal(starts.length, 1);
+    assert.equal(starts[0].metadata.delivery, "review");
+    assert.equal(history.acceptance.id, "sess_review");
+  },
+);
