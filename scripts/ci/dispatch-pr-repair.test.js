@@ -1578,3 +1578,58 @@ for (const blocker of ["toolchain", "cleanup"]) {
     assert.equal(JSON.parse(posts[1].body.input).prior.retryPlan, undefined);
   });
 }
+
+const pilot = {
+  ...record,
+  pr: 1161,
+  head: "e31e3dbb144dbbe566fc7312b77809032b9a1f67",
+  failed: [],
+  ownerThreadIds: [],
+  running: 0,
+  reviewing: 0,
+  unknown: false,
+};
+const rejection = {
+  status: "rejected",
+  head: pilot.head,
+  base: pilot.base,
+  evidence:
+    "Loan lacks the outlined bevel. Test touch and 45ms down/90ms release.",
+};
+async function deliveredPilot(checkpoint = rejection) {
+  const f = fixture({ checkpoint, createdStatus: "idle" });
+  const initial = await f.state.read(pilot.pr);
+  await f.state.write(pilot.pr, initial, {
+    ...initial,
+    lastDelivered: pilot.head,
+  });
+  const wake = (options) =>
+    f.dispatch({
+      records: [],
+      snapshots: [pilot],
+      readAcceptance: async () => ({
+        checks: "green",
+        autoMerge: false,
+        behind: false,
+      }),
+      ...options,
+    });
+  return { ...f, wake };
+}
+
+test("scheduled wake independently reviews a green held delivery and retries its missing requirements once", async () => {
+  const { wake, posts, deliveries } = await deliveredPilot();
+  await wake();
+  assert.equal(posts.length, 1, "green delivery needs independent acceptance");
+  assert.equal(posts[0].body.metadata.delivery, "review");
+  await wake();
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.delivery, "runner");
+  assert.equal(
+    JSON.parse(posts[1].body.input).acceptance.evidence,
+    rejection.evidence,
+  );
+  await wake();
+  assert.equal(posts.length, 2);
+  assert.deepEqual(deliveries, []);
+});
