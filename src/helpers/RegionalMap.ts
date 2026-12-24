@@ -1,6 +1,7 @@
 import { connectionRoutes } from "./ConnectionRoutes";
-import { surveyedMunicipalMarket } from "./MunicipalUtilities";
+import { municipalReach, surveyedMunicipalMarket } from "./MunicipalUtilities";
 import { neighborCities } from "./NeighborCities";
+import { visibleLandmarkCity } from "../data/LandmarkNames";
 import { landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import type {
@@ -16,7 +17,7 @@ import type {
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
 import { LA_WILDFIRE_SCENARIO_ID } from "../data/WildfireFootprints";
-import { authoredScenario, getTutorialStep } from "../data/Scenarios";
+import { getTutorialStep } from "../data/Scenarios";
 import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
 import {
   getHydroAvailability,
@@ -381,13 +382,6 @@ function fixedHydroSites(
     : [];
 }
 
-function homeLandmarkHidden(
-  game: Pick<GameType, "scenarioId" | "customScenario" | "date">,
-): boolean {
-  const from = authoredScenario(game)?.homeLandmarkFromYear;
-  return from !== undefined && game.date.year < from;
-}
-
 function layoutFor(
   game: Pick<
     GameType,
@@ -402,6 +396,8 @@ function layoutFor(
     | "startingMonth"
     | "utilityExpansion"
     | "municipalUtilities"
+    | "campaign"
+    | "startingDemandScale"
     | "regionalMapVersion"
   >,
   geography: RegionalGeography,
@@ -593,8 +589,8 @@ function layoutFor(
       : undefined,
   );
   const competitorSites = competition.sites;
-  const cityGrowth = authoredScenario(game)?.cityGrowth;
-  if (cityGrowth && game.municipalUtilities) {
+  const reach = municipalReach(game);
+  if (reach && game.municipalUtilities) {
     const active = new Set(
       acquisitionMarketFor(game)?.competitors.map((c) => c.id),
     );
@@ -917,11 +913,11 @@ function layoutFor(
     HOME,
   );
   // Survey the full footprint for the board and municipal siting, then wire and paint only
-  // the streets this scenario has grown to. Existing plants and receipts keep their lines.
+  // the streets the opening network reaches. Existing plants and receipts keep their lines.
   // The board and its named dams are sized around the whole city, so they hold still as it grows.
   const coreRings = core.map(hexRadius);
-  if (cityGrowth && game.municipalUtilities) {
-    for (const tile of core.splice(cityGrowth.cityTiles)) {
+  if (reach && game.municipalUtilities) {
+    for (const tile of core.splice(reach)) {
       if (tile.terrain === "city") tile.terrain = "plains";
     }
   }
@@ -1187,7 +1183,7 @@ function layoutFor(
       territoryId: id,
       ...(id === parcel
         ? {
-            landmarkCity: homeLandmarkHidden(game) ? undefined : geography.city,
+            landmarkCity: visibleLandmarkCity(geography.city, game.date.year),
             landmarkPlantName: plant?.label,
             landmark: plant ? ("plant" as const) : ("protected" as const),
           }
@@ -1267,10 +1263,9 @@ function layoutFor(
   const surveyed = connectedCityTerrain(bankedTiles);
   // A wire or an opening plant may reach a town beyond the urban core.
   // Keep its parcel ordinary and unlabeled, without overwriting water or relief.
-  // A scenario that sets the city's size keeps a wire from building it up.
+  // A small grid does not urbanize every parcel its wires cross.
   for (const tile of surveyed) {
-    if (cityGrowth || !homeParcels.has(tile.id) || !developed.has(tile.id))
-      continue;
+    if (reach || !homeParcels.has(tile.id) || !developed.has(tile.id)) continue;
     if (tile.terrain === "plains") tile.terrain = "city";
     if (tile.terrain === "river") tile.urbanRiver = true;
   }
@@ -1323,6 +1318,8 @@ const layouts = new WeakMap<
     utility: string;
     groundClimate?: RegionalGroundClimate;
     sources?: DataCenterCustomerSources;
+    city: string;
+    visibleCity?: string;
     layout: ReturnType<typeof layoutFor>;
   }
 >();
@@ -1351,13 +1348,13 @@ function regionalLayout(
     game.startingMonth,
     game.regionalMapVersion,
     game.municipalUtilities,
+    municipalReach(game),
     game.startingDemandScale,
     game.demandShapeExponent,
     game.customScenario?.startingCustomers,
     namedSiting,
     citySize,
     datedSiteOffers,
-    homeLandmarkHidden(game),
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
     bought,
@@ -1385,7 +1382,12 @@ function regionalLayout(
     ),
   ]);
   let cached = layouts.get(game.location);
-  if (!cached || cached.key !== key || cached.sources !== sources) {
+  if (
+    !cached ||
+    cached.key !== key ||
+    cached.sources !== sources ||
+    cached.visibleCity !== visibleLandmarkCity(cached.city, game.date.year)
+  ) {
     const geography = getRegionalGeography(
       game.location,
       game.startingYear,
@@ -1395,6 +1397,8 @@ function regionalLayout(
     );
     cached = {
       key,
+      city: geography.city,
+      visibleCity: visibleLandmarkCity(geography.city, game.date.year),
       utility: geography.utility,
       groundClimate: geography.groundClimate,
       sources,

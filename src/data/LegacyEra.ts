@@ -13,49 +13,12 @@ export function usesPeriodTechnology(game: LegacyContext): boolean {
   return !!authoredScenario(game)?.periodTechnology;
 }
 
-export function getLegacyBuildBounds(
-  game: LegacyContext & {
-    campaign?: Pick<NonNullable<GameType["campaign"]>, "peakMW">;
-  },
-):
-  | {
-      minW: number;
-      defaultW: number;
-      maxW: number;
-      /** The slider opens at defaultW rather than at the fleet's average plant. */
-      opensAtDefault?: true;
-    }
-  | undefined {
+/** Technology limits only. The catalogue also checks the selected site. */
+export function getLegacyBuildBounds(game: LegacyContext) {
   if (!usesPeriodTechnology(game)) return undefined;
-  // The small first plant says nothing about the next order, and late terms outgrow
-  // their inherited average.
-  if (game.date.year < 1902)
-    return {
-      minW: 50000,
-      defaultW: 50000,
-      maxW: 500000,
-      opensAtDefault: true,
-    };
-  if (game.date.year < 1942)
-    return { minW: 50000, defaultW: 500000, maxW: 5000000 };
-  const minW = 1000000;
-  // Match the ordinary slider ceiling; the individual technology/site still owns its cap.
-  const maxW = 8000000000;
-  const peakMW = game.campaign?.peakMW;
-  const targetW =
-    peakMW !== undefined && Number.isFinite(peakMW) && peakMW > 0
-      ? Math.max(minW, Math.min(maxW, peakMW * 1000000))
-      : game.date.year < 1982
-        ? 1000000
-        : 5000000;
-  let magnitudeW = minW;
-  while (magnitudeW * 10 < targetW) magnitudeW *= 10;
-  const defaultW = Math.min(
-    maxW,
-    [1, 2, 5, 10].find((leading) => leading * magnitudeW >= targetW)! *
-      magnitudeW,
-  );
-  return { minW, defaultW, maxW, opensAtDefault: true };
+  if (game.date.year < 1902) return { minW: 50000, maxW: 500000 };
+  if (game.date.year < 1942) return { minW: 50000, maxW: 5000000 };
+  return { minW: 1000000, maxW: 8000000000 };
 }
 
 /**

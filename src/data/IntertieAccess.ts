@@ -3,7 +3,7 @@ import {
   utilityMarketFor,
   legacyAgreementMarketFor,
 } from "../helpers/UtilityMarket";
-import { authoredScenario, getScenario } from "./Scenarios";
+import { getScenario } from "./Scenarios";
 import type {
   FrozenStartingIntertieAccessType,
   GameType,
@@ -373,16 +373,10 @@ export function effectiveMarket(
     : market;
 }
 
-/** With historical grid costs, the same physical project is bought in the order year's
- * dollars. Keep capacity, embodied carbon and the separately indexed O&M base unchanged. */
-export function corridorCapitalCost(
-  cost: number,
-  scenarioId: number | undefined,
-  year: number,
-) {
-  return authoredScenario({ scenarioId })?.historicalGridCosts
-    ? cost * getCostTableDeflator(year)
-    : cost;
+/** Price the physical project in order-year dollars, preserving capacity,
+ * embodied carbon and the separately indexed O&M base. */
+export function corridorCapitalCost(cost: number, year: number) {
+  return cost * getCostTableDeflator(year);
 }
 
 /** Corridors that can be ordered this year: their path exists and has not been cut off. */
@@ -395,6 +389,10 @@ export function corridorsForGame(
     },
 ) {
   if (legacyAgreementMarketFor(game)) return [];
+  const quote = (project: TransmissionProjectType) => ({
+    ...project,
+    buildCost: corridorCapitalCost(project.buildCost, game.date.year),
+  });
   if (game.multiplayer) {
     const starting =
       getScenario(game.scenarioId, game.customScenario)?.startingInterties ||
@@ -404,23 +402,12 @@ export function corridorsForGame(
       ...corridorsForLocation(game.location)
         .filter((c) => starting.includes(c.id))
         .map((c) => effectiveCorridor(c.id, accessContextForGame(game))!),
-    ];
+    ].map(quote);
   }
   return corridorsForLocation(game.location)
     .filter(
       ({ id, buildCost }) =>
         buildCost > 0 && corridorOpenInYear(id, game.date.year),
     )
-    .map((c) => {
-      const project = effectiveCorridor(c.id, accessContextForGame(game))!;
-      if (!authoredScenario(game)?.historicalGridCosts) return project;
-      return {
-        ...project,
-        buildCost: corridorCapitalCost(
-          project.buildCost,
-          game.scenarioId,
-          game.date.year,
-        ),
-      };
-    });
+    .map((c) => quote(effectiveCorridor(c.id, accessContextForGame(game))!));
 }

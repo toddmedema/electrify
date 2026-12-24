@@ -316,20 +316,6 @@ export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
     feePerKgCO2e: 0,
     intertiesEnabled: generation.startYear >= 1962,
     facilities: portfolios[generation.index],
-    // A neighbor arrives alongside each new downtown parcel, then two once the city is
-    // full. The peninsula offers a land route at opening.
-    cityGrowth: {
-      cityTiles: generation.index + 1,
-      neighborUtilities: [1, 2, 3, 4, 5, 6, 7, 9, 11][generation.index],
-      firstNeighborTowns: ["Sunnyvale"],
-    },
-    homeLandmarkFromYear: 1937,
-    // Early local feeders cost a fraction of a modern high-voltage line.
-    historicalGridCosts: {
-      earlyLineYear: LEGACY_GENERATIONS[0].startYear,
-      earlyLineShare: 0.03,
-      sinceScoreVersion: 4,
-    },
     scoreScale: {
       supplyGWh: scoreScales[generation.index][0],
       netWorthDollars: scoreScales[generation.index][1],
@@ -357,7 +343,6 @@ export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
     // Only the first CEO starts a company: a handover carries the books forward.
     ...(generation.index === 0
       ? {
-          eventScoreVersions: { "workshop-growth": 4 },
           openingCash: {
             plantAssetId: "legacy-first-steam",
             operatingMonths: 6,

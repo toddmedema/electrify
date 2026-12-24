@@ -1,5 +1,4 @@
 import type { GameType, TerrainType } from "../Types";
-import { authoredScenario } from "../data/Scenarios";
 import {
   getCostTableDeflator,
   getInflationIndex,
@@ -7,23 +6,26 @@ import {
 } from "../data/Economy";
 import { getDateFromMinute } from "./DateTime";
 
-type ConnectionContext = Pick<GameType, "seed" | "startingYear"> &
-  Partial<Pick<GameType, "scenarioId" | "customScenario">>;
+type ConnectionContext = Pick<GameType, "seed" | "startingYear">;
+
+const EARLY_FEEDER_YEAR = 1882;
+const EARLY_FEEDER_SHARE = 0.03;
 
 /** Connection prices are authored in 2005 dollars and indexed to the game's date. */
 function connectionInflation(game: ConnectionContext, minute: number): number {
   const date = getDateFromMinute(minute, game.startingYear);
-  const historical = authoredScenario(game)?.historicalGridCosts;
-  if (historical && date.year < 2005) {
-    // Interpolate the share of a modern line separately from the dollar-year conversion.
-    const { earlyLineYear, earlyLineShare } = historical;
-    const progress = (date.year - earlyLineYear) / (2005 - earlyLineYear);
-    const share = earlyLineShare + (1 - earlyLineShare) * progress * progress;
-    return (
-      (share * getCostTableDeflator(date.year)) / getCostTableDeflator(2005)
-    );
-  }
+  if (date.year < 2005) return feederFactor(date.year);
   return hasEconomy() ? getInflationIndex(date, 2005, game.seed) : 1;
+}
+
+export function feederFactor(year: number) {
+  if (year >= 2005) return 1;
+  // Local feeders grow toward a modern line independently of dollar inflation.
+  const progress =
+    Math.max(0, year - EARLY_FEEDER_YEAR) / (2005 - EARLY_FEEDER_YEAR);
+  const share =
+    EARLY_FEEDER_SHARE + (1 - EARLY_FEEDER_SHARE) * progress * progress;
+  return (share * getCostTableDeflator(year)) / getCostTableDeflator(2005);
 }
 
 // DOE National Transmission Planning Study, chapter 3, table D-3.
@@ -44,10 +46,32 @@ export function ordinaryTileConnectionPrice(
   distance: number,
 ): number {
   return (
-    (CONNECTION_TERMINAL_COST_2005 +
-      CONNECTION_LINE_COST_PER_HEX_2005 *
-        distance *
-        (lineTerrainCost[terrain] ?? 1)) *
-    connectionInflation(game, minute)
+    baseConnectionPrice(terrain, distance) * connectionInflation(game, minute)
+  );
+}
+
+function baseConnectionPrice(terrain: TerrainType, distance: number) {
+  return (
+    CONNECTION_TERMINAL_COST_2005 +
+    CONNECTION_LINE_COST_PER_HEX_2005 *
+      distance *
+      (lineTerrainCost[terrain] ?? 1)
+  );
+}
+
+/** Older saves indexed the full line price even before 2005. */
+export function previousConnectionPrice(
+  game: ConnectionContext,
+  minute: number,
+  terrain: TerrainType,
+  distance: number,
+) {
+  return (
+    baseConnectionPrice(terrain, distance) *
+    getInflationIndex(
+      getDateFromMinute(minute, game.startingYear),
+      2005,
+      game.seed,
+    )
   );
 }

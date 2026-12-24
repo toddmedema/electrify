@@ -31,6 +31,27 @@ export function wToSliderTickCeil(w: number): number {
   return sliderTickToW(tick) >= w * (1 - 1e-9) ? tick : tick + 1;
 }
 
+/** Size a new order against the term's frozen demand forecast. The catalogue
+ * further restricts the range to available technologies and sites. */
+export function forecastOrderTick(
+  game: {
+    campaign?: { peakMW: number };
+    timeline: readonly { demandW: number }[];
+  },
+  { minW, maxW }: { minW: number; maxW: number },
+) {
+  const peak = game.campaign?.peakMW;
+  const demandW =
+    peak && Number.isFinite(peak) && peak > 0
+      ? peak * 1e6
+      : game.timeline.reduce(
+          (max, t) =>
+            Number.isFinite(t.demandW) ? Math.max(max, t.demandW) : max,
+          minW,
+        );
+  return wToSliderTickCeil(Math.max(minW, Math.min(maxW, demandW)));
+}
+
 export interface BuildSliderBounds {
   minTick: number;
   /** Hard era limit, when the campaign imposes one. */

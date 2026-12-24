@@ -1123,25 +1123,6 @@ export interface FrozenStartingIntertieAccessType {
   }[];
 }
 
-/** How much of the home region a scenario has reached. */
-export interface ScenarioCityGrowthType {
-  /** Built-up tiles of the home city that are wired and painted, home first. */
-  cityTiles: number;
-  /** Neighboring municipal utilities for sale, nearest home first. */
-  neighborUtilities: number;
-  /** Towns offered ahead of the nearest-first order. */
-  firstNeighborTowns?: string[];
-}
-
-/** Prices grid work for the year it is ordered instead of at the modern catalogue. */
-export interface ScenarioHistoricalGridCostsType {
-  /** A local connection costs this share of a modern line in this year, rising until 2005. */
-  earlyLineYear: number;
-  earlyLineShare: number;
-  /** Runs started on an earlier score version hold receipts at the general price. */
-  sinceScoreVersion: number;
-}
-
 /** What one score point is worth, replacing the ownership's standard rules. */
 export interface ScenarioScoreScaleType {
   supplyGWh: number;
@@ -1243,14 +1224,7 @@ export interface ScenarioType {
   facilities: ScenarioFacilityType[];
   /** Neighboring utilities the company can acquire, with their inherited supply contracts. */
   utilityMarket?: UtilityMarketType;
-  /** Without it, the whole home region is there from the start. */
-  cityGrowth?: ScenarioCityGrowthType;
-  /** The home city's landmark stays off the map before this year. */
-  homeLandmarkFromYear?: number;
-  historicalGridCosts?: ScenarioHistoricalGridCostsType;
   scoreScale?: ScenarioScoreScaleType;
-  /** Rule events, by id, that runs started before this score version may have passed without. */
-  eventScoreVersions?: Record<string, number>;
   /** Plants, sizes, prices and project checks follow the calendar year. */
   periodTechnology?: true;
   /** Weather from before the record is modeled instead of left blank. */

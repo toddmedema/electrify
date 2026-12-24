@@ -1,3 +1,4 @@
+import { getCostTableDeflator } from "../data/Economy";
 import { acquisitionMarketFor } from "./UtilityMarket";
 import { validTransmissionLine } from "../SaveGame";
 import { accessContextForGame, corridorsForGame } from "../data/IntertieAccess";
@@ -201,8 +202,9 @@ test("receipts at the general price load only for runs started before season 4",
   const receipts = purchases.map((purchase) => ({
     ...purchase,
     minute: 0,
+    // Original January quote, before the early feeder allowance.
     price: ordinaryTileConnectionPrice(
-      { seed: game.seed, startingYear: game.startingYear },
+      { seed: game.seed, startingYear: 2005 },
       0,
       terrain.get(purchase.tileId)!,
       purchase.connectionDistance,
@@ -217,32 +219,96 @@ test("receipts at the general price load only for runs started before season 4",
   expect(loads(3)).toBe(true);
   expect(loads(4)).toBe(false);
 });
-test("a custom copy of a term pays the general connection price", () => {
+test("a custom feeder uses the same dated grid as First Light", () => {
   const game = opening();
-  const general = ordinaryTileConnectionPrice(
-    { seed: game.seed, startingYear: game.startingYear },
-    0,
-    "plains",
-    2,
-  );
-  expect(ordinaryTileConnectionPrice(game, 0, "plains", 2)).toBeLessThan(
-    general,
+  const custom = {
+    ...game,
+    scenarioId: 999,
+    customScenario: DEFAULT_CUSTOM_SCENARIO,
+  };
+  expect(ordinaryTileConnectionPrice(custom, 0, "plains", 2)).toBe(
+    ordinaryTileConnectionPrice(game, 0, "plains", 2),
   );
   expect(
     ordinaryTileConnectionPrice(
-      { ...game, customScenario: DEFAULT_CUSTOM_SCENARIO },
+      { ...game, startingYear: 2005 },
       0,
       "plains",
       2,
     ),
-  ).toBe(general);
+  ).toBe(3600000);
+});
+test("the same intertie is quoted and validated in order-year dollars across modes", () => {
+  const game = {
+    ...opening(),
+    scenarioId: 121,
+    date: getDateFromMinute(86 * 12 * MINUTES_PER_MONTH, 1882),
+  };
+  const custom = {
+    ...game,
+    scenarioId: 999,
+    customScenario: DEFAULT_CUSTOM_SCENARIO,
+  };
+  const line = corridorsForGame(game)[0];
+  const quote = (year: number) =>
+    corridorsForGame({ ...custom, date: { year } }).find(
+      (c) => c.id === line.id,
+    )!;
+  expect(quote(1968)).toEqual(line);
+  expect(quote(2023)).toEqual(quote(2030));
+  expect(quote(2022).buildCost).toBe(
+    quote(2023).buildCost * getCostTableDeflator(2022),
+  );
+  const receipt = {
+    ...line,
+    id: 1,
+    corridorId: line.id,
+    minuteCreated: game.date.minute,
+    yearsToBuildLeft: 0,
+    financed: false,
+    loanAmountLeft: 0,
+    loanMonthlyPayment: 0,
+    interestRate: 0,
+    currentFlowW: 0,
+  };
+  const context = accessContextForGame(custom);
+  expect(validTransmissionLine(receipt, context, 1882)).toBe(true);
+  expect(
+    validTransmissionLine({ ...receipt, minuteCreated: 0 }, context, 1882),
+  ).toBe(false);
+});
+test("a small custom opening follows local network reach without borrowing a campaign identity", () => {
+  const game = opening();
+  const small = {
+    ...game,
+    campaign: undefined,
+    scenarioId: 999,
+    customScenario: {
+      ...DEFAULT_CUSTOM_SCENARIO,
+      startingYear: 1882,
+      startingCustomers: 100,
+    },
+  };
+  expect(acquisitionMarketFor(small)!.competitors.map((t) => t.town)).toEqual([
+    "Sunnyvale",
+  ]);
+  const larger = {
+    ...small,
+    customScenario: { ...small.customScenario, startingCustomers: 100000 },
+  };
+  expect(acquisitionMarketFor(larger)!.competitors.length).toBeGreaterThan(1);
+  const inland = createGame({ scenarioId: 102, seed: 611 });
+  const town = acquisitionMarketFor({
+    ...small,
+    location: inland.location,
+    municipalUtilities: inland.municipalUtilities,
+  })!.competitors;
+  expect(town).toHaveLength(1);
+  expect(town[0].town).not.toBe("Sunnyvale");
 });
 test("a term's special treatment comes from its scenario data, not its id", () => {
   const first = LEGACY_SCENARIOS[0];
   const authored = { ...first };
-  delete first.cityGrowth;
-  delete first.homeLandmarkFromYear;
-  delete first.historicalGridCosts;
   delete first.scoreScale;
   try {
     // An unused seed, so no board or market is cached from the authored data.
@@ -251,18 +317,7 @@ test("a term's special treatment comes from its scenario data, not its id", () =
       seed: 4117,
       difficulty: "Manager",
     });
-    expect(acquisitionMarketFor(game)!.competitors.length).toBeGreaterThan(11);
-    expect(
-      goldenGateCrossing(regionalMapViews(game).map((v) => v.tile)),
-    ).toBeDefined();
-    expect(ordinaryTileConnectionPrice(game, 0, "plains", 2)).toBe(
-      ordinaryTileConnectionPrice(
-        { seed: game.seed, startingYear: game.startingYear },
-        0,
-        "plains",
-        2,
-      ),
-    );
+    expect(acquisitionMarketFor(game)!.competitors).toHaveLength(1);
     // The standard investor rules: one point per TWh.
     expect(
       computeScoreBreakdown(first, { ...EMPTY_HISTORY, supplyWh: 1e12 }, 0),
@@ -363,5 +418,41 @@ test("a custom game cannot inherit a term's score scale", () => {
   const summary = { ...EMPTY_HISTORY, supplyWh: 1e12 };
   expect(computeScoreBreakdown(custom, summary, 0)).toEqual(
     computeScoreBreakdown(DEFAULT_CUSTOM_SCENARIO, summary, 0),
+  );
+});
+test("edited opening wires cannot move the first municipal offer", () => {
+  const game = opening();
+  const edited = {
+    ...game,
+    municipalUtilities: {
+      ...game.municipalUtilities!,
+      openingTiles: game.municipalUtilities!.openingTiles.filter(
+        (id) => id !== "frontier:0:5",
+      ),
+    },
+  };
+  expect(acquisitionMarketFor(edited)!.competitors[0].town).toBe("Sunnyvale");
+});
+
+test("a small 1980 custom utility keeps its opening survey as demand changes", () => {
+  const scenario = {
+    ...DEFAULT_CUSTOM_SCENARIO,
+    startingYear: 1980,
+    startingCustomers: 10000,
+    facilities: [{ name: "Oil", fuel: "Oil" as const, peakW: 50e6 }],
+  };
+  const game = createGame({ scenarioId: scenario.id, scenario, seed: 611 });
+  const offers = acquisitionMarketFor(game)!.competitors.map((t) => t.id);
+  expect(offers).toHaveLength(5);
+  const later = {
+    ...game,
+    date: getDateFromMinute(25 * 12 * MINUTES_PER_MONTH, 1980),
+    customerMarketSize: 1e6,
+  };
+  expect(acquisitionMarketFor(later)!.competitors.map((t) => t.id)).toEqual(
+    offers,
+  );
+  expect(regionalMapViews(later).map((v) => v.tile.id)).toEqual(
+    regionalMapViews(game).map((v) => v.tile.id),
   );
 });

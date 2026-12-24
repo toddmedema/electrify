@@ -1614,7 +1614,7 @@ function validGrid(world: World, initial: World, i: number) {
           (expected) => expected.corridorId === line.corridorId,
         ) ||
           constructedPeerCorridors.includes(line.corridorId)) &&
-        validTransmissionLine(line, context),
+        validTransmissionLine(line, context, g.startingYear),
     )
   );
 }

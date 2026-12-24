@@ -516,7 +516,7 @@ describe("transmission actions", () => {
       financed: true,
     });
     expect(getTimeFromTimeline(next.date.minute, next.timeline)!.cash).toBe(
-      1000000000 - 67500000 * 0.2,
+      1000000000 - 67500000 * getCostTableDeflator(2020) * 0.2,
     );
     const duplicate = gameReducer(
       next,
