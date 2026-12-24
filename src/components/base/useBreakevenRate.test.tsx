@@ -1,7 +1,10 @@
 import type { GameType } from "../../Types";
 import { createGame } from "../../testing/Simulator";
 import * as React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { CUSTOM_SCENARIO_ID, getScenario } from "../../data/Scenarios";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import RateControls from "../views/RateControls";
 import { useBreakevenRate } from "./useBreakevenRate";
 
 const mockCreateWorker = jest.fn();
@@ -101,6 +104,61 @@ describe("useBreakevenRate", () => {
     expect(screen.getByTestId("quote")).toHaveTextContent("0.03");
     act(() => workers[2].onerror?.());
     expect(screen.getByTestId("quote")).toHaveTextContent("unavailable");
+  });
+
+  it("only offers retained quotes that fit the current rate slider while repricing", () => {
+    // The 2009 deflation lowers the public rate cap the following January.
+    const game = createGame({
+      scenarioId: CUSTOM_SCENARIO_ID,
+      scenario: {
+        ...getScenario(107)!,
+        id: CUSTOM_SCENARIO_ID,
+        startingYear: 2009,
+      },
+      seed: 123,
+    });
+    const onDelta = jest.fn();
+    const view = render(<RateControls game={game} onDelta={onDelta} />);
+    const button = screen.getByRole("button", { name: /breakeven/i });
+    const cap = workers[0].posted[0].maximum;
+    act(() => workers[0].reply(cap));
+
+    const changed = repriced(game);
+    view.rerender(<RateControls game={changed} onDelta={onDelta} />);
+    expect(workers).toHaveLength(2);
+    const marker = () =>
+      within(button).queryByText("", { selector: ".programsRateTick" });
+    expect(marker()).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(onDelta).toHaveBeenCalledWith({ dollarsPerkWh: cap });
+
+    const offset = 12 * MINUTES_PER_MONTH;
+    const next = {
+      ...changed,
+      date: getDateFromMinute(offset, game.startingYear),
+      timeline: game.timeline.map((tick) => ({
+        ...tick,
+        minute: tick.minute + offset,
+      })),
+    };
+    view.rerender(<RateControls game={next} onDelta={onDelta} />);
+    const lowerCap = Number(
+      screen.getByRole("slider").getAttribute("aria-valuemax"),
+    );
+    expect(lowerCap).toBeLessThan(cap);
+    expect(button).toHaveAccessibleName("Breakeven above cap");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(marker()).toBeNull();
+    fireEvent.click(button);
+    expect(onDelta).toHaveBeenCalledTimes(1);
+
+    // A reply to the older request must also respect the new limit.
+    act(() => workers[1].reply(cap));
+    expect(workers[2].posted[0].maximum).toBe(lowerCap);
+    expect(button).toHaveAccessibleName("Breakeven above cap");
+    act(() => workers[2].reply(0.025));
+    fireEvent.click(button);
+    expect(onDelta).toHaveBeenLastCalledWith({ dollarsPerkWh: 0.025 });
   });
 
   it("still refreshes when inputs change again before the reply", () => {
