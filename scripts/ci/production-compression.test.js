@@ -69,13 +69,17 @@ for (const profile of [false, true]) {
       );
       const rules = optimized.module.rules;
       assert.equal(
+        rules.at(-2).test.source,
+        /[\/]src[\/]data[\/]StartingFacilityAgeCohorts\.json$/.source,
+      );
+      assert.equal(
         rules.at(-1).test.source,
         /[\\/]src[\\/]data[\\/]HydroSiteCatalogue\.json$/.source,
       );
       assert.deepEqual(
         {
           ...optimized,
-          module: { ...optimized.module, rules: rules.slice(0, -1) },
+          module: { ...optimized.module, rules: rules.slice(0, -2) },
           optimization: original.optimization,
         },
         original,

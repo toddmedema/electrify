@@ -26,6 +26,25 @@ function productionCompression(
       rules: [
         ...config.module.rules,
         {
+          test: /[\/]src[\/]data[\/]StartingFacilityAgeCohorts\.json$/,
+          parser: {
+            // StartingFacilityAges uses StartingRenewableAges for these fuels
+            // outside the US state profiles, which ship separately.
+            parse(source) {
+              const snapshot = JSON.parse(source);
+              for (const fleet of [
+                snapshot.global,
+                ...Object.values(snapshot.countries),
+                ...Object.values(snapshot.regions),
+              ]) {
+                delete fleet.Sun;
+                delete fleet.Wind;
+              }
+              return snapshot;
+            },
+          },
+        },
+        {
           test: /[\\/]src[\\/]data[\\/]HydroSiteCatalogue\.json$/,
           parser: {
             // Keep the source records in the research catalogue and out of the
