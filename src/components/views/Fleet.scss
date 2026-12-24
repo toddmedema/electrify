@@ -67,7 +67,7 @@
   container: facilities / size;
   --fleet-grip-width: 16px;
   --fleet-icon-start: calc(8px + var(--fleet-grip-width));
-  --fleet-icon-end: 4.5rem;
+  --fleet-icon-end: calc(var(--fleet-icon-start) + 3rem);
 }
 
 .facilities .facilitiesBody {
@@ -236,6 +236,18 @@
   .MuiAvatar-root {
     width: 2.5rem;
     height: 2.5rem;
+  }
+}
+// Keep the meter inside the same 3rem icon column as plants without storage.
+.facilities .facilityRowIcon .capacityProgressBar {
+  left: calc(2.5rem + 2px);
+  right: 0;
+  width: auto;
+  height: 100%;
+
+  &::after {
+    box-sizing: border-box;
+    height: 100%;
   }
 }
 .facilityRowIcon .facilityIconIdle {

@@ -150,6 +150,15 @@ test.describe(() => {
         .getByRole("button", { name: "View Custom Game details" })
         .click();
       await expectPageLayout(page, "Custom setup");
+      const selects = page.locator(
+        ".customSetupColumns .MuiSelect-select:visible",
+      );
+      await expect(selects.first()).toBeVisible();
+      const minimum = testInfo.project.use.hasTouch ? 44 : 40;
+      const heights = await selects.evaluateAll((elements) =>
+        elements.map((el) => el.getBoundingClientRect().height),
+      );
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(minimum);
       // The outgoing catalogue still has a header during the page transition.
       await expect(page.locator(".screenPage")).toHaveCount(1);
       const start = page.locator("#topbar").getByRole("button", {

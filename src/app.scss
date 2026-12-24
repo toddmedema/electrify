@@ -4904,6 +4904,10 @@ $homeSmokeCycle: 5.6s;
   box-sizing: border-box;
   gap: 16px;
 }
+.base_main :is(#gameSetupTable, .customFacilityPicker) .MuiSelect-select {
+  min-height: var(--control-size);
+  align-content: center;
+}
 .base_main .customSetupSectionHeading {
   padding: 8px 0;
 }
