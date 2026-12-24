@@ -1,4 +1,5 @@
 import {
+  FIRST_FALLS_SURVEY_KEY,
   LEGACY_GENERATIONS,
   LEGACY_GENERATION_MONTHS,
   legacyRuleDefinitions,
@@ -113,6 +114,9 @@ export function officialScenarioRules(
   const eventScheduleAddresses: Record<string, string> = {};
   const definitions: ScenarioRuleDefinitions = {
     ...catalog.definitions,
+    officialArcs: scenario.tutorialSteps
+      ? []
+      : [{ scenarioId: scenario.id, includeChoices: true }],
     events: (catalog.definitions.events ?? []).map((event) => {
       const presentation = catalog.presentation[event.id];
       const offset =
@@ -206,9 +210,6 @@ export function officialScenarioRules(
           },
         }),
   }));
-  rules.officialArcs = scenario.tutorialSteps
-    ? []
-    : [{ scenarioId: scenario.id, includeChoices: true }];
   rules.arcChoices = compileOfficialArcChoices(
     {
       namespace: rules.namespace,
@@ -360,6 +361,11 @@ function legacyScenarioRules(
     choices: local.choices.map((choice) => ({
       ...choice,
       dueMonth: choice.dueMonth + offset,
+      options: choice.options.map((option) =>
+        choice.key === FIRST_FALLS_SURVEY_KEY && option.id === "defer"
+          ? { ...option, meaningful: false as const }
+          : option,
+      ),
     })),
     debriefReports: local.debriefReports.map(shiftReport),
   };
@@ -1467,7 +1473,10 @@ export function validCompiledScenarioRules(
         } = event;
         const probe = {
           ...rules,
-          officialArcs: [],
+          // Keep the referenced arc when checking a choice-dependent imported event.
+          officialArcs: rules.officialArcs.filter(
+            (arc) => arc.scenarioId === event.source!.scenarioId,
+          ),
           events: [
             {
               ...plainEvent,

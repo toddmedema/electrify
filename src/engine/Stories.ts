@@ -138,12 +138,7 @@ export function updateWorldEvents(state: GameType): Set<FuelNameType> {
   captureRuleReportObservation(state, context);
   const resolved = resolveStoryAtDate({
     ...context,
-    periodSnapshots: Object.fromEntries(
-      [1, 2, 3, 4, 5, 6].map((months) => [
-        months,
-        buildStoryPeriodSnapshot(state.monthlyHistory, months),
-      ]),
-    ),
+    periodSnapshots: { 1: buildStoryPeriodSnapshot(state.monthlyHistory, 1) },
   });
   resolved.occurrences.forEach((occurrence) => {
     if (

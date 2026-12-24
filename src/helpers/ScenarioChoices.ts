@@ -1,9 +1,14 @@
-import { CurrencyType, USD_CURRENCY } from "./Currency";
+import {
+  TRANSITION_GRANT_KEY,
+  transitionPlant,
+} from "../data/CarbonTransition";
+import { facilityCashBack } from "./Financials";
+import { currencyForLocation, CurrencyType, USD_CURRENCY } from "./Currency";
 import { DifficultyType, GameType, ScenarioChoiceType } from "../Types";
 import { SCENARIO_CHOICES } from "../data/ScenarioChoices";
 import { bulkWinterizationQuote } from "./Hazards";
 import { MINUTES_PER_MONTH } from "./DateTime";
-import { formatMoneyConcise } from "./Format";
+import { formatMoneyConcise, formatWatts } from "./Format";
 import { relocateOfficialArcMonth } from "./ScenarioArcTiming";
 import { scenarioRules } from "./ScenarioRules";
 import { getScenario } from "../data/Scenarios";
@@ -121,6 +126,36 @@ export function pendingScenarioRuleChoice(
             game.worldEvents.occurrences,
           ))),
   );
+  if (choice?.key === TRANSITION_GRANT_KEY) {
+    const plant = transitionPlant(game);
+    if (plant) {
+      const value = formatMoneyConcise(
+        facilityCashBack(plant, game.date.minute),
+        currencyForLocation(game.location, game.startingYear),
+      );
+      const capacity = formatWatts(plant.peakW);
+      return {
+        ...choice,
+        prompt: plant.upgradeInProgress
+          ? `The state will pay you to retire your ${capacity} coal plant when the carbon fee rises.`
+          : `Your ${capacity} coal plant would sell for ${value} today. The state will pay you to retire it when the carbon fee rises.`,
+      };
+    }
+    return {
+      ...choice,
+      title: "Coal retirement grant unavailable",
+      prompt:
+        "Only utilities that still own their original coal plant and haven’t started converting it qualify.",
+      options: choice.options
+        .filter((option) => option.id === choice.freeOptionId)
+        .map((option) => ({
+          ...option,
+          label: "Continue",
+          description: "No grant or retirement deadline applies.",
+          message: "No coal retirement grant applies.",
+        })),
+    };
+  }
   if (!choice || !isBulkWinterizationChoice(choice)) return choice;
   const quote = bulkWinterizationQuote(game);
   const count = quote.facilities.length;

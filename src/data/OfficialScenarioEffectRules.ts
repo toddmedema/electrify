@@ -3,8 +3,11 @@ import type {
   StoryActionTargetType,
   StoryAttributeValueType,
 } from "../Types";
-import type { OfficialScenarioRuleDefinition } from "./OfficialScenarioRules";
-import type { RuleObjective, RuleReport } from "./ScenarioRules";
+import type {
+  OfficialScenarioRuleDefinition,
+  OfficialRulePresentation,
+} from "./OfficialScenarioRules";
+import type { RuleEvent, RuleObjective, RuleReport } from "./ScenarioRules";
 import { buildLeadTimeHint } from "../helpers/BuildLeadTime";
 
 // The national gas record already contains the shale price collapse (EIA MER Table 9.9: $8.87 in
@@ -456,6 +459,79 @@ export const CARBON_FEE_RULES: OfficialScenarioRuleDefinition = {
   },
 };
 
+// The contract covers half the winter shock. Both routes still get the local shale discount.
+function winterGasTerms(difficulty: DifficultyType, reserved: boolean) {
+  const balance = SHALE_BOOM_BALANCE[difficulty];
+  const freezeSurcharge = reserved
+    ? (1 + balance.freezeSurcharge) / 2
+    : balance.freezeSurcharge;
+  return {
+    freezeSurcharge,
+    freezeGasOutput: reserved
+      ? (1 + balance.freezeGasOutput) / 2
+      : balance.freezeGasOutput,
+    effectiveGasPriceMultiplier: balance.boomGasMultiplier * freezeSurcharge,
+  };
+}
+export const GAS_CONTRACT_PROMPTS = byDifficulty((difficulty) => {
+  const market = winterGasTerms(difficulty, false);
+  const reserve = winterGasTerms(difficulty, true);
+  const pct = (n: number) => Math.round(n * 1000) / 10;
+  return `Book a year ahead for January through March 2014. A contract cuts the winter gas surcharge from ${pct(market.freezeSurcharge - 1)}% to ${pct(reserve.freezeSurcharge - 1)}% and raises available gas capacity from ${pct(market.freezeGasOutput)}% to ${pct(reserve.freezeGasOutput)}%.`;
+});
+function winterGas(option: "market" | "reserve"): {
+  event: RuleEvent;
+  presentation: OfficialRulePresentation;
+} {
+  const reserved = option === "reserve";
+  const terms = (difficulty: DifficultyType) =>
+    winterGasTerms(difficulty, reserved);
+  return {
+    event: {
+      id: reserved ? "freeze-reserved" : "freeze",
+      title: reserved
+        ? "Reserved gas limits winter shortages"
+        : "Winter freeze",
+      message: "Gas prices rise and gas output falls.",
+      startMonth: 97,
+      durationMonths: 3,
+      visibility: "forecast",
+      requiresChoice: {
+        arc: 103,
+        choiceId: "gas-contract",
+        optionIds: [option],
+      },
+      preview: reserved
+        ? "Your contract will soften the freeze’s impact on gas prices and plant output."
+        : "Gas costs will spike and gas plants will produce less.",
+      effects: {
+        fuelPriceMultipliers: {
+          "Natural Gas": values(
+            (difficulty) => terms(difficulty).freezeSurcharge,
+          ),
+        },
+        outputMultipliersByFuel: {
+          "Natural Gas": values(
+            (difficulty) => terms(difficulty).freezeGasOutput,
+          ),
+        },
+      },
+    },
+    presentation: {
+      previewTitle: "Winter freeze approaching",
+      messageByDifficulty: byDifficulty((difficulty) => {
+        const { freezeGasOutput, effectiveGasPriceMultiplier: effective } =
+          terms(difficulty);
+        return `Gas prices are ${Math.round(Math.abs(effective - 1) * 100)}% ${effective >= 1 ? "above" : "below"} the national price. Gas plants can run at up to ${Math.round(freezeGasOutput * 1000) / 10}% of normal output.`;
+      }),
+      attributesByDifficulty: facts(terms),
+      source: source("danger", "CRITICAL", FUEL_PRICE_TARGET),
+    },
+  };
+}
+const marketGas = winterGas("market");
+const reservedGas = winterGas("reserve");
+
 export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
   scenarioId: 103,
   arcId: "shale-boom",
@@ -489,31 +565,22 @@ export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
         id: "freeze-warning",
         title: "Winter freeze warning",
         message:
-          "A winter freeze may raise gas prices and cut gas-plant output.",
+          "A freeze is coming. You chose spot prices, so prepare for higher gas costs and limited deliveries.",
+        requiresChoice: marketGas.event.requiresChoice,
         startMonth: 96,
         visibility: "forecast",
       },
       {
-        id: "freeze",
-        title: "Winter freeze",
-        message: "Gas prices spike and gas output falls.",
-        startMonth: 97,
-        durationMonths: 3,
+        id: "reserved-freeze-warning",
+        title: "Winter freeze warning",
+        message:
+          "A freeze is coming. Your reserved deliveries will halve the price increase and the cut to gas capacity.",
+        requiresChoice: reservedGas.event.requiresChoice,
+        startMonth: 96,
         visibility: "forecast",
-        preview: "Gas costs will spike and gas plants will produce less.",
-        effects: {
-          fuelPriceMultipliers: {
-            "Natural Gas": values(
-              (difficulty) => SHALE_BOOM_BALANCE[difficulty].freezeSurcharge,
-            ),
-          },
-          outputMultipliersByFuel: {
-            "Natural Gas": values(
-              (difficulty) => SHALE_BOOM_BALANCE[difficulty].freezeGasOutput,
-            ),
-          },
-        },
       },
+      marketGas.event,
+      reservedGas.event,
       {
         id: "normalization",
         title: "Gas boom ends",
@@ -553,28 +620,14 @@ export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
     },
     "freeze-warning": {
       hidePreview: true,
-      messageByDifficulty: byDifficulty(
-        (difficulty) =>
-          `A winter freeze may raise gas prices and cut gas-plant output to ${Math.round(SHALE_BOOM_BALANCE[difficulty].freezeGasOutput * 100)}%.`,
-      ),
       source: source("danger", "NOTABLE", FUEL_PRICE_TARGET),
     },
-    freeze: {
-      previewTitle: "Winter freeze approaching",
-      messageByDifficulty: byDifficulty((difficulty) => {
-        const balance = SHALE_BOOM_BALANCE[difficulty],
-          effective = balance.boomGasMultiplier * balance.freezeSurcharge;
-        return `Gas prices are ${Math.round(Math.abs(effective - 1) * 100)}% ${effective >= 1 ? "above" : "below"} normal; gas output is down to ${Math.round(balance.freezeGasOutput * 100)}%.`;
-      }),
-      attributesByDifficulty: facts((difficulty) => ({
-        freezeSurcharge: SHALE_BOOM_BALANCE[difficulty].freezeSurcharge,
-        freezeGasOutput: SHALE_BOOM_BALANCE[difficulty].freezeGasOutput,
-        effectiveGasPriceMultiplier:
-          SHALE_BOOM_BALANCE[difficulty].boomGasMultiplier *
-          SHALE_BOOM_BALANCE[difficulty].freezeSurcharge,
-      })),
-      source: source("danger", "CRITICAL", FUEL_PRICE_TARGET),
+    "reserved-freeze-warning": {
+      hidePreview: true,
+      source: source("danger", "NOTABLE", FUEL_PRICE_TARGET),
     },
+    [marketGas.event.id]: marketGas.presentation,
+    [reservedGas.event.id]: reservedGas.presentation,
     normalization: {
       previewTitle: "Gas boom ending",
       nativeReview: "shaleNormalization",
@@ -601,6 +654,17 @@ export const SHALE_BOOM_RULES: OfficialScenarioRuleDefinition = {
     },
   },
 };
+
+const oilSurcharge = (difficulty: DifficultyType, reserved: boolean) =>
+  (PARADISE_BALANCE[difficulty].oilShock - 1) / (reserved ? 2 : 1);
+
+const oilSurchargePercent = (difficulty: DifficultyType, reserved: boolean) =>
+  Math.round(oilSurcharge(difficulty, reserved) * 10000) / 100;
+
+export const OIL_RESERVE_PROMPTS = byDifficulty(
+  (difficulty) =>
+    `A late shipment could add ${oilSurchargePercent(difficulty, false)}% to oil prices from September through November 2013. A reserve cuts that to ${oilSurchargePercent(difficulty, true)}%.`,
+);
 
 export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
   scenarioId: 105,
@@ -643,20 +707,27 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
         visibility: "forecast",
         preview: "Visitor electricity use will return to normal.",
       },
-      {
-        id: "oil-shock",
-        title: "Fuel delivery delayed",
+      ...([false, true] as const).map((reserved) => ({
+        id: reserved ? "reserved-oil" : "oil-shock",
+        title: reserved ? "Oil reserves in use" : "Fuel delivery delayed",
         message: "Oil prices rise through November 2013.",
         startMonth: 117,
         durationMonths: 3,
-        visibility: "forecast",
-        preview: "A delayed fuel shipment will raise oil prices.",
+        visibility: "forecast" as const,
+        requiresChoice: {
+          arc: 105,
+          choiceId: "oil-reserve",
+          optionIds: [reserved ? "reserve" : "market"],
+        },
+        preview: reserved
+          ? "Your reserve will halve the surcharge on oil during the delay."
+          : "A delayed fuel shipment will raise oil prices.",
         effects: {
           fuelPriceMultipliers: {
-            Oil: values((difficulty) => PARADISE_BALANCE[difficulty].oilShock),
+            Oil: values((difficulty) => 1 + oilSurcharge(difficulty, reserved)),
           },
         },
-      },
+      })),
       {
         id: "local-energy-review",
         title: "Island power check-in",
@@ -700,7 +771,7 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
       hidePreview: true,
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `Oil prices may rise ${Math.round((PARADISE_BALANCE[difficulty].oilShock - 1) * 100)}% in September 2013.`,
+          `Oil prices may rise ${oilSurchargePercent(difficulty, false)}% in September 2013.`,
       ),
       source: source("danger", "NOTABLE", FLEET_TARGET),
     },
@@ -712,10 +783,21 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
       previewTitle: "Possible fuel delivery delays",
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `Oil prices rise ${Math.round((PARADISE_BALANCE[difficulty].oilShock - 1) * 100)}% through November 2013.`,
+          `Oil prices rise ${oilSurchargePercent(difficulty, false)}% through November 2013.`,
       ),
       attributesByDifficulty: facts((difficulty) => ({
         oilMultiplier: PARADISE_BALANCE[difficulty].oilShock,
+      })),
+      source: source("danger", "CRITICAL", FLEET_TARGET, 95),
+    },
+    "reserved-oil": {
+      previewTitle: "Oil reserves will cover part of the delay",
+      messageByDifficulty: byDifficulty(
+        (difficulty) =>
+          `Your reserve cuts the oil surcharge from ${oilSurchargePercent(difficulty, false)}% to ${oilSurchargePercent(difficulty, true)}% through November 2013.`,
+      ),
+      attributesByDifficulty: facts((difficulty) => ({
+        oilMultiplier: 1 + oilSurcharge(difficulty, true),
       })),
       source: source("danger", "CRITICAL", FLEET_TARGET, 95),
     },
@@ -742,6 +824,21 @@ export const PARADISE_RULES: OfficialScenarioRuleDefinition = {
   },
 };
 
+const renewableOrderDiscount = {
+  constructionCostMultipliersByFuel: {
+    Sun: values((difficulty) => RENEWABLES_BALANCE[difficulty].solarBuildCost),
+    Wind: values((difficulty) => RENEWABLES_BALANCE[difficulty].windBuildCost),
+  },
+};
+const renewableSavings = (difficulty: DifficultyType) => {
+  const { solarBuildCost, windBuildCost } = RENEWABLES_BALANCE[difficulty];
+  return `${Math.round((1 - solarBuildCost) * 1000) / 10}% off solar and ${Math.round((1 - windBuildCost) * 1000) / 10}% off onshore wind`;
+};
+export const EARLY_ORDER_PROMPTS = byDifficulty(
+  (difficulty) =>
+    `Suppliers offer ${renewableSavings(difficulty)} a year early. The discount excludes land and projects already ordered.`,
+);
+
 export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
   scenarioId: 101,
   arcId: "renewables-scale",
@@ -765,7 +862,28 @@ export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
         },
       },
       {
+        id: "early-pricing",
+        title: "Your early discount starts",
+        message:
+          "New solar and onshore wind projects qualify for early pricing.",
+        startMonth: 73,
+        durationMonths: 12,
+        requiresChoice: {
+          arc: 101,
+          choiceId: "early-orders",
+          optionIds: ["reserve"],
+        },
+        preview:
+          "New solar and onshore wind orders will qualify for early pricing.",
+        effects: renewableOrderDiscount,
+      },
+      {
         id: "manufacturing-warning",
+        requiresChoice: {
+          arc: 101,
+          choiceId: "early-orders",
+          optionIds: ["defer"],
+        },
         title: "Cheaper solar and wind forecast",
         message:
           "New solar and wind projects cost less from January 2009. Existing projects keep their price.",
@@ -774,23 +892,14 @@ export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
       },
       {
         id: "procurement-step",
-        title: "Solar and wind prices fall",
+        title: "Solar and wind discounts open to all",
         message: "New solar and wind projects cost less through mission end.",
         startMonth: 85,
         durationMonths: 60,
         visibility: "forecast",
         preview:
-          "New solar plants and wind farms will become cheaper to build.",
-        effects: {
-          constructionCostMultipliersByFuel: {
-            Sun: values(
-              (difficulty) => RENEWABLES_BALANCE[difficulty].solarBuildCost,
-            ),
-            Wind: values(
-              (difficulty) => RENEWABLES_BALANCE[difficulty].windBuildCost,
-            ),
-          },
-        },
+          "All utilities will qualify for the same solar and onshore wind discounts.",
+        effects: renewableOrderDiscount,
       },
       {
         id: "clean-tech-load-warning",
@@ -837,19 +946,27 @@ export const RENEWABLES_RULES: OfficialScenarioRuleDefinition = {
       })),
       source: source("build", "NOTABLE", GENERATOR_TARGET),
     },
+    "early-pricing": {
+      previewTitle: "Early pricing starts soon",
+      messageByDifficulty: byDifficulty(
+        (difficulty) =>
+          `Order this year for ${renewableSavings(difficulty)}. Land costs stay the same.`,
+      ),
+      source: source("build", "NOTABLE", GENERATOR_TARGET),
+    },
     "manufacturing-warning": {
       hidePreview: true,
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `New solar projects will cost ${Math.round((1 - RENEWABLES_BALANCE[difficulty].solarBuildCost) * 100)}% less and wind ${Math.round((1 - RENEWABLES_BALANCE[difficulty].windBuildCost) * 100)}% less from January 2009. Existing projects keep their price.`,
+          `From January 2009, new orders get ${renewableSavings(difficulty)}. Land and existing orders are excluded.`,
       ),
       source: source("build", "NOTABLE", GENERATOR_TARGET),
     },
     "procurement-step": {
-      previewTitle: "Solar and wind costs falling",
+      previewTitle: "Solar and wind discounts opening to all",
       messageByDifficulty: byDifficulty(
         (difficulty) =>
-          `New solar projects cost ${Math.round((1 - RENEWABLES_BALANCE[difficulty].solarBuildCost) * 100)}% less and wind ${Math.round((1 - RENEWABLES_BALANCE[difficulty].windBuildCost) * 100)}% less through mission end.`,
+          `New orders get ${renewableSavings(difficulty)} through mission end. Land is excluded.`,
       ),
       attributesByDifficulty: facts((difficulty) => ({
         solarBuildCost: RENEWABLES_BALANCE[difficulty].solarBuildCost,

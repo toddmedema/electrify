@@ -214,6 +214,7 @@ export function compileOfficialArcChoices(
       : 1;
     const yearShift = params.startingYear - scenario.startingYear;
     for (const entry of definitions) {
+      if (imported && entry.nativeOnly) continue;
       const definition = entry.choice;
       const dueMonth = relocateOfficialArcMonth(
         entry.scenarioId,
@@ -360,6 +361,20 @@ export function compileOfficialArcChoices(
         );
         continue;
       }
+      let prompt =
+        entry.promptByDifficulty?.[params.difficulty] ?? definition.prompt;
+      const paid = options.find((option) => option.cost > 0);
+      if (paid && prompt.includes("{cost}"))
+        prompt = prompt.replaceAll(
+          "{cost}",
+          formatMoneyConcise(
+            paid.cost,
+            currencyForLocation(
+              getScenarioLocation(params.receivingScenario),
+              params.startingYear,
+            ),
+          ),
+        );
       const compiled: CompiledRuleChoice = {
         id,
         key: imported
@@ -367,9 +382,7 @@ export function compileOfficialArcChoices(
           : catalogChoiceKey(entry),
         dueMonth,
         title: definition.title,
-        prompt: imported
-          ? relocateYears(definition.prompt, yearShift)
-          : definition.prompt,
+        prompt: imported ? relocateYears(prompt, yearShift) : prompt,
         options,
         freeOptionId,
         ...(arc.includeChoices ? {} : { automatic: true }),
@@ -422,7 +435,7 @@ export function validOfficialArcChoiceMetadata(value: unknown): boolean {
       ["scenarioId", "arcId", "choiceId"].includes(key),
     ) &&
     typeof source.scenarioId === "number" &&
-    [106, 107].includes(source.scenarioId) &&
+    [100, 101, 103, 105, 106, 107, 113, 114].includes(source.scenarioId) &&
     typeof source.arcId === "string" &&
     ID_PATTERN.test(source.arcId) &&
     typeof source.choiceId === "string" &&

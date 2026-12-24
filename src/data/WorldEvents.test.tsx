@@ -1,5 +1,9 @@
-import { LOCATIONS } from "../Constants";
-import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
+import { DIFFICULTY_IDS, LOCATIONS } from "../Constants";
+import {
+  EMPTY_HISTORY,
+  getDateFromMinute,
+  MINUTES_PER_MONTH,
+} from "../helpers/DateTime";
 import { StorySnapshotType } from "../Types";
 import {
   combineStoryEffects,
@@ -726,6 +730,152 @@ describe("remaining scored story arcs", () => {
     expect(first.attributes.selectedCapacityShare).toBeGreaterThanOrEqual(0.3);
     expect(first.effects.facilityOutputMultipliersById).toBeDefined();
     expect(first.effects.facilityOutputMultipliersById?.["12"]).toBeUndefined();
+  });
+
+  it.each(DIFFICULTY_IDS)(
+    "hits harder in the last quarter and finishes repairs before the term ends on %s",
+    (difficulty) => {
+      const rules = scenarioRules(getScenario(104), { difficulty, seed: 77 })!;
+      const phase = (id: string) =>
+        rules.events.find((event) => event.id === id)!;
+      const first = phase("landfall");
+      const second = phase("landfall-2018");
+      expect(second).toBeDefined();
+      expect(phase("outlook-2018").startMonth).toBe(180);
+      expect(second.possibleStartMonths).toEqual({ from: 221, to: 226 });
+      const affectedShare = (event: typeof first) => {
+        const target = event.targets[0].target;
+        if (target.selector !== "seededOperatingCapacityShare")
+          throw new Error("Expected a seeded storm");
+        return target.targetCapacityShare;
+      };
+      expect(affectedShare(second)).toBeGreaterThan(affectedShare(first));
+      expect(second.durationMonths).toBeGreaterThan(first.durationMonths);
+      expect(second.targets[0].outputMultiplier).toBeLessThan(
+        first.targets[0].outputMultiplier,
+      );
+      expect(second.effects.fuelPriceMultipliers!.Oil!).toBeGreaterThan(
+        first.effects.fuelPriceMultipliers!.Oil!,
+      );
+      const recovery = phase("restoration-2018");
+      expect(recovery.startMonth).toBe(
+        second.startMonth + second.durationMonths,
+      );
+      expect(226 + second.durationMonths).toBeLessThan(rules.durationMonths);
+    },
+  );
+
+  it("keeps 2018 storm damage on a paused generator after restart", () => {
+    const month = scheduledMonth(104, "landfall-2018", 77);
+    const unit = {
+      id: 21,
+      name: "Gas",
+      fuel: "Natural Gas" as const,
+      ageYears: 2,
+      peakW: 100,
+      operational: false,
+    };
+    const snapshot = (paused: boolean) => ({
+      ...EMPTY_SNAPSHOT,
+      facilities: [
+        { ...unit, operational: !paused, paused },
+        { ...unit, id: 22, name: "Under construction" },
+        {
+          ...unit,
+          id: 23,
+          name: "Storage",
+          fuel: undefined,
+          operational: true,
+        },
+      ],
+    });
+    const hit = (paused: boolean) =>
+      resolveStoryAtDate({
+        ...context(month, 104, 77),
+        snapshot: snapshot(paused),
+      });
+    const storm = hit(true);
+    expect(storm.effects.facilityOutputMultipliersById).toEqual({ "21": 0.45 });
+    expect(storm.effects).toEqual(hit(false).effects);
+    expect(
+      resolveStoryAtDate({
+        ...context(month + 1, 104, 77),
+        snapshot: snapshot(false),
+        occurrences: storm.occurrences,
+      }).effects.facilityOutputMultipliersById,
+    ).toEqual({ "21": 0.45 });
+  });
+
+  it("reports only the second storm's plants and reliability, including zero outages", () => {
+    const month = scheduledMonth(104, "landfall-2018", 77);
+    const snapshot = {
+      ...EMPTY_SNAPSHOT,
+      demandWh12m: 1000,
+      unservedWh12m: 100,
+      facilities: [
+        {
+          id: 21,
+          name: "New gas",
+          fuel: "Natural Gas" as const,
+          ageYears: 2,
+          peakW: 100,
+          operational: true,
+        },
+      ],
+    };
+    const storm = resolveStoryAtDate({
+      ...context(month, 104, 77),
+      snapshot,
+    }).occurrences.find((event) =>
+      event.definitionId.endsWith("landfall-2018"),
+    )!;
+    expect(storm.effects.facilityOutputMultipliersById).toEqual({ "21": 0.45 });
+    const result = resolveStoryAtDate({
+      ...context(month + 6, 104, 77),
+      snapshot,
+      occurrences: [storm],
+      periodSnapshots: {
+        6: {
+          deliveredWhByFuel: {},
+          demandWh: 500,
+          unservedWh: 0,
+          netIncome: 0,
+          peakDemandW: 10,
+        },
+      },
+    });
+    expect(result.effects.fuelPriceMultipliers?.Oil).toBeUndefined();
+    const repairs = result.occurrences.find((event) =>
+      event.definitionId.endsWith("restoration-2018"),
+    )!;
+    expect(repairs.attributes).toMatchObject({
+      demandWh: 500,
+      unservedWh: 0,
+      reliability: 1,
+    });
+    expect(repairs.message).toContain("New gas");
+
+    const fromHistory = resolveStoryAtDate({
+      ...context(month + 6, 104, 77),
+      snapshot,
+      occurrences: [storm],
+      // Newest first. The outage in month seven predates the storm.
+      monthlyHistory: [
+        ...[90, 90, 90, 90, 90, 50].map((demandWh) => ({
+          ...EMPTY_HISTORY,
+          demandWh,
+          supplyWh: demandWh,
+        })),
+        { ...EMPTY_HISTORY, demandWh: 100, supplyWh: 0 },
+      ],
+    }).occurrences.find((event) =>
+      event.definitionId.endsWith("restoration-2018"),
+    );
+    expect(fromHistory?.attributes).toMatchObject({
+      demandWh: 500,
+      unservedWh: 0,
+      reliability: 1,
+    });
   });
 
   it("reports exact hurricane restoration-window totals", () => {

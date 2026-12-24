@@ -10,6 +10,11 @@ import type {
 } from "../Types";
 import { LOCATIONS } from "../Constants";
 import { getScenario } from "./Scenarios";
+import {
+  FIRST_FALLS_EARLY_YEAR,
+  FIRST_FALLS_SURVEY_KEY,
+  LEGACY_CAMPAIGN_ID,
+} from "./LegacyCampaign";
 import catalogue from "./HydroSiteCatalogue.json";
 import {
   isLegacyCampaignScenarioId,
@@ -71,11 +76,38 @@ type HydroInventoryState = Pick<
   | "utilityExpansion"
 > & {
   municipalUtilities?: GameType["municipalUtilities"];
+  worldEvents?: GameType["worldEvents"];
   seed?: never;
   date?: Pick<GameType["date"], "year"> &
     Partial<Pick<GameType["date"], "minute">>;
 };
 type HydroState = GameType | HydroInventoryState;
+
+/** Construction quotes, surveyed map cells and saved claims share one opening date. */
+export function hydroSiteOpen(
+  state: Pick<
+    HydroInventoryState,
+    "scenarioId" | "customScenario" | "worldEvents" | "date"
+  >,
+  site: HydroSite | undefined,
+): boolean {
+  if (!site) return false;
+  const year = state.date?.year ?? Infinity;
+  if (site.availableFromYear === undefined || year >= site.availableFromYear)
+    return true;
+  return (
+    state.scenarioId === LEGACY_CAMPAIGN_ID &&
+    !state.customScenario &&
+    site.id === LEGACY_HYDRO_SITES[0].id &&
+    year >= FIRST_FALLS_EARLY_YEAR &&
+    !!state.worldEvents?.occurrences.some(
+      (event) =>
+        event.key === FIRST_FALLS_SURVEY_KEY &&
+        event.attributes.choice === "survey",
+    )
+  );
+}
+
 /**
  * The most sites one location offers for new construction: its largest. A longer researched list
  * is a long scroll in the build card for sites too small to matter, so the rest stay in the
@@ -302,12 +334,7 @@ export function getHydroAvailability(
       })
     : sites;
   const remaining = allowedSites
-    .filter(
-      (site) =>
-        !used.has(site.id) &&
-        (site.availableFromYear === undefined ||
-          (state.date?.year ?? Infinity) >= site.availableFromYear),
-    )
+    .filter((site) => !used.has(site.id) && hydroSiteOpen(state, site))
     .sort(compareHydroSites);
   const eligible = validHydroCapacity(peakW)
     ? remaining.filter((site) => site.maxPeakW >= peakW)
@@ -508,8 +535,7 @@ function validHydroClaimSet(
       (id) =>
         typeof id !== "string" ||
         !ids.has(id) ||
-        (getHydroSite(id)?.availableFromYear ?? -Infinity) >
-          (state.date?.year ?? Infinity),
+        !hydroSiteOpen(state, getHydroSite(id)),
     )
   )
     return false;
@@ -524,8 +550,7 @@ function validHydroClaimSet(
     if (
       typeof id !== "string" ||
       !ids.has(id) ||
-      (getHydroSite(id)?.availableFromYear ?? -Infinity) >
-        (state.date?.year ?? Infinity) ||
+      !hydroSiteOpen(state, getHydroSite(id)) ||
       current.has(id) ||
       !validHydroCapacity(f.peakW) ||
       f.peakW > (getHydroSite(id)?.maxPeakW ?? 0) ||

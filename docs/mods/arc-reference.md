@@ -20,11 +20,16 @@ Conditions use `{arc: scenarioId, choiceId, optionIds}`; load replacements use `
 | Phase ID                  | Relocated offset | Calendar month | Active duration (Easy) |
 | ------------------------- | ---------------- | -------------- | ---------------------- |
 | `bridge-contracts`        | 0                | 1              | 144 months             |
+| `early-pricing`           | 72               | 73             | 12 months              |
 | `manufacturing-warning`   | 72               | 73             | Message only           |
 | `procurement-step`        | 84               | 85             | 60 months              |
 | `clean-tech-load-warning` | 114              | 115            | Message only           |
 | `clean-tech-load`         | 120              | 121            | 24 months              |
 | `integration-review`      | 132              | 133            | Message only           |
+
+| Choice ID      | Due month | Option IDs         | Automatic response without choices |
+| -------------- | --------- | ------------------ | ---------------------------------- |
+| `early-orders` | 72        | `defer`, `reserve` | `defer`                            |
 
 ## 102 · The End of an Era
 
@@ -39,22 +44,31 @@ Conditions use `{arc: scenarioId, choiceId, optionIds}`; load replacements use `
 
 ## 103 · The Shale Boom
 
-| Phase ID                | Relocated offset | Calendar month | Active duration (Easy) |
-| ----------------------- | ---------------- | -------------- | ---------------------- |
-| `regional-glut-warning` | 12               | 13             | Message only           |
-| `regional-glut`         | 48               | 49             | 74 months              |
-| `freeze-warning`        | 95               | 96             | Message only           |
-| `freeze`                | 96               | 97             | 3 months               |
-| `freeze-recovery`       | 99               | 100            | Message only           |
-| `normalization`         | 122              | 123            | Message only           |
+| Phase ID                  | Relocated offset | Calendar month | Active duration (Easy) |
+| ------------------------- | ---------------- | -------------- | ---------------------- |
+| `regional-glut-warning`   | 12               | 13             | Message only           |
+| `regional-glut`           | 48               | 49             | 74 months              |
+| `freeze-warning`          | 95               | 96             | Message only           |
+| `reserved-freeze-warning` | 95               | 96             | Message only           |
+| `freeze`                  | 96               | 97             | 3 months               |
+| `freeze-reserved`         | 96               | 97             | 3 months               |
+| `freeze-recovery`         | 99               | 100            | Message only           |
+| `normalization`           | 122              | 123            | Message only           |
+
+| Choice ID      | Due month | Option IDs          | Automatic response without choices |
+| -------------- | --------- | ------------------- | ---------------------------------- |
+| `gas-contract` | 85        | `market`, `reserve` | `market`                           |
 
 ## 104 · Hurricane Season
 
-| Phase ID      | Relocated offset | Calendar month | Active duration (Easy) |
-| ------------- | ---------------- | -------------- | ---------------------- |
-| `outlook`     | 60               | 61             | Message only           |
-| `landfall`    | 101–106          | 102–107        | 3 months               |
-| `restoration` | 104–109          | 105–110        | Message only           |
+| Phase ID           | Relocated offset | Calendar month | Active duration (Easy) |
+| ------------------ | ---------------- | -------------- | ---------------------- |
+| `outlook`          | 60               | 61             | Message only           |
+| `landfall`         | 101–106          | 102–107        | 3 months               |
+| `restoration`      | 104–109          | 105–110        | Message only           |
+| `outlook-2018`     | 180              | 181            | Message only           |
+| `landfall-2018`    | 221–226          | 222–227        | 5 months               |
+| `restoration-2018` | 226–231          | 227–232        | Message only           |
 
 ## 105 · Paradise
 
@@ -67,8 +81,13 @@ Preparation lead: 12 months.
 | `visitor-recovery`    | 58               | 59             | Message only           |
 | `cargo-warning`       | 113              | 114            | Message only           |
 | `oil-shock`           | 128              | 129            | 3 months               |
+| `reserved-oil`        | 128              | 129            | 3 months               |
 | `cargo-restored`      | 131              | 132            | Message only           |
 | `local-energy-review` | 132              | 133            | Message only           |
+
+| Choice ID     | Due month | Option IDs          | Automatic response without choices |
+| ------------- | --------- | ------------------- | ---------------------------------- |
+| `oil-reserve` | 127       | `market`, `reserve` | `market`                           |
 
 ## 106 · Data Center Boom
 
@@ -133,10 +152,19 @@ Preparation lead: 24 months.
 | Phase ID              | Relocated offset | Calendar month | Active duration (Easy) |
 | --------------------- | ---------------- | -------------- | ---------------------- |
 | `maintenance-backlog` | 30               | 31             | Message only           |
+| `planned-outage`      | 30               | 31             | 6 months               |
 | `availability-step-1` | 36               | 37             | 12 months              |
+| `overhauled-step-1`   | 36               | 37             | 12 months              |
 | `availability-step-2` | 48               | 49             | 12 months              |
+| `overhauled-step-2`   | 48               | 49             | 12 months              |
 | `availability-step-3` | 60               | 61             | 12 months              |
+| `overhauled-step-3`   | 60               | 61             | 12 months              |
 | `availability-step-4` | 72               | 73             | 12 months              |
+| `overhauled-step-4`   | 72               | 73             | 12 months              |
+
+| Choice ID          | Due month | Option IDs          | Automatic response without choices |
+| ------------------ | --------- | ------------------- | ---------------------------------- |
+| `maintenance-plan` | 30        | `defer`, `overhaul` | `defer`                            |
 
 ## 114 · The River Runs Dry
 

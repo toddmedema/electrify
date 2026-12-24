@@ -20,6 +20,10 @@
   color: var(--font-color-primary);
   box-shadow: 0 8px 28px var(--shadow-ring);
 
+  @media (max-width: 599px) {
+    max-height: min(32rem, calc(100dvh - var(--game-dock-clearance) - 24px));
+  }
+
   @media (min-width: 600px) {
     padding: 16px 24px 24px;
   }
