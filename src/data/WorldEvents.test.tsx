@@ -761,6 +761,47 @@ describe("remaining scored story arcs", () => {
     },
   );
 
+  it("keeps 2018 storm damage on a paused generator after restart", () => {
+    const month = scheduledMonth(104, "landfall-2018", 77);
+    const unit = {
+      id: 21,
+      name: "Gas",
+      fuel: "Natural Gas" as const,
+      ageYears: 2,
+      peakW: 100,
+      operational: false,
+    };
+    const snapshot = (paused: boolean) => ({
+      ...EMPTY_SNAPSHOT,
+      facilities: [
+        { ...unit, operational: !paused, paused },
+        { ...unit, id: 22, name: "Under construction" },
+        {
+          ...unit,
+          id: 23,
+          name: "Storage",
+          fuel: undefined,
+          operational: true,
+        },
+      ],
+    });
+    const hit = (paused: boolean) =>
+      resolveStoryAtDate({
+        ...context(month, 104, 77),
+        snapshot: snapshot(paused),
+      });
+    const storm = hit(true);
+    expect(storm.effects.facilityOutputMultipliersById).toEqual({ "21": 0.45 });
+    expect(storm.effects).toEqual(hit(false).effects);
+    expect(
+      resolveStoryAtDate({
+        ...context(month + 1, 104, 77),
+        snapshot: snapshot(false),
+        occurrences: storm.occurrences,
+      }).effects.facilityOutputMultipliersById,
+    ).toEqual({ "21": 0.45 });
+  });
+
   it("reports only the second storm's plants and reliability, including zero outages", () => {
     const month = scheduledMonth(104, "landfall-2018", 77);
     const snapshot = {
