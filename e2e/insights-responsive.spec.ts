@@ -714,3 +714,25 @@ test("expanded finance and economic rates remain readable", async ({
     }),
   ).toBeChecked();
 });
+
+test("chart headings fit beside Expand at maximum interface scale @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const insights = page.getByRole("region", { name: "Insights", exact: true });
+  await openPane(
+    insights,
+    page.getByRole("button", { name: "Insights", exact: true }),
+  );
+  const titles = insights.locator(".insightsTrackHeader h3");
+  await expect(titles.filter({ hasText: "Emissions" })).toBeVisible();
+  expect(
+    await titles.evaluateAll((nodes) =>
+      nodes
+        .filter((node) => node.scrollWidth > node.clientWidth + 1)
+        .map((node) => node.textContent),
+    ),
+  ).toEqual([]);
+});
