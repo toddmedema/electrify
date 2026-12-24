@@ -161,7 +161,7 @@ test("Hurricane Season imports require room for the latest restoration across di
     );
   }
   const events = modScenario(pack(235), undefined, "CEO").mod!.rules.arcEvents!;
-  expect(events.map((event) => event.source.phaseId).sort()).toEqual([
+  expect(events.map((event) => event.source?.phaseId).sort()).toEqual([
     "landfall",
     "landfall-2018",
     "outlook",
