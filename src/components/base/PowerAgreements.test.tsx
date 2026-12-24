@@ -575,11 +575,32 @@ it("points to Fleet when the only intertie is paused", () => {
   );
 });
 
-it("explains when the remaining term is too short for a new offer", () => {
-  showRegionalOffers(regionalFixture(6));
-  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
-    /at least a year/i,
-  );
+it.each([6, 12])(
+  "explains why a new offer cannot fit with %i months left",
+  (monthsLeft) => {
+    const game = regionalFixture(monthsLeft);
+    expect(
+      powerAgreementQuote(game, "regional:california-north:firm"),
+    ).toBeUndefined();
+    showRegionalOffers(game);
+    expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
+      /at least a year/i,
+    );
+  },
+);
+
+it("still offers a year of supply starting next month with 13 months left", () => {
+  const game = regionalFixture(13);
+  expect(
+    powerAgreementQuote(game, "regional:california-north:firm")?.receipt
+      .startMinute,
+  ).toBe(game.date.minute + MINUTES_PER_MONTH);
+  showRegionalOffers(game);
+  expect(
+    screen.getByRole("button", {
+      name: "Review Pacific Northwest: Firm supply agreement",
+    }),
+  ).toBeVisible();
 });
 
 it("shows the share players must pay for before opening a regional offer", () => {
