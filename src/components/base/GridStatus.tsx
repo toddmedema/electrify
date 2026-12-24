@@ -20,6 +20,7 @@ import {
   requestProjection,
   subscribeProjection,
 } from "./DeferredProjection";
+import { Tooltip } from "./ThemedTooltip";
 
 /** Subscribe to the existing deferred owner; a stale forecast is never read synchronously. */
 function useSupplyRisk(
@@ -191,47 +192,58 @@ export default function GridStatus({
     <div
       className={`gridHealth gridHealth-${health.state}${warning && health.state !== "blackout" ? " statusWarning" : ""}`}
     >
-      <button
-        type="button"
-        className="gridHealthSummary gridStatusButton"
-        aria-label={openForecast ? `${summary}. Open Lowest reserve` : summary}
-        aria-disabled={openForecast ? undefined : true}
-        onClick={() =>
-          openForecast?.({
-            card: "INSIGHTS",
-            layer: "SPARE_CAPACITY",
-            forecastMonth,
-          })
+      <Tooltip
+        describeChild
+        title={
+          health.state === "blackout"
+            ? undefined
+            : "Reserve is how much extra demand you can meet in 15 minutes."
         }
       >
-        <span
-          className="gridStatusGauge"
-          data-moving={paused ? undefined : true}
+        <button
+          type="button"
+          className="gridHealthSummary gridStatusButton"
+          aria-label={
+            openForecast ? `${summary}. Open Lowest reserve` : summary
+          }
+          aria-disabled={openForecast ? undefined : true}
+          onClick={() =>
+            openForecast?.({
+              card: "INSIGHTS",
+              layer: "SPARE_CAPACITY",
+              forecastMonth,
+            })
+          }
         >
-          <GridGaugeReading
-            kind="supply"
-            label="Supply"
-            text={supply}
-            ratio={ceilingW > 0 ? Math.max(0, now.supplyW / ceilingW) : 0}
-          />
-          <GridGaugeReading
-            kind="demand"
-            label="Demand"
-            text={demand}
-            ratio={ceilingW > 0 ? Math.max(0, now.demandW / ceilingW) : 0}
-          />
-        </span>
-        <span className="gridStatusSummary">
-          <span className="gridStatusNow">
-            <Power
-              text={health.watts === 0 ? "0MW" : formatWatts(health.watts)}
-            />{" "}
-            {health.state === "blackout" ? "short" : "reserve"}
-            {health.state === "low-reserve" && " · Low"}
+          <span
+            className="gridStatusGauge"
+            data-moving={paused ? undefined : true}
+          >
+            <GridGaugeReading
+              kind="supply"
+              label="Supply"
+              text={supply}
+              ratio={ceilingW > 0 ? Math.max(0, now.supplyW / ceilingW) : 0}
+            />
+            <GridGaugeReading
+              kind="demand"
+              label="Demand"
+              text={demand}
+              ratio={ceilingW > 0 ? Math.max(0, now.demandW / ceilingW) : 0}
+            />
           </span>
-          {future && <span className="gridStatusFuture">{future}</span>}
-        </span>
-      </button>
+          <span className="gridStatusSummary">
+            <span className="gridStatusNow">
+              <Power
+                text={health.watts === 0 ? "0MW" : formatWatts(health.watts)}
+              />{" "}
+              {health.state === "blackout" ? "short" : "reserve"}
+              {health.state === "low-reserve" && " · Low"}
+            </span>
+            {future && <span className="gridStatusFuture">{future}</span>}
+          </span>
+        </button>
+      </Tooltip>
       <span className="srOnly" aria-live="polite">
         {future ? `Future supply warning. ${future}.` : ""}
       </span>
