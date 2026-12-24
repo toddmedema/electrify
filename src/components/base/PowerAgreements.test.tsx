@@ -538,7 +538,10 @@ function regionalFixture(monthsLeft: number) {
   for (const tick of game.timeline) tick.minute += shift;
   return game;
 }
-function showRegionalOffers(monthsLeft: number) {
+function showRegionalOffers(
+  monthsLeft: number,
+  game = regionalFixture(monthsLeft),
+) {
   render(
     <Provider
       store={configureStore({
@@ -551,13 +554,26 @@ function showRegionalOffers(monthsLeft: number) {
         },
       })}
     >
-      <PowerAgreements game={regionalFixture(monthsLeft)} />
+      <PowerAgreements game={game} />
     </Provider>,
   );
 }
 
+it("waits for the existing intertie instead of suggesting a second build", () => {
+  const game = regionalFixture(60);
+  game.transmission!.lines[0].yearsToBuildLeft = 1;
+  showRegionalOffers(60, game);
+  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
+    /when.*intertie opens/i,
+  );
+  expect(screen.queryByText(/review an offer/i)).not.toBeInTheDocument();
+});
+
 it("shows the share players must pay for before opening a regional offer", () => {
   showRegionalOffers(60);
+  expect(screen.getByRole("region", { name: "Active" })).toHaveTextContent(
+    /review an offer/i,
+  );
   for (const [name, minimum] of [
     ["Seasonal surplus", "None"],
     ["Firm supply", "10%"],
