@@ -1,4 +1,4 @@
-import { expect, Page, test } from "./fixtures";
+import { expect, Page, test, type TestInfo } from "./fixtures";
 import type { GameType } from "../src/Types";
 import path from "path";
 import { expectDialogToFit } from "./dialog-layout";
@@ -301,6 +301,18 @@ for (const theme of ["light"] as const) {
 test("the first-time tour opens real tools and preserves the chosen grid", async ({
   page,
 }, testInfo) => {
+  await runFirstTour(page, testInfo);
+});
+
+test("the first-time tour keeps its counter and actions at 150% on a narrow phone", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "1.5"));
+  await runFirstTour(page, testInfo);
+});
+
+async function runFirstTour(page: Page, testInfo: TestInfo) {
   test.setTimeout(120000);
   const theme = testInfo.project.name === "mobile-390px" ? "dark" : "light";
   await page.addInitScript(
@@ -440,7 +452,7 @@ test("the first-time tour opens real tools and preserves the chosen grid", async
   await expect(
     page.getByRole("dialog", { name: "New to Electrify?" }),
   ).toHaveCount(0);
-});
+}
 
 test("ignoring first-time tips prevents another offer", async ({
   page,
