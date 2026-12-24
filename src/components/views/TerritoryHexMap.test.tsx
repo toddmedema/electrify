@@ -200,6 +200,32 @@ afterEach(() => {
   mockSceneError = false;
 });
 
+it("shows the Golden Gate on the mounted map at the 1937 rollover", () => {
+  const game = {
+    ...createGame({ scenarioId: 117, seed: 188 }),
+    scenarioId: 119,
+  };
+  const store = configureStore({ reducer: { game: () => game } });
+  const surface = (year: number) => {
+    const current = { ...game, date: { ...game.date, year } };
+    return (
+      <Provider store={store}>
+        <TerritoryHexMap
+          game={current}
+          views={regionalMapViews(current)}
+          onSelect={jest.fn()}
+        />
+      </Provider>
+    );
+  };
+  const { container, rerender } = render(surface(1936));
+  expect(container.querySelector(".besideBridge")).toBeNull();
+  rerender(surface(1937));
+  expect(container.querySelector(".besideBridge")).toHaveTextContent(
+    "San Francisco",
+  );
+});
+
 it("widens the Legacy map at every handover and restores the same view on a cold load", () => {
   jest.useFakeTimers();
   jest.spyOn(document, "hidden", "get").mockReturnValue(false);
