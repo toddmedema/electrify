@@ -354,3 +354,14 @@ test("moneyBasis comes from a term's data", () => {
     term.moneyBasis = "nominal";
   }
 });
+
+test("a custom game cannot inherit a term's score scale", () => {
+  const custom = {
+    ...DEFAULT_CUSTOM_SCENARIO,
+    scoreScale: LEGACY_SCENARIOS[0].scoreScale,
+  };
+  const summary = { ...EMPTY_HISTORY, supplyWh: 1e12 };
+  expect(computeScoreBreakdown(custom, summary, 0)).toEqual(
+    computeScoreBreakdown(DEFAULT_CUSTOM_SCENARIO, summary, 0),
+  );
+});

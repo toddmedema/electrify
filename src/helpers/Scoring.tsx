@@ -1,3 +1,4 @@
+import { authoredScenario } from "../data/Scenarios";
 import {
   LEGACY_GENERATION_MONTHS,
   LEGACY_SCENARIOS,
@@ -175,8 +176,9 @@ export const SCORE_RULES: Record<ScenarioType["ownership"], ScoreRuleType[]> = {
 
 function scoringRules(
   ownership: ScenarioType["ownership"],
-  scale?: ScenarioType["scoreScale"],
+  scenarioId?: number,
 ): ScoreRuleType[] {
+  const scale = authoredScenario({ scenarioId })?.scoreScale;
   if (!scale) return SCORE_RULES[ownership];
   const {
     supplyGWh: gwh,
@@ -223,10 +225,10 @@ export function scoreRuleText(
   dollarsPerkWh: number,
   perEmissions: string | ((kg: number) => string),
   currency: CurrencyType = USD_CURRENCY,
-  scale?: ScenarioType["scoreScale"],
+  scenarioId?: number,
 ): ScoreBreakdownText {
   const text: ScoreBreakdownText = {};
-  const rules = scoringRules(ownership, scale);
+  const rules = scoringRules(ownership, scenarioId);
   for (const category of RULE_TEXT_ORDER) {
     text[category] = rules
       .filter((rule) => rule.category === category)
@@ -283,7 +285,7 @@ export function computeScoreBreakdown(
     effectiveRate,
   };
   const breakdown: ScoreBreakdownType = {};
-  for (const rule of scoringRules(scenario.ownership, scenario.scoreScale)) {
+  for (const rule of scoringRules(scenario.ownership, scenario.id)) {
     // Round each original contribution before grouping it: grouping must not change totals.
     const points = rule.score
       ? rule.score(inputs)

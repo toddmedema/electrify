@@ -43,7 +43,7 @@ export default function VictoryConditions({
     scoredPublicRateTarget(scenario),
     (kg) => formatLargeMassApprox(kg, units),
     currency,
-    scenario.scoreScale,
+    scenario.id,
   );
   const requirementsId = React.useId();
   const optionalId = React.useId();
