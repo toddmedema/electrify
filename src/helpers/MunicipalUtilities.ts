@@ -10,12 +10,9 @@ import { getStartingFacilityAge } from "../data/StartingFacilityAges";
 import { isLegacyEraGame } from "../data/LegacyEra";
 import { getDateFromMinute } from "./DateTime";
 import { randomAt, RANDOM_STREAM, roundToSignificantDigits } from "./Math";
-import {
-  LEGACY_CAMPAIGN_ID,
-  isLegacyCampaignScenario,
-} from "../data/LegacyCampaign";
+import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
 import { getStartingCustomers } from "../data/LocationProfiles";
-import { getScenario } from "../data/Scenarios";
+import { authoredScenario, getScenario } from "../data/Scenarios";
 import { CUSTOMER_MARKET_MULTIPLIER } from "./Customers";
 import { neighborCities } from "./NeighborCities";
 
@@ -253,13 +250,10 @@ function municipalSurvey(game: MarketGame) {
     }),
   };
   let available = market;
-  if (isLegacyCampaignScenario(game.scenarioId) && !game.customScenario) {
-    // Add a neighbor alongside each new downtown parcel, then two when the
-    // seven-tile city is full. The peninsula offers a land route at opening.
-    const term = game.scenarioId - LEGACY_CAMPAIGN_ID;
-    const count = 1 + term + Math.max(0, term - 6);
+  const growth = authoredScenario(game)?.cityGrowth;
+  if (growth) {
     const order = (city: (typeof cities)[number]) =>
-      city.town === "Sunnyvale"
+      growth.firstNeighborTowns?.includes(city.town)
         ? 0
         : Math.max(
             Math.abs(city.q),
@@ -269,7 +263,7 @@ function municipalSurvey(game: MarketGame) {
     const active = new Set(
       cities
         .sort((a, b) => order(a) - order(b))
-        .slice(0, count)
+        .slice(0, growth.neighborUtilities)
         .map((c) => c.id),
     );
     // Previously all towns were for sale from day one. Preserve purchases.

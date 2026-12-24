@@ -1,6 +1,5 @@
 import { connectionRoutes } from "./ConnectionRoutes";
 import { surveyedMunicipalMarket } from "./MunicipalUtilities";
-import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
 import { neighborCities } from "./NeighborCities";
 import { landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
@@ -17,7 +16,7 @@ import type {
 import type { DataCenterCustomerSources } from "../data/DataCenterCustomers";
 import { CHERNOBYL_SCENARIO_ID } from "../data/ChernobylScenario";
 import { LA_WILDFIRE_SCENARIO_ID } from "../data/WildfireFootprints";
-import { getTutorialStep } from "../data/Scenarios";
+import { authoredScenario, getTutorialStep } from "../data/Scenarios";
 import { type TutorialBuildGuide, withinGuidedMap } from "../data/TutorialMap";
 import { isLegacyEraGame, LEGACY_HYDRO_SITES } from "../data/LegacyEra";
 import {
@@ -368,9 +367,12 @@ function remainingNamedDams(
     : [...remaining].reverse();
 }
 
-const beforeGoldenGate = (
+function homeLandmarkHidden(
   game: Pick<GameType, "scenarioId" | "customScenario" | "date">,
-) => isLegacyEraGame(game) && game.date.year < 1937;
+): boolean {
+  const from = authoredScenario(game)?.homeLandmarkFromYear;
+  return from !== undefined && game.date.year < from;
+}
 
 function layoutFor(
   game: Pick<
@@ -577,7 +579,8 @@ function layoutFor(
       : undefined,
   );
   const competitorSites = competition.sites;
-  if (isLegacyEraGame(game) && game.municipalUtilities) {
+  const cityGrowth = authoredScenario(game)?.cityGrowth;
+  if (cityGrowth && game.municipalUtilities) {
     const active = new Set(
       acquisitionMarketFor(game)?.competitors.map((c) => c.id),
     );
@@ -900,11 +903,11 @@ function layoutFor(
     HOME,
   );
   // Survey the full footprint for the board and municipal siting, then wire and paint only
-  // the streets reached by this CEO. Existing plants and receipts keep their lines.
+  // the streets this scenario has grown to. Existing plants and receipts keep their lines.
   // The board and its named dams are sized around the whole city, so they hold still as it grows.
   const coreRings = core.map(hexRadius);
-  if (isLegacyEraGame(game) && game.municipalUtilities) {
-    for (const tile of core.splice(1 + game.scenarioId - LEGACY_CAMPAIGN_ID)) {
+  if (cityGrowth && game.municipalUtilities) {
+    for (const tile of core.splice(cityGrowth.cityTiles)) {
       if (tile.terrain === "city") tile.terrain = "plains";
     }
   }
@@ -1170,7 +1173,7 @@ function layoutFor(
       territoryId: id,
       ...(id === parcel
         ? {
-            landmarkCity: beforeGoldenGate(game) ? undefined : geography.city,
+            landmarkCity: homeLandmarkHidden(game) ? undefined : geography.city,
             landmarkPlantName: plant?.label,
             landmark: plant ? ("plant" as const) : ("protected" as const),
           }
@@ -1250,12 +1253,9 @@ function layoutFor(
   const surveyed = connectedCityTerrain(bankedTiles);
   // A wire or an opening plant may reach a town beyond the urban core.
   // Keep its parcel ordinary and unlabeled, without overwriting water or relief.
+  // A scenario that sets the city's size keeps a wire from building it up.
   for (const tile of surveyed) {
-    if (
-      isLegacyEraGame(game) ||
-      !homeParcels.has(tile.id) ||
-      !developed.has(tile.id)
-    )
+    if (cityGrowth || !homeParcels.has(tile.id) || !developed.has(tile.id))
       continue;
     if (tile.terrain === "plains") tile.terrain = "city";
     if (tile.terrain === "river") tile.urbanRiver = true;
@@ -1344,7 +1344,7 @@ function regionalLayout(
     namedSiting,
     citySize,
     legacyHydroOffers,
-    beforeGoldenGate(game),
+    homeLandmarkHidden(game),
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
     bought,

@@ -1,5 +1,5 @@
 import type { GameType, TerrainType } from "../Types";
-import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
+import { authoredScenario } from "../data/Scenarios";
 import {
   getCostTableDeflator,
   getInflationIndex,
@@ -13,15 +13,12 @@ type ConnectionContext = Pick<GameType, "seed" | "startingYear"> &
 /** Connection prices are authored in 2005 dollars and indexed to the game's date. */
 function connectionInflation(game: ConnectionContext, minute: number): number {
   const date = getDateFromMinute(minute, game.startingYear);
-  if (
-    date.year < 2005 &&
-    isLegacyCampaignScenario(game.scenarioId) &&
-    !game.customScenario
-  ) {
-    // Early local feeders cost a fraction of a modern high-voltage line.
-    // Interpolate that share separately from the dollar-year conversion.
-    const progress = (date.year - 1882) / (2005 - 1882);
-    const share = 0.03 + 0.97 * progress * progress;
+  const historical = authoredScenario(game)?.historicalGridCosts;
+  if (historical && date.year < 2005) {
+    // Interpolate the share of a modern line separately from the dollar-year conversion.
+    const { earlyLineYear, earlyLineShare } = historical;
+    const progress = (date.year - earlyLineYear) / (2005 - earlyLineYear);
+    const share = earlyLineShare + (1 - earlyLineShare) * progress * progress;
     return (
       (share * getCostTableDeflator(date.year)) / getCostTableDeflator(2005)
     );

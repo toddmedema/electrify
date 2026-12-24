@@ -1,10 +1,9 @@
 import { getCostTableDeflator } from "./Economy";
-import { isLegacyCampaignScenario } from "./LegacyCampaign";
 import {
   utilityMarketFor,
   legacyAgreementMarketFor,
 } from "../helpers/UtilityMarket";
-import { getScenario } from "./Scenarios";
+import { authoredScenario, getScenario } from "./Scenarios";
 import type {
   FrozenStartingIntertieAccessType,
   GameType,
@@ -374,14 +373,14 @@ export function effectiveMarket(
     : market;
 }
 
-/** The campaign buys the same physical project in the order year's dollars.
- * Keep capacity, embodied carbon and the separately indexed O&M base unchanged. */
+/** With historical grid costs, the same physical project is bought in the order year's
+ * dollars. Keep capacity, embodied carbon and the separately indexed O&M base unchanged. */
 export function corridorCapitalCost(
   cost: number,
   scenarioId: number | undefined,
   year: number,
 ) {
-  return isLegacyCampaignScenario(scenarioId)
+  return authoredScenario({ scenarioId })?.historicalGridCosts
     ? cost * getCostTableDeflator(year)
     : cost;
 }
@@ -414,8 +413,7 @@ export function corridorsForGame(
     )
     .map((c) => {
       const project = effectiveCorridor(c.id, accessContextForGame(game))!;
-      if (game.customScenario || !isLegacyCampaignScenario(game.scenarioId))
-        return project;
+      if (!authoredScenario(game)?.historicalGridCosts) return project;
       return {
         ...project,
         buildCost: corridorCapitalCost(

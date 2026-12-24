@@ -28,7 +28,7 @@ First Light opens with 75 kW of steam capacity and two city tiles. The default o
 one or two city tiles. The Golden Gate crossing stays reserved until the bridge appears in 1937.
 
 Each CEO earns points for service and closing net worth and loses points for unmet demand
-and emissions. The [scales](../src/helpers/Scoring.tsx) change each term. One service point
+and emissions. The [scales](../src/data/LegacyCampaign.ts) change each term. One service point
 takes 400 MWh in First Light and 150 GWh in the final term. Scores are uncapped.
 Completing all nine terms submits their sum under ID 117, season 4. Intermediate
 handovers and failed campaigns do not submit scores. Campaign setup and the final result show

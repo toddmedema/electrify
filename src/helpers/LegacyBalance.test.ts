@@ -2,6 +2,7 @@ import { acquisitionMarketFor } from "./UtilityMarket";
 import { validTransmissionLine } from "../SaveGame";
 import { accessContextForGame, corridorsForGame } from "../data/IntertieAccess";
 import { ordinaryTileConnectionPrice } from "./Territories";
+import { validTerritoryPurchasePrices } from "./TerritoryValidation";
 import { createGame } from "../testing/Simulator";
 import { regionalMapViews } from "./RegionalMap";
 import { regionalConnectionQuotes } from "./RegionalConnections";
@@ -14,6 +15,7 @@ import {
   MINUTES_PER_MONTH,
 } from "./DateTime";
 import { computeScoreBreakdown } from "./Scoring";
+import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 
 const opening = () =>
   createGame({ scenarioId: 117, seed: 611, difficulty: "Manager" });
@@ -144,4 +146,122 @@ test("the inherited steam unit covers opening load but needs help for the first 
   const peakW = game.campaign!.peakMW * 1e6;
   expect(game.facilities[0].peakW).toBeGreaterThan(peakW);
   expect(game.facilities[0].peakW).toBeLessThan(peakW * 1.35);
+});
+test("towns go on sale with each CEO, starting with the peninsula", () => {
+  const game = opening();
+  const forSale = LEGACY_SCENARIOS.map(
+    ({ id }) => acquisitionMarketFor({ ...game, scenarioId: id })!.competitors,
+  );
+  expect(forSale.map((towns) => towns.length)).toEqual([
+    1, 2, 3, 4, 5, 6, 7, 9, 11,
+  ]);
+  expect(forSale[0][0].town).toBe("Sunnyvale");
+});
+test("each term keeps its own score scale", () => {
+  const row = {
+    ...EMPTY_HISTORY,
+    supplyWh: 300e9,
+    demandWh: 330e9,
+    netWorth: 3e8,
+    kgco2e: 2e8,
+  };
+  expect(
+    LEGACY_SCENARIOS.map((scenario) => {
+      const { service, financial, environmental } = computeScoreBreakdown(
+        scenario,
+        row,
+        0,
+      );
+      return [service, financial, environmental];
+    }),
+  ).toEqual([
+    [150, 2000, -20],
+    [60, 600, -40],
+    [40, 400, -40],
+    [20, 300, -20],
+    [12, 200, -20],
+    [6, 100, -20],
+    [3, 60, -20],
+    [1, 15, -10],
+    [0, 3, -4],
+  ]);
+});
+test("receipts at the general price load only for runs started before season 4", () => {
+  const game = opening();
+  const [{ purchases }] = regionalConnectionQuotes(game).values();
+  const terrain = new Map(
+    regionalMapViews(game).map(({ tile }) => [tile.id, tile.terrain]),
+  );
+  const receipts = purchases.map((purchase) => ({
+    ...purchase,
+    minute: 0,
+    price: ordinaryTileConnectionPrice(
+      { seed: game.seed, startingYear: game.startingYear },
+      0,
+      terrain.get(purchase.tileId)!,
+      purchase.connectionDistance,
+    ),
+  }));
+  const loads = (scoreVersionAtStart: number) =>
+    validTerritoryPurchasePrices({
+      ...game,
+      scoreVersionAtStart,
+      regionalConnections: receipts,
+    });
+  expect(loads(3)).toBe(true);
+  expect(loads(4)).toBe(false);
+});
+test("a custom copy of a term pays the general connection price", () => {
+  const game = opening();
+  const general = ordinaryTileConnectionPrice(
+    { seed: game.seed, startingYear: game.startingYear },
+    0,
+    "plains",
+    2,
+  );
+  expect(ordinaryTileConnectionPrice(game, 0, "plains", 2)).toBeLessThan(
+    general,
+  );
+  expect(
+    ordinaryTileConnectionPrice(
+      { ...game, customScenario: DEFAULT_CUSTOM_SCENARIO },
+      0,
+      "plains",
+      2,
+    ),
+  ).toBe(general);
+});
+test("a term's special treatment comes from its scenario data, not its id", () => {
+  const first = LEGACY_SCENARIOS[0];
+  const authored = { ...first };
+  delete first.cityGrowth;
+  delete first.homeLandmarkFromYear;
+  delete first.historicalGridCosts;
+  delete first.scoreScale;
+  try {
+    // An unused seed, so no board or market is cached from the authored data.
+    const game = createGame({
+      scenarioId: 117,
+      seed: 4117,
+      difficulty: "Manager",
+    });
+    expect(acquisitionMarketFor(game)!.competitors.length).toBeGreaterThan(11);
+    expect(
+      goldenGateCrossing(regionalMapViews(game).map((v) => v.tile)),
+    ).toBeDefined();
+    expect(ordinaryTileConnectionPrice(game, 0, "plains", 2)).toBe(
+      ordinaryTileConnectionPrice(
+        { seed: game.seed, startingYear: game.startingYear },
+        0,
+        "plains",
+        2,
+      ),
+    );
+    // The standard investor rules: one point per TWh.
+    expect(
+      computeScoreBreakdown(first, { ...EMPTY_HISTORY, supplyWh: 1e12 }, 0),
+    ).toHaveProperty("service", 1);
+  } finally {
+    Object.assign(first, authored);
+  }
 });

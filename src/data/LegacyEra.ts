@@ -21,10 +21,25 @@ export function getLegacyBuildBounds(
   game: LegacyContext & {
     campaign?: Pick<NonNullable<GameType["campaign"]>, "peakMW">;
   },
-): { minW: number; defaultW: number; maxW: number } | undefined {
+):
+  | {
+      minW: number;
+      defaultW: number;
+      maxW: number;
+      /** The slider opens at defaultW rather than at the fleet's average plant. */
+      opensAtDefault?: true;
+    }
+  | undefined {
   if (!isLegacyEraGame(game)) return undefined;
+  // The small first plant says nothing about the next order, and late terms outgrow
+  // their inherited average.
   if (game.date.year < 1902)
-    return { minW: 50000, defaultW: 50000, maxW: 500000 };
+    return {
+      minW: 50000,
+      defaultW: 50000,
+      maxW: 500000,
+      opensAtDefault: true,
+    };
   if (game.date.year < 1942)
     return { minW: 50000, defaultW: 500000, maxW: 5000000 };
   const minW = 1000000;
@@ -44,7 +59,7 @@ export function getLegacyBuildBounds(
     [1, 2, 5, 10].find((leading) => leading * magnitudeW >= targetW)! *
       magnitudeW,
   );
-  return { minW, defaultW, maxW };
+  return { minW, defaultW, maxW, opensAtDefault: true };
 }
 
 /**
