@@ -1,3 +1,8 @@
+import {
+  TRANSITION_GRANT_KEY,
+  transitionPlant,
+  TRANSITION_TERMS,
+} from "../data/CarbonTransition";
 import { scenarioRules } from "../helpers/ScenarioRules";
 import { canonicalRuleJson } from "../helpers/RuleIdentity";
 import { scenarioRuleChoiceLoadPlan } from "../helpers/ScenarioRuleDecisions";
@@ -143,6 +148,11 @@ function applyCompiledScenarioResponse(
     ? storyEffectsAt(state.date, state)
     : undefined;
   const previousLoadIds = new Set(state.loadAdditions.map((load) => load.id));
+  if (decision.key === TRANSITION_GRANT_KEY && option.id === "retire") {
+    const plant = transitionPlant(state);
+    if (!plant) return false;
+    Object.assign(plant, TRANSITION_TERMS);
+  }
   // Each asset owns its payment/refund; the choice receipt must not book it again.
   bookScenarioTransaction(now, bulk ? 0 : cost, option.grant);
   for (const item of bulk?.facilities ?? []) {

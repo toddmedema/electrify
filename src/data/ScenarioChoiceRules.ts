@@ -137,6 +137,39 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
       ],
     },
   },
+  {
+    scenarioId: 100,
+    arcId: "carbon-fee-ratchet",
+    nativeOnly: true,
+    choice: {
+      id: "transition-grant",
+      dueMonth: 13,
+      title: "Retire your coal plant?",
+      prompt:
+        "The state will help pay for replacement power if you commit to closing your original coal plant when the carbon fee rises.",
+      options: [
+        {
+          id: "flexible",
+          label: "Keep your options open",
+          meaningful: false,
+          description:
+            "Skip the grant. Keep the plant as backup, sell it or convert it to gas.",
+          message: "Grant declined. You decide when to retire the plant.",
+        },
+        {
+          id: "retire",
+          label: "Accept retirement grant",
+          // Below the 31-year-old unit's immediate resale value. The advance keeps its capacity
+          // available for three years, but the company remains responsible for site upkeep.
+          grantDollars: 205000000,
+          description:
+            "Receive {grant} now. You can’t sell or convert the plant. It shuts down permanently in January 2024 and still costs half its fixed upkeep.",
+          message:
+            "Grant received. Replace the plant’s output by January 2024, when it shuts down permanently.",
+        },
+      ],
+    },
+  },
 ];
 
 export const catalogChoiceKey = (entry: CatalogScenarioChoice): string =>

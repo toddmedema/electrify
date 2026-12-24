@@ -1,3 +1,7 @@
+import {
+  TRANSITION_GRANT_KEY,
+  transitionPlant,
+} from "../data/CarbonTransition";
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import { DifficultyType, GameType, ScenarioChoiceType } from "../Types";
 import { SCENARIO_CHOICES } from "../data/ScenarioChoices";
@@ -121,6 +125,22 @@ export function pendingScenarioRuleChoice(
             game.worldEvents.occurrences,
           ))),
   );
+  if (choice?.key === TRANSITION_GRANT_KEY && !transitionPlant(game)) {
+    return {
+      ...choice,
+      title: "Coal retirement grant unavailable",
+      prompt:
+        "Only utilities that still own their original coal plant and haven’t started converting it qualify.",
+      options: choice.options
+        .filter((option) => option.id === choice.freeOptionId)
+        .map((option) => ({
+          ...option,
+          label: "Continue",
+          description: "No grant or retirement deadline applies.",
+          message: "No coal retirement grant applies.",
+        })),
+    };
+  }
   if (!choice || !isBulkWinterizationChoice(choice)) return choice;
   const quote = bulkWinterizationQuote(game);
   const count = quote.facilities.length;

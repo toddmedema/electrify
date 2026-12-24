@@ -31,6 +31,9 @@
   "scenario:111:wildfire-damage": "The fire crossed the plant site, leaving crews to check what they can keep running during repairs.",
   "scenario:111:wildfire-ignition": "Wind is carrying the fire southwest through the dry foothills north of Los Angeles.",
   "scenario:111:wildfire-repair": "Crews have finished the work and cleared the equipment to run again.",
+  "story:100:carbon-fee-ratchet:transition-grant": "The state wants a firm closing date before it commits public money to replacing coal power.",
+  "story:100:carbon-fee-ratchet:transition-grant:flexible": "Keeping control of the site leaves you free to sell the plant or use it during shortages.",
+  "story:100:carbon-fee-ratchet:transition-grant:retire": "The grant keeps the site in your care. After shutdown, you’ll still pay half its fixed operating costs.",
   "story:100:carbon-fee-ratchet:published-ratchet": "State lawmakers set the start date to give utilities time to line up cleaner power.",
   "story:100:carbon-fee-ratchet:ratchet-onset": {
     "body": "State law hits coal harder because it emits more per unit of power.",
