@@ -1,3 +1,4 @@
+import { MINE_CONTRACT_KEY } from "../data/ScenarioChoiceRules";
 import { isLegacyEraGame } from "../data/LegacyEra";
 import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import {
@@ -110,6 +111,19 @@ function getDemandW(
     game.loadAdditions,
     profile?.energyShares,
   );
+  // Copperbelt is the only mine load on this grid. The mills idle a flat 25 MW
+  // during the drought, leaving the seasonal swing and the original schedule intact.
+  if (
+    game.scenarioId === 114 &&
+    date.year >= 2015 &&
+    date.year < 2017 &&
+    !game.storyEffectsDisabled &&
+    game.worldEvents.occurrences.some(
+      (event) =>
+        event.key === MINE_CONTRACT_KEY && event.attributes.choice === "reduce",
+    )
+  )
+    now.demandByType.Mining = Math.max(0, now.demandByType.Mining - 25e6);
   // Demand is rebuilt here; the supply pass must not restore a previous forecast's discharge.
   delete now.customerBatteryDischargeW;
   // The 20 W floor is the temperature term's baseline, not heating or cooling.

@@ -103,6 +103,40 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
       ],
     },
   },
+  {
+    scenarioId: 114,
+    arcId: "kariba-drought",
+    // Imported arcs omit customers already connected on opening day.
+    nativeOnly: true,
+    choice: {
+      id: "mine-contract",
+      dueMonth: 10,
+      title: "Negotiate with the Copperbelt mines",
+      prompt:
+        "With less water expected at Kariba, should the mines cut production in 2015 and 2016?",
+      options: [
+        {
+          id: "firm",
+          label: "Keep the full contract",
+          costDollars: 0,
+          meaningful: false,
+          description:
+            "Keep selling up to 65 MW. If you need diesel to cover the gap, fuel could cost more than you earn.",
+          message: "The mines will keep drawing up to 65 MW.",
+        },
+        {
+          id: "reduce",
+          label: "Cut demand by 25 MW",
+          // At 25 MW around the clock for two years, compensation is about $7 per MWh forgone.
+          costDollars: 3000000,
+          description:
+            "Pay {cost} now. The mines will use 25 MW less around the clock for two years. You’ll lose those sales.",
+          message:
+            "The mines will cut demand by 25 MW from January 2015 through December 2016. Full demand returns in January 2017.",
+        },
+      ],
+    },
+  },
 ];
 
 export const catalogChoiceKey = (entry: CatalogScenarioChoice): string =>
@@ -112,4 +146,7 @@ export const DATA_CENTER_DECISION_KEY = catalogChoiceKey(
 );
 export const DEEP_FREEZE_DECISION_KEY = catalogChoiceKey(
   SCENARIO_CHOICE_RULES.find((entry) => entry.scenarioId === 107)!,
+);
+export const MINE_CONTRACT_KEY = catalogChoiceKey(
+  SCENARIO_CHOICE_RULES.find((entry) => entry.scenarioId === 114)!,
 );

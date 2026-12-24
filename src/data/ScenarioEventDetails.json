@@ -192,6 +192,12 @@
     "forecast": "Years of breakdowns will leave the surviving coal units with the least to spare."
   },
   "story:113:load-shedding:maintenance-backlog": "Aging coal stations are piling up repairs faster than crews can finish them.",
+  "story:114:kariba-drought:mine-contract": {
+    "body": "The mines can idle part of the ore processing plant if you compensate them for lost production.",
+    "forecast": "The mines will offer to cut production in exchange for compensation."
+  },
+  "story:114:kariba-drought:mine-contract:firm": "Keeping the mills running protects sales, but you may need costly diesel to cover the load.",
+  "story:114:kariba-drought:mine-contract:reduce": "Idling some mills leaves more power for other customers while the reservoir runs low.",
   "story:114:kariba-drought:poor-rains-forecast": "Lake Kariba stores the Zambezi's rainy-season runoff for the dry months.",
   "story:114:kariba-drought:reservoir-step-1": {
     "body": "Weak rains upstream leave the Zambezi with less water to feed Lake Kariba.",
