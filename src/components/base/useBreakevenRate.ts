@@ -57,7 +57,9 @@ export function useBreakevenRate(game: GameType, maximum?: number) {
     // The planning signature refreshes after decisions and month changes, not every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, maximum, run, quote, stop]);
-  // The previous amount stays up, and clickable, while the same game is repriced, so the
-  // pricing control never blanks to a placeholder.
-  return quote && quote.run === run ? quote.value : undefined;
+  if (!quote || quote.run !== run || maximum === undefined) return undefined;
+  // Keep the last quote clickable while repricing unless the slider range has shrunk past it.
+  return typeof quote.value === "number" && quote.value > maximum
+    ? "above-range"
+    : quote.value;
 }

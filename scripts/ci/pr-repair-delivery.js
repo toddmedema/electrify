@@ -27,6 +27,19 @@ function retryAfterMs(value) {
   return Math.max(0, Date.parse(value) - Date.now()) || 0;
 }
 
+// Rebased or retargeted base branches. Thrown before any push.
+class RepairBaseGoneError extends Error {
+  constructor() {
+    super("PR base no longer contains the repair base");
+  }
+}
+
+class PrePushDeliveryError extends Error {
+  constructor(cause) {
+    super(cause.message, { cause });
+  }
+}
+
 function githubPullRequest(repository, token) {
   return async (pr) => {
     for (let attempt = 0; ; attempt++) {
@@ -59,9 +72,10 @@ function githubPullRequest(repository, token) {
   };
 }
 
-function verifiedRefs(pull, repository, { pr, head }) {
+function verifiedRefs(pull, repository, { pr, head, updateBase }) {
   const branch = pull.head?.ref;
   if (
+    (updateBase && !pull.auto_merge?.enabled_by?.id) ||
     pull.number !== pr ||
     pull.state !== "open" ||
     pull.draft !== false ||
@@ -133,10 +147,13 @@ async function withBareRepository(work) {
         stdio: ["ignore", "pipe", "ignore"],
       },
     );
-    if (result.status !== 0)
-      throw new Error(
+    if (result.error || result.status !== 0) {
+      const error = new Error(
         `Delivery git ${args[0]} failed (exit ${result.status ?? "unavailable"})`,
       );
+      if (!result.error && !result.signal) error.status = result.status;
+      throw error;
+    }
     return result.stdout.trim();
   }
   try {
@@ -158,20 +175,27 @@ function fetchSnapshot(git, url, { headRef, baseRef }, head, base) {
     `${headRef}:refs/electrify-delivery/head`,
     `${baseRef}:refs/electrify-delivery/base`,
   ]);
-  if (
-    git(["rev-parse", "refs/electrify-delivery/head"]) !== head ||
-    git(["rev-parse", "refs/electrify-delivery/base"]) !== base
-  )
-    throw new Error("PR head or base changed during fetch");
+  if (git(["rev-parse", "refs/electrify-delivery/head"]) !== head)
+    throw new Error("PR head changed during fetch");
+  checkBase(git, base);
 }
 
-async function publishBundle(
+function checkBase(git, base) {
+  // The base branch usually advances while a session works. The candidate stays
+  // deliverable while the base it was built on is still part of that branch;
+  // Test Code then checks the delivered head against the newer base.
+  try {
+    git(["merge-base", "--is-ancestor", base, "refs/electrify-delivery/base"]);
+  } catch (error) {
+    if (error.status !== 1) throw error;
+    throw new RepairBaseGoneError();
+  }
+}
+
+function importBundle(
   git,
   cwd,
-  transport,
-  headRef,
-  { pr, head, base, commit, bundle },
-  recheck,
+  { pr, head, base, commit, bundle, updateBase },
 ) {
   const file = path.join(cwd, "incoming.bundle");
   const bundleRef = `refs/electrify-repair/pr-${pr}`;
@@ -191,8 +215,13 @@ async function publishBundle(
     git(["rev-parse", "refs/electrify-delivery/candidate^{commit}"]) !== commit
   )
     throw new Error("Imported candidate does not match the repair checkpoint");
+  // Compare LFS objects with the base the candidate integrated: a newer base may
+  // have replaced an asset that the candidate still carries.
   checkBundle(head, base, commit, git);
-  await recheck();
+  if (updateBase) git(["merge-base", "--is-ancestor", base, commit]);
+}
+
+function pushCandidate(git, transport, headRef, { head, commit }) {
   git(
     [
       "push",
@@ -214,26 +243,23 @@ async function publishBundle(
 
 function delivery(repository, readPull, transport) {
   return async (candidate) => {
-    const { pr, head, base, commit, bundle } = candidate;
-    if (
-      !Number.isSafeInteger(pr) ||
-      pr < 1 ||
-      ![head, base, commit].every((sha) => shaPattern.test(sha)) ||
-      !Buffer.isBuffer(bundle) ||
-      bundle.length < 1 ||
-      bundle.length > maxBundleBytes
-    )
-      throw new Error("Invalid repair candidate");
-    const refs = verifiedRefs(await readPull(pr), repository, candidate);
-    return withBareRepository(async (git, cwd) => {
-      fetchSnapshot(git, transport.url, refs, head, base);
-      return publishBundle(
-        git,
-        cwd,
-        transport,
-        refs.headRef,
-        candidate,
-        async () => {
+    let pushStarted = false;
+    try {
+      const { pr, head, base, commit, bundle } = candidate;
+      if (
+        !Number.isSafeInteger(pr) ||
+        pr < 1 ||
+        ![head, base, commit].every((sha) => shaPattern.test(sha)) ||
+        !Buffer.isBuffer(bundle) ||
+        bundle.length < 1 ||
+        bundle.length > maxBundleBytes
+      )
+        throw new Error("Invalid repair candidate");
+      const refs = verifiedRefs(await readPull(pr), repository, candidate);
+      return await withBareRepository(async (git, cwd) => {
+        fetchSnapshot(git, transport.url, refs, head, base);
+        importBundle(git, cwd, candidate);
+        const verifyCurrent = async () => {
           const current = verifiedRefs(
             await readPull(pr),
             repository,
@@ -244,16 +270,31 @@ function delivery(repository, readPull, transport) {
             current.baseRef !== refs.baseRef
           )
             throw new Error("PR refs changed before delivery");
-          // GitHub's pull record may retain an older base SHA. Check the named
-          // remote ref again after bundle verification, immediately before push.
-          if (
-            git(["ls-remote", "--refs", transport.url, refs.baseRef]) !==
-            `${base}\t${refs.baseRef}`
-          )
-            throw new Error("PR base moved before delivery");
-        },
-      );
-    });
+        };
+        await verifyCurrent();
+        // A rewrite during bundle import can leave both ref names unchanged.
+        git([
+          "fetch",
+          "--no-tags",
+          "--recurse-submodules=no",
+          transport.url,
+          `+${refs.baseRef}:refs/electrify-delivery/base`,
+        ]);
+        checkBase(git, base);
+        // The fetch can take minutes. Git leases only the ref, not consent.
+        if (candidate.updateBase) await verifyCurrent();
+        pushStarted = true;
+        return pushCandidate(git, transport, refs.headRef, candidate);
+      });
+    } catch (error) {
+      if (
+        pushStarted ||
+        error instanceof RepairBaseGoneError ||
+        error instanceof GitHubPullUnavailableError
+      )
+        throw error;
+      throw new PrePushDeliveryError(error);
+    }
   };
 }
 
@@ -308,20 +349,15 @@ async function canary(env) {
       head,
       head,
     );
-    await publishBundle(
-      git,
-      cwd,
-      transport,
-      headRef,
-      {
-        pr: 1,
-        head,
-        base: head,
-        commit: commit.fixture,
-        bundle: commit.bundle,
-      },
-      async () => {},
-    );
+    const candidate = {
+      pr: 1,
+      head,
+      base: head,
+      commit: commit.fixture,
+      bundle: commit.bundle,
+    };
+    importBundle(git, cwd, candidate);
+    pushCandidate(git, transport, headRef, candidate);
   });
   process.stdout.write(
     `Verified ${headRef} advanced from ${head} to ${commit.fixture}\n`,
@@ -341,5 +377,7 @@ module.exports = {
   githubPullRequest,
   GitHubPullUnavailableError,
   maxBundleBytes,
+  PrePushDeliveryError,
+  RepairBaseGoneError,
   verifiedRefs,
 };

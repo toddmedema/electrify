@@ -23,6 +23,7 @@ import type { InstalledMod, ModLibrary, ModRequest } from "../src/mods/Types";
 import type { MatchSpec, RoomView } from "../src/multiplayer/Types";
 import type { FrontierTerritoryId, GameType } from "../src/Types";
 import { TICK_MINUTES } from "../src/Constants";
+import { DATA_CENTER_CUSTOMERS_URL } from "../src/data/DataCenterCustomers";
 import {
   EMPTY_HISTORY,
   getDateFromMinute,
@@ -528,22 +529,17 @@ async function leaveMatch(page: Page) {
 }
 
 /** Saves are reached from the custom setup of a lobby that this player hosts. */
-async function openCampaignSaves(page: Page, resizeToPhone = false) {
+async function openCampaignSaves(
+  page: Page,
+  open = (saves: Locator) => saves.click(),
+) {
   await entry(page).click();
   await lobby(page).getByRole("button", { name: "Host a game" }).click();
   const saves = page.getByRole("button", {
     name: "Load multiplayer save",
     exact: true,
   });
-  if (resizeToPhone) {
-    await saves.focus();
-    await page.setViewportSize({ width: 360, height: 640 });
-    await expect(saves).toHaveText("");
-    await expect(saves).toBeFocused();
-    await page.keyboard.press("Enter");
-  } else {
-    await saves.click();
-  }
+  await open(saves);
   return page.getByRole("dialog", { name: "Multiplayer saves", exact: true });
 }
 
@@ -1419,7 +1415,34 @@ test("V2 saves are named for their players and Delete removes one at once", asyn
   await leaveMatch(guest);
   await leaveMatch(host);
   const confirmed = await campaign.fixture.checkpoint();
-  const library = await openCampaignSaves(guest, true);
+  // Reopen with a cold customer-data cache and hold the response until the
+  // compact save control has focus in the loading header.
+  let releaseCustomers!: () => void;
+  const customers = new Promise<void>((resolve) => {
+    releaseCustomers = resolve;
+  });
+  await guest.route(`**${DATA_CENTER_CUSTOMERS_URL}`, async (route) => {
+    await customers;
+    await route.continue();
+  });
+  await guest.reload();
+  const library = await openCampaignSaves(guest, async (saves) => {
+    await saves.focus();
+    await guest.setViewportSize({ width: 360, height: 640 });
+    await expect(saves).toHaveText("");
+    await expect(saves).toBeFocused();
+    releaseCustomers();
+    await expect(guest.getByRole("group", { name: "Game mode" })).toBeVisible();
+    const assertion = "the save button keeps focus when setup loads";
+    await test.step(assertion, async () => {
+      await expect(saves).toBeFocused();
+    });
+    await test.info().attach(`repair-proof:${assertion}`, {
+      body: "The compact save button retains keyboard focus after loading.",
+      contentType: "text/plain",
+    });
+    await guest.keyboard.press("Enter");
+  });
   // Every multiplayer save is the same scenario, so a save is named for who played it.
   // (The dialog's own title is also a level-2 heading, so match the save's name.)
   await expect(

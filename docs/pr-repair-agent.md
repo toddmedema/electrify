@@ -140,7 +140,7 @@ between status reads. Failures include a bounded excerpt and point to the full s
   A changed set of failed checks creates a different snapshot, which remains eligible under the
   existing authorization and attempt limits.
   The wake summary reports blocked, stale, failed and missing-checkpoint outcomes separately from
-  a verified push. An aged but unconfirmed session stays locked rather than creating a second writer.
+  a verified push, with the session's short reason for a blocked or skipped result. An aged but unconfirmed session stays locked rather than creating a second writer.
   An unvalidated patch may be retained as `pr-repair.candidate.bundle` for manual review. The writer
   accepts only `pr-repair.bundle` from a matching `validated` turn; neither a retained patch nor a
   successful wake proves delivery.
@@ -152,8 +152,10 @@ between status reads. Failures include a bounded excerpt and point to the full s
   ref with a child commit retaining the previous state and setting only `pending` to `null`.
   Never force-update or delete a state ref for an open PR.
 - The workflow reads a `validated` checkpoint from its latest recorded session and fetches the
-  bundle for that turn. Delivery independently rechecks PR identity, eligibility, head and base,
-  Git object integrity, ancestry and Git LFS pointers. It pushes with a lease on the original head.
+  bundle for that turn. Delivery independently rechecks PR identity, eligibility and head, that the
+  base branch still contains the base the session was given, Git object integrity, ancestry and Git
+  LFS pointers. It pushes with a lease on the original head. A base branch that only advanced
+  doesn't discard the candidate: Test Code checks the delivered head against the newer base.
   Bundles from old sessions with sandbox write access are ineligible for automatic delivery.
 - Sessions can export bundles up to 1 MiB that introduce no new Git LFS payloads. Recover an
   oversized or LFS-bearing candidate manually from its original sandbox. A failed or interrupted
@@ -181,3 +183,62 @@ A later wake can reconsider a deferred PR after the investigation stops, and `fo
 shared-failure deferral while respecting each PR's own reservation.
 
 The read-only follow-through job reports the trusted runner's last verified push for each recent PR. It checks GitHub for that commit's required CI and the PR's actual merge status separately. A sandbox export, attempted delivery, or passing check alone isn't a merge.
+
+### Independent acceptance after delivery
+
+The same wake passes its full digest to the dispatcher alongside ordinary repairs. A settled,
+authorized, same-repository PR with a verified delivery on its current branch gets a separate
+credential-free review when required CI is green. The reader checks the live base ref, the exact
+head's required Test Code aggregate, other required checks and CodeRabbit cooldown. A cancelled
+optional job doesn't fail that gate. For a newer head, the last delivery must still appear among
+the PR's latest 100 commits. If it doesn't, inspect the branch history manually.
+
+A confirmed push and a durable receipt are separate writes. If confirmation or the receipt
+write fails, inspect the runner log, state ref and branch history before retrying. A matching
+SHA alone cannot establish who published the candidate. A missing receipt can prevent review.
+The dispatcher does not adopt an unverified delivery or automatically replay an attempted push.
+
+The reviewer compares the original PR and linked issue with the diff, regression coverage and
+validation evidence. It has no delivery helper. The state ref reserves a review separately from
+repair attempts and records the session ID, head, base, dispatch ID, count and observed status.
+The dispatcher reads the matching session's completed root answer directly. Comments, cached
+status and the repairer's own checkpoint cannot supply a verdict. The session's output is
+constrained to a JSON schema with the full head SHA, status and evidence. The verdict follows the
+head, so a base that advanced during the review doesn't void it. Evidence past 2,000 characters
+is cut.
+
+PRs with an acceptance reservation or receipt use the v2 dispatch state prefix. The current
+dispatcher reads both v1 and v2. An older v1-only dispatcher rejects those refs before it can
+drop review counts or deliver a conditional follow-up as ordinary work. After a rollback,
+restore a compatible dispatcher to resume those PRs. Preserve the refs.
+
+- A rejection routes the findings to the existing validated repair worker. Ordinary authorization,
+  exact snapshot deduplication, attempt limits and bundle verification still apply. A changed
+  head needs fresh review. Master movement alone preserves the exact-head product verdict.
+  Pending checks and unchanged accepted results start no product sessions.
+- A blocked or malformed result needs owner inspection. Use Wake repair agent on master with
+  `retry_pr` and `retry_head` to retry that current head. At most six reviews run per PR plus one
+  explicit extra review. A request OpenAI refused (400, 401, 403 or 404) releases its reservation.
+  An unconfirmed reservation stays locked. Inspect the API audit before recovering it just as for
+  a pending repair.
+- The report compares the synthetic merge named in the required aggregate log with GitHub's
+  Git parents. Both the base and PR head must match. This comparison assumes the workflow
+  reports its checkout accurately. PR-controlled log text cannot independently attest what
+  ran. Missing evidence stays unconfirmed.
+- Only when auto-merge is already enabled and GitHub reports BEHIND does the validated worker
+  integrate the exact base. Delivery checks that auto-merge remains enabled and the candidate
+  contains that base. The writer reads auto-merge again after the final fetch. Git leases the
+  branch head only, so disabling auto-merge after that read may leave a push in flight.
+  The next head must pass CI and review again. GitHub reports BEHIND only when
+  branch rules require an up-to-date head, which `Protect master` doesn't today. An old tested
+  base alone is reported but starts no session.
+- A held PR stays held for the owner. The workflow never enables auto-merge or calls a merge
+  endpoint. GitHub can merge an already enabled PR as soon as its protections permit. This
+  asynchronous review isn't a required branch protection check and cannot delay GitHub, so it
+  only gates PRs you leave with auto-merge off.
+
+The read-only report distinguishes an observed merge from a verified accepted delivery. The
+latter requires the accepted delivered head, green required CI, GitHub's merge time and commit,
+and a first parent matching the tested base. Another merge strategy or a changed base may
+leave acceptance unconfirmed even when GitHub records a merge. The report checks the 20 most
+recently updated PRs within 14 days.
