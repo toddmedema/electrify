@@ -151,18 +151,18 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
   104: {
     initialBuild: {
       name: "Natural Gas Peaker",
-      peakW: 300000000,
+      peakW: 600000000,
       financed: true,
     },
     sellFacilityId: 1,
     sellAtMonth: 110,
     scheduledActions: [
       rate(0.16),
-      ...dispatch([1, 2]),
+      ...dispatch([1]),
       {
         month: 12,
         type: "build",
-        build: { name: "Oil", peakW: 400000000, financed: true },
+        build: { name: "Oil", peakW: 600000000, financed: true },
       },
       {
         month: 24,
@@ -170,6 +170,12 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
         build: { name: "Natural Gas CC", peakW: 600000000, financed: true },
       },
       { month: 109, type: "toggle", facilityId: 1 },
+      // Start another reserve unit as soon as the 2018 outlook arrives.
+      {
+        month: 180,
+        type: "build",
+        build: { name: "Natural Gas Peaker", peakW: 600000000, financed: true },
+      },
       ...programs(1),
     ],
   },

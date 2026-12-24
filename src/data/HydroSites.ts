@@ -9,13 +9,15 @@ import type {
   TerritoryTileId,
 } from "../Types";
 import { LOCATIONS } from "../Constants";
-import { getScenario } from "./Scenarios";
+import { authoredScenario, getScenario } from "./Scenarios";
 import catalogue from "./HydroSiteCatalogue.json";
 import {
-  isLegacyCampaignScenarioId,
+  FIRST_FALLS_EARLY_YEAR,
+  FIRST_FALLS_SURVEY_KEY,
+  LEGACY_CAMPAIGN_ID,
   LEGACY_HYDRO_INVENTORY_KEY,
   LEGACY_HYDRO_SITES,
-} from "./LegacyEra";
+} from "./LegacyCampaign";
 
 export interface HydroSite {
   id: string;
@@ -34,6 +36,8 @@ export interface HydroInventory {
   /** Catalogue provenance is omitted from production builds. */
   researchDisposition?: string;
   authoredScenarioId?: number;
+  /** Each site keeps its surveyed place on the map, reserved even before it opens. */
+  fixedSites?: true;
   locationId?: string;
   locationLat?: number;
   locationLong?: number;
@@ -54,6 +58,7 @@ export const HYDRO_INVENTORIES: Record<string, HydroInventory> = {
     status: "researched",
     locationId: "SF",
     siteIds: LEGACY_HYDRO_SITES.map(({ id }) => id),
+    fixedSites: true,
     researchDisposition:
       "Fictional campaign sites with dated construction access; Folsom's 1895 units provide only an early scale reference.",
   },
@@ -71,11 +76,38 @@ type HydroInventoryState = Pick<
   | "utilityExpansion"
 > & {
   municipalUtilities?: GameType["municipalUtilities"];
+  worldEvents?: GameType["worldEvents"];
   seed?: never;
   date?: Pick<GameType["date"], "year"> &
     Partial<Pick<GameType["date"], "minute">>;
 };
 type HydroState = GameType | HydroInventoryState;
+
+/** Construction quotes, surveyed map cells and saved claims share one opening date. */
+export function hydroSiteOpen(
+  state: Pick<
+    HydroInventoryState,
+    "scenarioId" | "customScenario" | "worldEvents" | "date"
+  >,
+  site: HydroSite | undefined,
+): boolean {
+  if (!site) return false;
+  const year = state.date?.year ?? Infinity;
+  if (site.availableFromYear === undefined || year >= site.availableFromYear)
+    return true;
+  return (
+    state.scenarioId === LEGACY_CAMPAIGN_ID &&
+    !state.customScenario &&
+    site.id === LEGACY_HYDRO_SITES[0].id &&
+    year >= FIRST_FALLS_EARLY_YEAR &&
+    !!state.worldEvents?.occurrences.some(
+      (event) =>
+        event.key === FIRST_FALLS_SURVEY_KEY &&
+        event.attributes.choice === "survey",
+    )
+  );
+}
+
 /**
  * The most sites one location offers for new construction: its largest. A longer researched list
  * is a long scroll in the build card for sites too small to matter, so the rest stay in the
@@ -156,12 +188,10 @@ export function validHydroInventorySource(state: HydroContext): boolean {
 }
 export function getHydroInventoryKey(state: HydroContext): string | undefined {
   if (!canonicalLocation(state.location)) return undefined;
-  if (
-    isLegacyCampaignScenarioId(state.scenarioId) &&
-    !state.customScenario &&
-    state.location.id === "SF"
-  )
-    return LEGACY_HYDRO_INVENTORY_KEY;
+  // A built-in scenario may name its own inventory, which holds only at that city.
+  const own = authoredScenario(state)?.hydroInventoryKey;
+  if (own && HYDRO_INVENTORIES[own]?.locationId === state.location.id)
+    return own;
   const custom = state.customScenario;
   if (!custom || (custom.mod && validHydroInventorySource(state))) {
     const exception = authoredInventoryKey(
@@ -302,12 +332,7 @@ export function getHydroAvailability(
       })
     : sites;
   const remaining = allowedSites
-    .filter(
-      (site) =>
-        !used.has(site.id) &&
-        (site.availableFromYear === undefined ||
-          (state.date?.year ?? Infinity) >= site.availableFromYear),
-    )
+    .filter((site) => !used.has(site.id) && hydroSiteOpen(state, site))
     .sort(compareHydroSites);
   const eligible = validHydroCapacity(peakW)
     ? remaining.filter((site) => site.maxPeakW >= peakW)
@@ -508,8 +533,7 @@ function validHydroClaimSet(
       (id) =>
         typeof id !== "string" ||
         !ids.has(id) ||
-        (getHydroSite(id)?.availableFromYear ?? -Infinity) >
-          (state.date?.year ?? Infinity),
+        !hydroSiteOpen(state, getHydroSite(id)),
     )
   )
     return false;
@@ -524,8 +548,7 @@ function validHydroClaimSet(
     if (
       typeof id !== "string" ||
       !ids.has(id) ||
-      (getHydroSite(id)?.availableFromYear ?? -Infinity) >
-        (state.date?.year ?? Infinity) ||
+      !hydroSiteOpen(state, getHydroSite(id)) ||
       current.has(id) ||
       !validHydroCapacity(f.peakW) ||
       f.peakW > (getHydroSite(id)?.maxPeakW ?? 0) ||

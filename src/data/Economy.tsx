@@ -3,7 +3,7 @@ import { fetchCsv, parseCsv } from "../helpers/Csv";
 import { getRandomRangeAt, RANDOM_STREAM } from "../helpers/Math";
 import { pow } from "../helpers/Pow";
 import { sin } from "../helpers/Libm";
-import { legacyCpi, legacyEconomy } from "./LegacyEra";
+import { legacyCpi, legacyEconomy } from "./EarlyEconomy";
 
 // Rates only move with the calendar month, so this asks for just that rather than a whole
 // DateType. A DateType satisfies it, so callers holding one pass it straight through - and the

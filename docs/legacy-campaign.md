@@ -109,9 +109,12 @@ not this simulation's cumulative lifecycle emissions measure.
 
 ## Historical data and explicit assumptions
 
-`src/data/LegacyEra.ts` owns the campaign-only engineering, availability, and scale assumptions.
-It runs through the normal facility quote path before inflation, difficulty, and LCOE. The
-operating asset retains its purchased vintage. The catalog's normal modern path is unchanged.
+Each term's scenario data in `src/data/LegacyCampaign.ts` turns on what the campaign does
+differently. The engine reads generic `ScenarioType` fields, so a custom or modded copy gets none
+of it. `periodTechnology` selects the engineering, availability, and scale assumptions in
+`src/data/LegacyEra.ts`. They run through the normal facility quote path before inflation,
+difficulty, and LCOE. The operating asset retains its purchased vintage. The catalog's normal
+modern path is unchanged.
 
 - Early steam uses the existing Coal identity, 50–500 kW sizes, a 138 Btu/Wh heat rate, and
   authored small-project capital and operating costs. The 1902 and 1922 vintages improve new
@@ -120,6 +123,8 @@ operating asset retains its purchased vintage. The catalog's normal modern path 
   site ledger. Their capacities and costs are authored proxies, not reconstructions of dams.
   Each occupies surveyed freshwater on the SF map: First Falls at (13, −9), Upper River at
   (16, −11), Valley Reservoir at (18, −13), and Regional Reservoir at (18, −18).
+  In January 1892, players can spend $15,000 on a private survey to open First Falls three
+  years early. Waiting for the free public survey leaves one year before demand rises 50% in 1896. The survey only opens the site. Players still fund the dam and the line separately.
   The board reserves the sites from the start and extends to each unlocked dam if needed.
   The dam order buys every unowned tile along the shortest legal route to the grid. Players pay
   the connection price up front even when financing the dam. Canceling or selling the dam keeps

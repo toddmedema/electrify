@@ -1,4 +1,4 @@
-import { isLegacyEraGame } from "../data/LegacyEra";
+import { MINE_CONTRACT_KEY } from "../data/ScenarioChoiceRules";
 import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import {
   combinedUtilityDemandProfile,
@@ -37,7 +37,7 @@ import { createWeatherForecast } from "../helpers/WeatherForecast";
 import type { OutputWeatherTick } from "../helpers/ExpectedOutput";
 import { getHydroConditions } from "../helpers/Hydro";
 import { TICK_MINUTES, TICKS_PER_MONTH, TICKS_PER_YEAR } from "../Constants";
-import { getScenario, SCENARIOS } from "../data/Scenarios";
+import { authoredScenario, getScenario, SCENARIOS } from "../data/Scenarios";
 import {
   DateType,
   GameType,
@@ -110,6 +110,19 @@ function getDemandW(
     game.loadAdditions,
     profile?.energyShares,
   );
+  // Copperbelt is the only mine load on this grid. The mills idle a flat 25 MW
+  // during the drought, leaving the seasonal swing and the original schedule intact.
+  if (
+    game.scenarioId === 114 &&
+    date.year >= 2015 &&
+    date.year < 2017 &&
+    !game.storyEffectsDisabled &&
+    game.worldEvents.occurrences.some(
+      (event) =>
+        event.key === MINE_CONTRACT_KEY && event.attributes.choice === "reduce",
+    )
+  )
+    now.demandByType.Mining = Math.max(0, now.demandByType.Mining - 25e6);
   // Demand is rebuilt here; the supply pass must not restore a previous forecast's discharge.
   delete now.customerBatteryDischargeW;
   // The 20 W floor is the temperature term's baseline, not heating or cooling.
@@ -173,7 +186,8 @@ type ResourceWeatherFields = Pick<
 /** Weather and basin inputs shared by full simulation and catalog resource forecasts. */
 function createResourceWeatherReader(state: GameType, forecastWeather = false) {
   const modeledPast =
-    isLegacyEraGame(state) || (forecastWeather && state.date.minute < 0);
+    !!authoredScenario(state)?.modeledPastWeather ||
+    (forecastWeather && state.date.minute < 0);
   const weatherAt = forecastWeather
     ? createWeatherForecast(
         state.date,

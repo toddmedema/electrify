@@ -115,6 +115,35 @@ const difficultyValues = (
   ) as Record<DifficultyType, number>,
 });
 
+const maintenancePlan = (option: "defer" | "overhaul") => ({
+  arc: 113,
+  choiceId: "maintenance-plan",
+  optionIds: [option],
+});
+
+// The paid counterfactual saves ten percentage points of availability. The
+// same operating and diesel prices apply in both branches.
+const availabilitySteps = [13, 25, 37, 49].flatMap((startMonth, step) =>
+  (["defer", "overhaul"] as const).map((plan) => {
+    const repaired = plan === "overhaul";
+    const output = difficultyValues("coalOutputMultipliers", step);
+    if (repaired) {
+      for (const key of Object.keys(output.byDifficulty) as DifficultyType[]) {
+        output.byDifficulty[key] =
+          (Math.round(output.byDifficulty[key] * 100) + 10) / 100;
+      }
+    }
+    return {
+      id: `${repaired ? "overhauled" : "availability"}-step-${step + 1}`,
+      startMonth,
+      step,
+      plan,
+      output,
+      repaired,
+    };
+  }),
+);
+
 /** Trusted plain data: the pilot and imported arc consume this same contract. */
 export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
   scenarioId: 113,
@@ -123,39 +152,59 @@ export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
     events: [
       {
         id: "maintenance-backlog",
+        requiresChoice: maintenancePlan("defer"),
         title: "The maintenance backlog is growing",
         message: "Coal output is falling each year.",
         startMonth: 7,
         visibility: "forecast",
       },
-      ...([13, 25, 37, 49] as const).map((startMonth, step) => ({
-        id: `availability-step-${step + 1}`,
-        title: [
-          "Breakdowns outpace repairs",
-          "Another station derated",
-          "The fleet is running on borrowed time",
-          "Availability at its lowest",
-        ][step],
-        message: "Coal output falls.",
-        startMonth,
-        durationMonths: 12,
-        visibility: "forecast" as const,
-        preview:
-          step === 0
-            ? "Coal output will decrease."
-            : "Coal output will decrease further.",
-        effects: {
-          outputMultipliersByFuel: {
-            Coal: difficultyValues("coalOutputMultipliers", step),
+      {
+        id: "planned-outage",
+        requiresChoice: maintenancePlan("overhaul"),
+        title: "Coal overhauls begin",
+        message: "Coal output is down to 90% through December.",
+        preview: "Overhauls will temporarily reduce coal output.",
+        startMonth: 7,
+        durationMonths: 6,
+        effects: { outputMultipliersByFuel: { Coal: 0.9 } },
+      },
+      ...availabilitySteps.map(
+        ({ id, startMonth, step, plan, output, repaired }) => ({
+          id,
+          requiresChoice: maintenancePlan(plan),
+          title: repaired
+            ? step === 0
+              ? "Coal overhauls complete"
+              : "Breakdowns limit coal output"
+            : [
+                "Breakdowns outpace repairs",
+                "Another station derated",
+                "The fleet is running on borrowed time",
+                "Availability at its lowest",
+              ][step],
+          message: "Coal output falls.",
+          startMonth,
+          durationMonths: 12,
+          visibility: "forecast" as const,
+          preview:
+            step === 0
+              ? repaired
+                ? "Overhauls will end. The repairs will keep more coal units available as the fleet ages."
+                : "Coal output will decrease."
+              : "Coal output will decrease further.",
+          effects: {
+            outputMultipliersByFuel: {
+              Coal: output,
+            },
+            operatingCostMultipliersByFuel: {
+              Coal: difficultyValues("coalOperatingMultipliers", step),
+            },
+            fuelPriceMultipliers: {
+              Oil: difficultyValues("dieselPriceMultipliers", step),
+            },
           },
-          operatingCostMultipliersByFuel: {
-            Coal: difficultyValues("coalOperatingMultipliers", step),
-          },
-          fuelPriceMultipliers: {
-            Oil: difficultyValues("dieselPriceMultipliers", step),
-          },
-        },
-      })),
+        }),
+      ),
     ],
     objectives: [],
   },
@@ -168,24 +217,34 @@ export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
         actionTarget: { card: "INSIGHTS", layer: "SUPPLY_DEMAND" },
       },
     },
+    "planned-outage": {
+      source: {
+        kind: "WORLD_EVENT",
+        concept: "fuel",
+        importance: "NOTABLE",
+        actionTarget: { card: "FACILITIES", view: "FLEET" },
+      },
+    },
     ...Object.fromEntries(
-      [0, 1, 2, 3].map((step) => [
-        `availability-step-${step + 1}`,
+      availabilitySteps.map(({ id, step, output, repaired }) => [
+        id,
         {
           messageByDifficulty: Object.fromEntries(
-            Object.entries(LOAD_SHEDDING_BALANCE).map(
-              ([difficulty, values]) => [
-                difficulty,
-                `Coal output is down to ${Math.round(values.coalOutputMultipliers[step] * 100)}%.`,
-              ],
-            ),
+            Object.entries(output.byDifficulty).map(([difficulty, share]) => [
+              difficulty,
+              repaired
+                ? `Coal output is at ${Math.round(share * 100)}%, 10 percentage points higher thanks to the overhauls.`
+                : `Coal output is down to ${Math.round(share * 100)}%.`,
+            ]),
           ) as Record<DifficultyType, string>,
-          previewTitle: [
-            "Breakdowns outpacing repairs",
-            "Another station facing output limits",
-            "Fleet reliability declining further",
-            "Coal availability reaching a low",
-          ][step],
+          previewTitle: repaired
+            ? "Coal output limits ahead"
+            : [
+                "Breakdowns outpacing repairs",
+                "Another station facing output limits",
+                "Fleet reliability declining further",
+                "Coal availability reaching a low",
+              ][step],
           source: {
             kind: "WORLD_EVENT" as const,
             concept: "fuel" as const,

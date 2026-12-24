@@ -3,7 +3,10 @@ import {
   runSimulation,
   ScheduledSimActionType,
 } from "./Simulator";
-import { LEGACY_CAMPAIGN_ID } from "../data/LegacyCampaign";
+import {
+  FIRST_FALLS_SURVEY_KEY,
+  LEGACY_CAMPAIGN_ID,
+} from "../data/LegacyCampaign";
 import cloneDeep from "lodash.clonedeep";
 import { createGame } from "./Simulator";
 import {
@@ -32,7 +35,10 @@ import { parseSave, serializeSave } from "../SaveGame";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { sliderTickToW, wToSliderTick } from "../helpers/BuildSizing";
 import { getHydroAvailability } from "../data/HydroSites";
-import { schedulePolicy } from "../reducers/GameActions";
+import {
+  chooseScenarioResponse,
+  schedulePolicy,
+} from "../reducers/GameActions";
 
 function playbookSizeUsesExistingControls(
   game: ReturnType<typeof createGame>,
@@ -155,6 +161,27 @@ test.each(
   },
 );
 
+test.each(["Intern", "CEO"] as const)(
+  "First Light can commission early hydro before the 1896 demand surge on %s",
+  (difficulty) => {
+    const result = runSimulation({
+      scenarioId: LEGACY_CAMPAIGN_ID,
+      difficulty,
+      seed: 611,
+      months: 240,
+      scenarioResponses: { [FIRST_FALLS_SURVEY_KEY]: "survey" },
+      scheduledActions: [
+        ...hydroPlan.slice(0, 2),
+        { ...hydroPlan[2], month: 121 },
+      ],
+    });
+    expect(result.violations).toEqual([]);
+    expect(result.outcome).toBe("completed");
+    const dam = result.finalFacilities.find((f) => f.fuel === "Hydro");
+    expect(dam?.minuteOperational).toBeLessThan(168 * MINUTES_PER_MONTH);
+  },
+);
+
 test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
   { difficulty: "Intern", steamFirst: false },
   { difficulty: "Manager", steamFirst: false },
@@ -227,6 +254,15 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
     const savedHandovers: boolean[] = [];
     let finalVerdict: ReturnType<typeof tickState>;
     for (let month = 0; month < 2160; month++) {
+      if (month === 120) {
+        game = officialCommand(
+          game,
+          chooseScenarioResponse({
+            decisionId: FIRST_FALLS_SURVEY_KEY,
+            optionId: "defer",
+          }),
+        );
+      }
       const scenario = getScenario(game.scenarioId)!;
       const marketRate = getMarketRate(
         legacyMarketReferenceRate(game, scenario),

@@ -10,6 +10,12 @@ import { regionalConnectionQuotes } from "./RegionalConnections";
 import { goldenGateCrossing } from "../components/base/MapLandmarks";
 import { terrainLabel } from "../data/TerrainLabels";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
+import { getLegacyBuildBounds } from "../data/LegacyEra";
+import { getHydroInventoryKey } from "../data/HydroSites";
+import { policyAllowedForGame } from "./Policies";
+import { regionalContractEndMinute } from "./RegionalPowerContracts";
+import { needsObjectiveEnergyMeters } from "./ScenarioRules";
+import type { GameType, ScenarioType } from "../Types";
 import {
   EMPTY_HISTORY,
   getDateFromMinute,
@@ -318,6 +324,89 @@ test("a term's special treatment comes from its scenario data, not its id", () =
     ).toHaveProperty("service", 1);
   } finally {
     Object.assign(first, authored);
+  }
+});
+
+// Each row takes one field off a term and reads what the simulation then does.
+test.each<
+  [keyof ScenarioType, number, (game: GameType) => unknown, unknown, unknown]
+>([
+  [
+    "periodTechnology",
+    117,
+    (game) => getLegacyBuildBounds(game)?.minW,
+    50000,
+    undefined,
+  ],
+  [
+    "modeledPastWeather",
+    117,
+    (game) => game.timeline.some((tick) => tick.temperatureC !== 0),
+    true,
+    false,
+  ],
+  [
+    "reforecastKeepsState",
+    124,
+    (game) => game.timeline[0].cash === LEGACY_SCENARIOS[7].cash,
+    true,
+    false,
+  ],
+  [
+    "programOpeningYears",
+    117,
+    (game) => policyAllowedForGame(game, "efficiency", 0),
+    false,
+    true,
+  ],
+  [
+    "companyRun",
+    117,
+    (game) => regionalContractEndMinute(game) / MINUTES_PER_MONTH,
+    2160,
+    240,
+  ],
+  [
+    "openingCash",
+    117,
+    (game) => game.campaign!.openingCash < LEGACY_SCENARIOS[0].cash,
+    true,
+    false,
+  ],
+  [
+    "recordsEnergyMeters",
+    117,
+    (game) => needsObjectiveEnergyMeters(game),
+    true,
+    false,
+  ],
+  ["hydroInventoryKey", 117, getHydroInventoryKey, "legacy-sierra", "SF"],
+])("%s comes from a term's data", (field, id, read, authored, bare) => {
+  const term = LEGACY_SCENARIOS.find((scenario) => scenario.id === id)!;
+  const play = () =>
+    read(createGame({ scenarioId: id, seed: 4120, difficulty: "Manager" }));
+  expect(play()).toEqual(authored);
+  const kept = { ...term };
+  delete term[field];
+  try {
+    expect(play()).toEqual(bare);
+  } finally {
+    Object.assign(term, kept);
+  }
+});
+
+test("moneyBasis comes from a term's data", () => {
+  const term = LEGACY_SCENARIOS[0];
+  // Saved goal evidence is tied to the money its goals are read in.
+  const evidence = () =>
+    createGame({ scenarioId: 117, seed: 4122, difficulty: "Manager" })
+      .objectiveProgress!.rulesDigest;
+  const authored = evidence();
+  delete term.moneyBasis;
+  try {
+    expect(evidence()).not.toBe(authored);
+  } finally {
+    term.moneyBasis = "nominal";
   }
 });
 

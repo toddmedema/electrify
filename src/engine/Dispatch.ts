@@ -1,5 +1,4 @@
 import { getTerrainWindOutputFactor } from "../helpers/TerrainModifiers";
-import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
 import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import { incrementalGenerationCostPerMWh } from "../helpers/TradingRules";
 import { ownedUtilityConnection } from "../helpers/UtilityMarket";
@@ -92,7 +91,7 @@ import {
   recordDispatchTarget,
   shouldKeepGeneratorCommitted,
 } from "../helpers/Commitment";
-import { getScenario, SCENARIOS } from "../data/Scenarios";
+import { authoredScenario, getScenario, SCENARIOS } from "../data/Scenarios";
 import { type LiveTickReceipt } from "../LiveTick";
 import {
   ActiveWorldEventType,
@@ -188,7 +187,7 @@ export function* supplyFacilitiesFinancesPhases(
     (state.utilityExpansion ||
       hasAgreements ||
       state.multiplayer?.buildingStartingGrid ||
-      (isLegacyCampaignScenario(state.scenarioId) && !state.customScenario) ||
+      authoredScenario(state)?.reforecastKeepsState ||
       state.transmission?.buyingRule === "SHORTAGES_AND_STORAGE") &&
     (preRoll || !advanceConstruction)
       ? {

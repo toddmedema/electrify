@@ -31,6 +31,9 @@
   "scenario:111:wildfire-damage": "The fire crossed the plant site, leaving crews to check what they can keep running during repairs.",
   "scenario:111:wildfire-ignition": "Wind is carrying the fire southwest through the dry foothills north of Los Angeles.",
   "scenario:111:wildfire-repair": "Crews have finished the work and cleared the equipment to run again.",
+  "story:100:carbon-fee-ratchet:transition-grant": "The state wants a firm closing date before it commits public money to replacing coal power.",
+  "story:100:carbon-fee-ratchet:transition-grant:flexible": "Keeping control of the site leaves you free to sell the plant or use it during shortages.",
+  "story:100:carbon-fee-ratchet:transition-grant:retire": "The grant keeps the site in your care. After shutdown, you’ll still pay half its fixed operating costs.",
   "story:100:carbon-fee-ratchet:published-ratchet": "State lawmakers set the start date to give utilities time to line up cleaner power.",
   "story:100:carbon-fee-ratchet:ratchet-onset": {
     "body": "State law hits coal harder because it emits more per unit of power.",
@@ -45,6 +48,13 @@
     "forecast": "Manufacturers will start drawing power as their new factories open."
   },
   "story:101:renewables-scale:clean-tech-load-warning": "Manufacturers are getting their new production lines ready to switch on.",
+  "story:101:renewables-scale:early-orders": "Panel and turbine makers will reserve part of next year’s production for utilities that pay in advance.",
+  "story:101:renewables-scale:early-orders:defer": "Waiting leaves cash for other projects, but equipment ordered before the price cut still costs full price.",
+  "story:101:renewables-scale:early-orders:reserve": "Suppliers keep the fee to cover the factory space they’ve set aside for your orders.",
+  "story:101:renewables-scale:early-pricing": {
+    "body": "Your reservation lets you order panels and turbines at the new prices before other utilities.",
+    "forecast": "Your reservation will open the next production run to you a year early."
+  },
   "story:101:renewables-scale:integration-review": {
     "body": "Grid planners looked back at the factories' first year to see what covered demand when wind and solar fell short.",
     "forecast": "Grid planners will check what backup was available when wind and solar fell short."
@@ -73,13 +83,24 @@
     "forecast": "The board will check whether the shift away from coal is leaving the utility reliable and profitable."
   },
   "story:103:shale-boom:freeze": {
-    "body": "Homes need gas for heat just as freezing conditions make it harder for plants to run.",
-    "forecast": "Homes will compete with power plants for gas just as freezing conditions threaten plant equipment."
+    "body": "Homes need more gas for heat, leaving less for power plants.",
+    "forecast": "Pipelines may struggle to supply both homes and power plants during the freeze."
   },
+  "story:103:shale-boom:freeze-reserved": {
+    "body": "Reserved pipeline space keeps more fuel flowing to your plants. The gas you still buy on the spot market costs more.",
+    "forecast": "Reserved deliveries will limit the price spike and keep more gas generation available."
+  },
+  "story:103:shale-boom:gas-contract": {
+    "body": "Pipeline operators sell priority access before winter. Your supplier can lock in a price for some of that gas.",
+    "forecast": "Suppliers will offer winter gas contracts before heating demand peaks."
+  },
+  "story:103:shale-boom:gas-contract:market": "Buying fuel as needed avoids a reservation fee but leaves power plants competing with home heating for gas.",
+  "story:103:shale-boom:gas-contract:reserve": "The supplier has booked pipeline space and fixed the price for part of your winter supply.",
   "story:103:shale-boom:freeze-recovery": {
-    "body": "The thaw takes pressure off the gas supply and lets plant equipment run normally again.",
-    "forecast": "The thaw should take pressure off the gas supply and let plant equipment run normally again."
+    "body": "As heating demand falls, pipelines can supply all the gas your plants need again.",
+    "forecast": "As temperatures rise, more gas should be available for power plants."
   },
+  "story:103:shale-boom:reserved-freeze-warning": "Priority pipeline access keeps part of your gas supply out of the bidding rush as heating demand rises.",
   "story:103:shale-boom:freeze-warning": "Forecasters expect heating demand to strain the same gas supply that power plants rely on.",
   "story:103:shale-boom:normalization": {
     "body": "The local shale discount has ended.",
@@ -99,6 +120,15 @@
     "body": "Utility crews finished the equipment repairs, and port operators cleared the docks to take deliveries again.",
     "forecast": "Utility and port crews will check damaged equipment before plants and docks can reopen."
   },
+  "story:104:hurricane-2008:landfall-2018": {
+    "body": "Floodwater ruined switchgear at power plants and swept away sections of the oil pipeline from the docks.",
+    "forecast": "A storm surge could flood power plants and tear up the pipeline that carries oil inland."
+  },
+  "story:104:hurricane-2008:outlook-2018": "In this fictional storm season, your oil supply depends on the same coastal docks that flooded in 2008. Batteries can cover short peaks if you have enough power to recharge them.",
+  "story:104:hurricane-2008:restoration-2018": {
+    "body": "Crews replaced the flooded switches and reopened the oil pipeline.",
+    "forecast": "Repair crews will test the new switches and check the pipeline for leaks before reopening it."
+  },
   "story:105:island-energy:cargo-restored": {
     "body": "Fuel ships are back on schedule, so utilities no longer have to scramble for oil.",
     "forecast": "The next fuel ship should end the scramble for oil."
@@ -107,6 +137,13 @@
   "story:105:island-energy:local-energy-review": {
     "body": "Grid planners checked whether dependence on fuel ships left customers short of power.",
     "forecast": "Grid planners will check how dependence on fuel ships affects the island's ability to serve customers."
+  },
+  "story:105:island-energy:oil-reserve": "The supplier can set aside oil in local tanks before the late shipment.",
+  "story:105:island-energy:oil-reserve:market": "Every megawatt-hour you can supply without oil reduces your exposure to the delay.",
+  "story:105:island-energy:oil-reserve:reserve": "Your fee pays for storage. You still pay for the fuel you burn.",
+  "story:105:island-energy:reserved-oil": {
+    "body": "Local tanks cover part of the shortfall, so the supplier charges you less for emergency deliveries.",
+    "forecast": "The supplier will draw on local tanks to limit the cost of emergency deliveries."
   },
   "story:105:island-energy:oil-shock": {
     "body": "The late ship leaves less oil to buy, but plant capacity hasn’t changed.",
@@ -183,6 +220,23 @@
     "forecast": "Years of breakdowns will leave the surviving coal units with the least to spare."
   },
   "story:113:load-shedding:maintenance-backlog": "Aging coal stations are piling up repairs faster than crews can finish them.",
+  "story:113:load-shedding:maintenance-plan": "A planned outage gives crews time to replace worn parts before they fail.",
+  "story:113:load-shedding:maintenance-plan:defer": "Keeping the units online buys time for new plants to open, but leaves more equipment at risk.",
+  "story:113:load-shedding:maintenance-plan:overhaul": "Crews will rotate through the fleet so the remaining units can keep running.",
+  "story:113:load-shedding:planned-outage": {
+    "body": "The first units are offline for boiler and turbine work.",
+    "forecast": "Crews will shut down groups of coal units in turn."
+  },
+  "story:113:load-shedding:overhauled-step-1": "The work prevented some failures, but other equipment is still wearing out.",
+  "story:113:load-shedding:overhauled-step-2": "The repaired units are helping to cover failures elsewhere in the fleet.",
+  "story:113:load-shedding:overhauled-step-3": "Diesel prices keep climbing, so each coal unit that stays online saves more fuel money.",
+  "story:113:load-shedding:overhauled-step-4": "The overhaul still helps, but the oldest units need longer repairs.",
+  "story:114:kariba-drought:mine-contract": {
+    "body": "The mines can idle part of the ore processing plant if you compensate them for lost production.",
+    "forecast": "The mines will offer to free up 25 MW for other customers in 2015 and 2016."
+  },
+  "story:114:kariba-drought:mine-contract:firm": "Keeping the mills running protects sales, but you may need costly diesel to cover the load.",
+  "story:114:kariba-drought:mine-contract:reduce": "Idling some mills leaves more power for other customers while the reservoir runs low.",
   "story:114:kariba-drought:poor-rains-forecast": "Lake Kariba stores the Zambezi's rainy-season runoff for the dry months.",
   "story:114:kariba-drought:reservoir-step-1": {
     "body": "Weak rains upstream leave the Zambezi with less water to feed Lake Kariba.",
@@ -229,6 +283,9 @@
     "body": "More homes and shops have joined the grid.",
     "forecast": "More homes and shops will join the grid."
   },
+  "story:117:legacy-generation-1:survey": "A private survey would let you build at First Falls three years before the public survey ends.",
+  "story:117:legacy-generation-1:survey:defer": "The public survey costs the company nothing. If construction runs past January 1896, steam will have to cover the gap.",
+  "story:117:legacy-generation-1:survey:survey": "The survey clears the site for construction. A dam can save coal for your successor too.",
   "story:117:legacy-generation-1:hydro-opportunity": "First Falls can support up to 750 kW.",
   "story:118:legacy-generation-2:growth-first-decade": {
     "body": "Electric service is reaching more homes and shops.",

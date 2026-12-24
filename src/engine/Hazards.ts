@@ -1,5 +1,5 @@
 import { currencyForLocation } from "../helpers/Currency";
-import { isLegacyEraGame } from "../data/LegacyEra";
+import { authoredScenario } from "../data/Scenarios";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { formatMoneyConcise, formatDays } from "../helpers/Format";
 import { COLD_MAX_GAS_PRICE_MULTIPLIER } from "../data/Hazards";
@@ -242,7 +242,7 @@ function recordColdSnap(
     state.seed,
     state.location.id,
     storyEffectsAt(state.date, state).temperatureOffsetC || 0,
-    isLegacyEraGame(state),
+    !!authoredScenario(state)?.modeledPastWeather,
   );
   const impact = resolveColdImpact({ game: state, key, minTempC });
   if (!impact) return false;

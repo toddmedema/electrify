@@ -11,7 +11,7 @@ import { regionalizeFuelPrices } from "./LocationProfiles";
 import { pow } from "../helpers/Pow";
 import { BASE_INFLATION } from "./Economy";
 import { exp, log } from "../helpers/Libm";
-import { legacyFuelPrices } from "./LegacyEra";
+import { legacyFuelPrices } from "./EarlyEconomy";
 
 // Sources: every column is nominal (that month's own dollars) per million Btu delivered to the
 // generator, so a fuel's price times a plant's heat rate is its fuel cost per MWh.

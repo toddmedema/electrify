@@ -1,3 +1,8 @@
+import {
+  TRANSITION_GRANT_KEY,
+  TRANSITION_ASSET,
+  TRANSITION_TERMS,
+} from "./data/CarbonTransition";
 import { validGameTerritoryWeather } from "./helpers/AuthoredWildfire";
 import { legacyAgreementMarketFor } from "./helpers/UtilityMarket";
 import { isSoloRegionalGame, soloMapVersion } from "./helpers/SoloMapVersion";
@@ -426,6 +431,23 @@ export function parseSave(
     }
   }
   let inheritedFleet = inheritedScenario?.facilities;
+  // Reconstruct the binding grant from its receipt. Rule validation below checks
+  // the answer, timing and funding independently of these plant obligations.
+  if (
+    game.scenarioId === 100 &&
+    Array.isArray(game.worldEvents?.occurrences) &&
+    game.worldEvents.occurrences.some(
+      (event) =>
+        event?.key === TRANSITION_GRANT_KEY &&
+        event.attributes?.choice === "retire",
+    )
+  ) {
+    inheritedFleet = inheritedFleet?.map((asset) =>
+      asset.assetId === TRANSITION_ASSET
+        ? { ...asset, ...TRANSITION_TERMS }
+        : asset,
+    );
+  }
   if (manualSite?.hydroSiteId && inheritedFleet) {
     if (
       inheritedFleet.some(

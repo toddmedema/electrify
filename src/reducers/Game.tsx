@@ -105,6 +105,7 @@ import {
 } from "../helpers/Commitment";
 import { FORECASTING_TUTORIAL_ID } from "../data/TutorialConstruction";
 import {
+  authoredScenario,
   CUSTOM_SCENARIO_ID,
   FINANCES_TUTORIAL_ID,
   getScenario,
@@ -786,34 +787,30 @@ export const gameSlice = createSlice({
       // Establish the comparison before time moves. A fleet that was already dearer on day one
       // has not crossed anything; the first monthly ordering change is the event.
       state.fuelCostSnapshot = currentFuelCosts(state);
-      if (state.scenarioId === LEGACY_CAMPAIGN_ID && !state.customScenario) {
-        if (a.cash === scenario.cash) {
-          const steam = state.facilities.find(
-            (facility) => facility.startingAssetId === "legacy-first-steam",
+      const openingCash = authoredScenario(state)?.openingCash;
+      if (openingCash && a.cash === scenario.cash) {
+        const plant = state.facilities.find(
+          (facility) => facility.startingAssetId === openingCash.plantAssetId,
+        );
+        if (plant) {
+          const month = summarizeTimeline(
+            state.timeline,
+            state.startingYear,
+            undefined,
+            needsObjectiveEnergyMeters(state),
           );
-          if (steam) {
-            const month = summarizeTimeline(
-              state.timeline,
-              state.startingYear,
-              undefined,
-              needsObjectiveEnergyMeters(state),
-            );
-            const operatingOutlay =
-              month.expensesFuel +
-              month.expensesOM +
-              month.expensesInterest +
-              (month.expensesPolicy ?? 0);
-            const cash =
-              purchaseTerms(steam.buildCost, true, state.interestRate)
-                .amountDue +
-              6 * operatingOutlay;
-            state.timeline = generateNewTimeline(
-              state,
-              cash,
-              startingCustomers,
-            );
-          }
+          const operatingOutlay =
+            month.expensesFuel +
+            month.expensesOM +
+            month.expensesInterest +
+            (month.expensesPolicy ?? 0);
+          const cash =
+            purchaseTerms(plant.buildCost, true, state.interestRate).amountDue +
+            openingCash.operatingMonths * operatingOutlay;
+          state.timeline = generateNewTimeline(state, cash, startingCustomers);
         }
+      }
+      if (state.scenarioId === LEGACY_CAMPAIGN_ID && !state.customScenario) {
         initializeLegacyCampaign(
           state,
           startingCustomers,

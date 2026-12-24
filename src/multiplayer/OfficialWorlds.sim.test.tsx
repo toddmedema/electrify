@@ -89,6 +89,16 @@ export function playLoadSheddingWorld() {
     activeFacts: World["grids"][number]["worldEvents"]["active"][];
   }[] = [];
   let resumed: World | undefined;
+  advance(world, 29);
+  for (const [index, seat] of world.seats.entries()) {
+    const choice = pendingScenarioChoice(world.grids[index]);
+    expect(choice?.options.map((option) => option.id)).toContain("defer");
+    command(world, seat.id, {
+      kind: "action",
+      name: "chooseScenarioResponse",
+      payload: { decisionId: choice!.id, optionId: "defer" },
+    });
+  }
   for (const month of [30, 36, 48, 60, 72, 84]) {
     advance(world, month);
     reached.push({

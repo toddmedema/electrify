@@ -5,6 +5,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import {
   act,
   fireEvent,
+  isInaccessible,
   render,
   screen,
   waitFor,
@@ -260,15 +261,24 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+// Avoid computing names for every map and toolbar button on both routes.
+function warningButton(name: string) {
+  const button = screen.getByText(name, { selector: "button" });
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(name);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+}
+
 it.each([360, 1280])(
   "preserves Build across a dated warning at %ipx",
   async (width) => {
     const app = setup(width, {}, createGame({ scenarioId: 108, seed: 263 }));
     await app.user.click(app.action("Build"));
     await app.user.click(await screen.findByRole("tab", { name: "Storage" }));
-    await app.user.click(screen.getByRole("button", { name: "View shortage" }));
+    await app.user.click(warningButton("View shortage"));
     expect(await screen.findByText("Insight charts")).toBeVisible();
-    const back = screen.getByRole("button", { name: "Back to Build" });
+    const back = warningButton("Back to Build");
     expect(back).toHaveFocus();
     await app.user.click(back);
     expect(
