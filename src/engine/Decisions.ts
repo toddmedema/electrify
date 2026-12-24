@@ -148,7 +148,9 @@ function applyCompiledScenarioResponse(
     ? storyEffectsAt(state.date, state)
     : undefined;
   const previousLoadIds = new Set(state.loadAdditions.map((load) => load.id));
-  if (decision.key === TRANSITION_GRANT_KEY && option.id === "retire") {
+  const retiresCoal =
+    decision.key === TRANSITION_GRANT_KEY && option.id === "retire";
+  if (retiresCoal) {
     const plant = transitionPlant(state);
     if (!plant) return false;
     Object.assign(plant, TRANSITION_TERMS);
@@ -260,7 +262,12 @@ function applyCompiledScenarioResponse(
         canonicalRuleJson(beforeEffects?.fuelPriceMultipliers ?? {})
     )
       state.timeline = reforecastWeatherAndPrices(state);
-    state.timeline = reforecastSupply(state, { simulated: true });
+    // The retirement grant is already booked and the plant still runs. Start the
+    // forecast next tick so the settled bill does not age again while paused.
+    state.timeline = reforecastSupply(state, {
+      simulated: true,
+      preserveCurrentFrame: retiresCoal,
+    });
   }
   return true;
 }
