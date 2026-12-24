@@ -195,6 +195,17 @@
     "forecast": "Years of breakdowns will leave the surviving coal units with the least to spare."
   },
   "story:113:load-shedding:maintenance-backlog": "Aging coal stations are piling up repairs faster than crews can finish them.",
+  "story:113:load-shedding:maintenance-plan": "A planned outage gives crews time to replace worn parts before they fail.",
+  "story:113:load-shedding:maintenance-plan:defer": "Keeping the units online buys time for new plants to open, but leaves more equipment at risk.",
+  "story:113:load-shedding:maintenance-plan:overhaul": "Crews will rotate through the fleet so the remaining units can keep running.",
+  "story:113:load-shedding:planned-outage": {
+    "body": "The first units are offline for boiler and turbine work.",
+    "forecast": "Crews will shut down groups of coal units in turn."
+  },
+  "story:113:load-shedding:overhauled-step-1": "The work prevented some failures, but other equipment is still wearing out.",
+  "story:113:load-shedding:overhauled-step-2": "The repaired units are helping to cover failures elsewhere in the fleet.",
+  "story:113:load-shedding:overhauled-step-3": "Diesel prices keep climbing, so each coal unit that stays online saves more fuel money.",
+  "story:113:load-shedding:overhauled-step-4": "The overhaul still helps, but the oldest units need longer repairs.",
   "story:114:kariba-drought:mine-contract": {
     "body": "The mines can idle part of the ore processing plant if you compensate them for lost production.",
     "forecast": "The mines will offer to cut production in exchange for compensation."

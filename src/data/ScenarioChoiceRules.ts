@@ -170,6 +170,38 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
       ],
     },
   },
+  {
+    scenarioId: 113,
+    arcId: "load-shedding",
+    choice: {
+      id: "maintenance-plan",
+      dueMonth: 6,
+      title: "Schedule coal overhauls?",
+      prompt:
+        "Crews can take coal units offline in shifts from July through December. Can you cover the gap?",
+      options: [
+        {
+          id: "defer",
+          label: "Defer the work",
+          costDollars: 0,
+          meaningful: false,
+          description:
+            "Keep your cash and full coal capacity this year. Breakdowns will cut output each year from 2019 through 2022.",
+          message:
+            "Overhauls deferred. Coal output will fall each year from 2019.",
+        },
+        {
+          id: "overhaul",
+          label: "Schedule overhauls",
+          costDollars: 12000000,
+          description:
+            "Pay {cost} now. Coal output drops to 85% for six months. From 2019 through 2022, coal availability will be 10 percentage points higher than if you defer.",
+          message:
+            "Crews booked for July. Plan for six months at 85% coal output.",
+        },
+      ],
+    },
+  },
 ];
 
 export const catalogChoiceKey = (entry: CatalogScenarioChoice): string =>
