@@ -109,6 +109,18 @@ test("planned coal work costs cash and capacity for six months before four years
     });
   }
   advance(game, 36 * MINUTES_PER_MONTH);
+  advance(deferred, 36 * MINUTES_PER_MONTH);
+  const wrongBranch = deferred.worldEvents.occurrences.find((event) =>
+    event.key.endsWith(":availability-step-1"),
+  )!;
+  expectSaveForgeries(game, [
+    [
+      "declined branch receipt alongside paid work",
+      (copy) => {
+        copy.worldEvents.occurrences.push(wrongBranch);
+      },
+    ],
+  ]);
   expect(parseSave(roundTrip(game))).not.toBeNull();
   expect(game.worldEvents.active.map((event) => event.key)).toContain(
     "story:113:load-shedding:overhauled-step-1",
