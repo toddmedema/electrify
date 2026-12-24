@@ -149,3 +149,25 @@ test("production Hydro data retains every gameplay field and skips site and inve
     })),
   });
 });
+
+test("the production fleet skips superseded country and regional solar and wind ages", () => {
+  const config = productionCompression(createConfig("production"));
+  const file =
+    require.resolve("../../src/data/StartingFacilityAgeCohorts.json");
+  const parse =
+    config.module.rules.find(({ test }) => test?.test(file))?.parser?.parse ??
+    JSON.parse;
+  const snapshot = require(file);
+  const shipped = parse(JSON.stringify(snapshot));
+  const expected = structuredClone(snapshot);
+  for (const fleet of [
+    expected.global,
+    ...Object.values(expected.countries),
+    ...Object.values(expected.regions),
+  ]) {
+    delete fleet.Sun;
+    delete fleet.Wind;
+  }
+  assert.equal(shipped.global.Wind, undefined);
+  assert.deepEqual(shipped, expected);
+});
