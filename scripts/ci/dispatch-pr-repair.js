@@ -22,6 +22,7 @@ const {
   githubPullRequest,
   GitHubPullUnavailableError,
   maxBundleBytes,
+  PrePushError,
   RepairBaseGoneError,
 } = require("./pr-repair-delivery");
 
@@ -423,6 +424,7 @@ async function dispatchRepair({
   // The digest includes settled PRs with no ordinary repair trigger. Only a
   // verified previous delivery can opt one into independent review.
   const followUps = new Set();
+  const failedCandidates = new Set();
   if (readAcceptance) {
     records = [...records];
     for (const snapshot of snapshots) {
@@ -431,10 +433,9 @@ async function dispatchRepair({
         snapshot.reviewing !== 0 ||
         snapshot.unknown !== false ||
         snapshot.conflict !== false ||
-        snapshot.failed?.length !== 0 ||
+        !Array.isArray(snapshot.failed) ||
         snapshot.threadIds?.length !== 0 ||
-        snapshot.ownerThreadIds?.length !== 0 ||
-        records.some((r) => r.pr === snapshot.pr)
+        snapshot.ownerThreadIds?.length !== 0
       )
         continue;
       try {
@@ -443,8 +444,23 @@ async function dispatchRepair({
         // The outcome sweep below reports unreadable state without failing.
         continue;
       }
-      followUps.add(snapshot.pr);
-      records.push(snapshot);
+      const ordinary = records.find((r) => r.pr === snapshot.pr);
+      if (
+        ordinary &&
+        (ordinary.head !== snapshot.head ||
+          ordinary.base !== snapshot.base ||
+          ordinary.conflict ||
+          ordinary.threadIds?.length ||
+          ordinary.ownerThreadIds?.length)
+      )
+        continue;
+      if (!ordinary) {
+        followUps.add(snapshot.pr);
+        records.push(snapshot);
+      } else if (snapshot.failed.length) {
+        // An optional failure may have put a green delivery in the repair list.
+        failedCandidates.add(snapshot.pr);
+      }
     }
   }
   if (retry) {
@@ -500,7 +516,7 @@ async function dispatchRepair({
       ownerThreadIds,
       reviewThreads = [],
     } = repair;
-    const followUp = followUps.has(pr);
+    let followUp = followUps.has(pr);
     async function authorizedScope() {
       const scope = await authorize(repair);
       if (!scope)
@@ -531,6 +547,16 @@ async function dispatchRepair({
       await finishReviews(history);
       return;
     }
+    if (
+      failedCandidates.has(pr) &&
+      sourceScope === "same-repository" &&
+      history.lastDelivered
+    ) {
+      const live = await readAcceptance(repair, history.lastDelivered);
+      if (live?.checks === "green") followUp = true;
+    }
+    // The digest failure list is not an acceptance finding.
+    if (followUp) failed.length = 0;
     const { data: listed, has_more: hasMore } = await request(
       `${sessionsPath}?${listParams(scope)}`,
     );
@@ -745,14 +771,10 @@ async function dispatchRepair({
           ...(repair.updateBase ? { updateBase: true } : {}),
         });
       } catch (error) {
-        // Both typed errors prove no push was attempted. A base rewrite
+        // A pre-push rejection proves no push was attempted. A base rewrite
         // can precede the next digest, so release the claim even when
         // this wake cannot yet dispatch against the replacement base.
-        if (
-          !alreadyAttempted &&
-          (error instanceof RepairBaseGoneError ||
-            error instanceof GitHubPullUnavailableError)
-        ) {
+        if (!alreadyAttempted && error instanceof PrePushError) {
           // A ref update can succeed even if its response is lost. Keep a
           // replay guard in the restored state until that write is confirmed.
           let restored;
@@ -776,6 +798,11 @@ async function dispatchRepair({
             );
           }
         }
+        if (!(error instanceof PrePushError)) {
+          warn(
+            `#${pr}: inspect the branch and runner before retrying. Push of ${checkpoint.commit} was not confirmed.`,
+          );
+        }
         if (!(error instanceof RepairBaseGoneError)) throw error;
         if (alreadyAttempted) history = attempted;
         log(
@@ -792,13 +819,20 @@ async function dispatchRepair({
                   checkpoint.addressedThreadIds.includes(id),
               )
             : [];
-        const delivered = await state.write(pr, attempted, {
-          ...attempted,
-          lastDelivered: pushed,
-          ...(coveredReviews.length && pushed === checkpoint.commit
-            ? { pendingReview: { commit: pushed, threads: coveredReviews } }
-            : {}),
-        });
+        const delivered = await state
+          .write(pr, attempted, {
+            ...attempted,
+            lastDelivered: pushed,
+            ...(coveredReviews.length && pushed === checkpoint.commit
+              ? { pendingReview: { commit: pushed, threads: coveredReviews } }
+              : {}),
+          })
+          .catch((error) => {
+            warn(
+              `#${pr}: runner confirmed push of ${pushed} but the delivery receipt is uncertain. Inspect the state ref before retrying.`,
+            );
+            throw error;
+          });
         log(`#${pr}: delivered and verified ${pushed}.`);
         if (delivered.pendingReview && resolveReviews)
           await finishReviews(delivered);

@@ -193,6 +193,11 @@ head's required Test Code aggregate, other required checks and CodeRabbit cooldo
 optional job doesn't fail that gate. For a newer head, the last delivery must still appear among
 the PR's latest 100 commits. If it doesn't, inspect the branch history manually.
 
+A confirmed push and a durable receipt are separate writes. If confirmation or the receipt
+write fails, inspect the runner log, state ref and branch history before retrying. A matching
+SHA alone cannot establish who published the candidate. A missing receipt can prevent review.
+The dispatcher does not adopt an unverified delivery or automatically replay an attempted push.
+
 The reviewer compares the original PR and linked issue with the diff, regression coverage and
 validation evidence. It has no delivery helper. The state ref reserves a review separately from
 repair attempts and records the session ID, head, base, dispatch ID, count and observed status.
@@ -201,6 +206,11 @@ status and the repairer's own checkpoint cannot supply a verdict. The session's 
 constrained to a JSON schema with the full head SHA, status and evidence. The verdict follows the
 head, so a base that advanced during the review doesn't void it. Evidence past 2,000 characters
 is cut.
+
+PRs with an acceptance reservation or receipt use the v2 dispatch state prefix. The current
+dispatcher reads both v1 and v2. An older v1-only dispatcher rejects those refs before it can
+drop review counts or deliver a conditional follow-up as ordinary work. After a rollback,
+restore a compatible dispatcher to resume those PRs. Preserve the refs.
 
 - A rejection routes the findings to the existing validated repair worker. Ordinary authorization,
   exact snapshot deduplication, attempt limits and bundle verification still apply. A changed
@@ -211,12 +221,15 @@ is cut.
   explicit extra review. A request OpenAI refused (400, 401, 403 or 404) releases its reservation.
   An unconfirmed reservation stays locked. Inspect the API audit before recovering it just as for
   a pending repair.
-- The required aggregate's checkout log identifies the synthetic merge. Its Git parents must
-  match the live base and PR head to prove current integration. A green head rollup alone can
-  be stale. Missing evidence stays unconfirmed.
+- The report compares the synthetic merge named in the required aggregate log with GitHub's
+  Git parents. Both the base and PR head must match. This comparison assumes the workflow
+  reports its checkout accurately. PR-controlled log text cannot independently attest what
+  ran. Missing evidence stays unconfirmed.
 - Only when auto-merge is already enabled and GitHub reports BEHIND does the validated worker
   integrate the exact base. Delivery checks that auto-merge remains enabled and the candidate
-  contains that base. The next head must pass CI and review again. GitHub reports BEHIND only when
+  contains that base. The writer reads auto-merge again after the final fetch. Git leases the
+  branch head only, so disabling auto-merge after that read may leave a push in flight.
+  The next head must pass CI and review again. GitHub reports BEHIND only when
   branch rules require an up-to-date head, which `Protect master` doesn't today. An old tested
   base alone is reported but starts no session.
 - A held PR stays held for the owner. The workflow never enables auto-merge or calls a merge

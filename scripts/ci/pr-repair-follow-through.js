@@ -115,7 +115,7 @@ function requiredStatus(commit, delivered) {
 }
 
 // Test Code runs on GitHub's synthetic merge. A head rollup survives
-// master movement, so identify the actual checkout of the required job.
+// master movement, so compare the merge reported in the required job log.
 async function testedBase(repository, runGh, pr, commit) {
   const check = commit.statusCheckRollup.contexts.nodes.find(
     (n) => n.isRequired && n.name === "check" && testCodeCheck(n),
@@ -269,11 +269,12 @@ async function followThrough({
               result.data.repository.object,
             )
           : undefined;
-      const integration = !tested
-        ? "unconfirmed"
-        : base === tested
-          ? "current"
-          : "stale";
+      const integration =
+        !shaPattern.test(tested) || !shaPattern.test(base)
+          ? "unconfirmed"
+          : base === tested
+            ? "current"
+            : "stale";
       const completed =
         exactReview &&
         acceptance.status === "accepted" &&
@@ -281,7 +282,7 @@ async function followThrough({
         integration === "current" &&
         merged.startsWith("merged as");
       const review = completed
-        ? " Verified accepted delivery through merge."
+        ? " Verified accepted delivery through merge using the aggregate log and Git parents. The log is not an independent checkout attestation."
         : acceptance
           ? ` Acceptance: ${exactReview ? (acceptance.status ?? "pending") : "unconfirmed for this head"}. Integration: ${integration}.`
           : "";
