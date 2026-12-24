@@ -211,8 +211,16 @@ function retentionBaselineFor(
   objective: CompiledRuleObjective & { metric: "customerRetention" },
   context: ObjectiveContext,
   fallback: number,
+  month: number,
 ): number {
-  return context.retentionBaselines?.[objective.deadlineMonth] ?? fallback;
+  const transfers = context.retentionTransfers;
+  if (!transfers)
+    return context.retentionBaselines?.[objective.deadlineMonth] ?? fallback;
+  const cutoff = Math.min(month, objective.deadlineMonth);
+  return transfers.receipts.reduce(
+    (sum, receipt) => (receipt.month <= cutoff ? sum + receipt.customers : sum),
+    transfers.openingCustomers,
+  );
 }
 
 /** A transfer changes the aggregate baseline without rewriting completed monthly facts. */
@@ -252,7 +260,7 @@ function withRetentionBaseline(
           context.retentionAtDeadlineOnly &&
           context.completedMonths > objective.deadlineMonth
         )
-          ? retentionBaselineFor(objective, context, retentionBaseline)
+          ? retentionBaselineFor(objective, context, retentionBaseline, month)
           : denominator,
       ],
     );
@@ -294,7 +302,12 @@ export function objectiveMonthObservation(
   switch (objective.metric) {
     case "customerRetention":
       numerator = row.customers;
-      denominator = retentionBaselineFor(objective, context, baseline);
+      denominator = retentionBaselineFor(
+        objective,
+        context,
+        baseline,
+        facts.month,
+      );
       break;
     case "emissionsBudget":
       numerator = row.kgco2e;
@@ -912,6 +925,7 @@ export function validObjectiveProgress(
                 objective,
                 context,
                 progress.retentionBaseline,
+                observation[0],
               )) ||
           (objective.metric === "fuelRetirement" &&
             !Number.isSafeInteger(numerator)) ||

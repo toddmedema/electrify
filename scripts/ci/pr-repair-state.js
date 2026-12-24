@@ -1,6 +1,9 @@
 const maxAttemptsPerPr = 5;
 const refPrefix = "heads/agent-repair-state/pr-";
-const commitPrefix = "Electrify repair dispatch v1\n\n";
+const legacyPrefix = "Electrify repair dispatch v1\n\n";
+// A v1-only writer drops reviewer ownership and can treat conditional follow-up
+// bundles as ordinary repairs. Keep it off refs with an acceptance reservation.
+const acceptancePrefix = "Electrify repair dispatch v2\n\n";
 const shaPattern = /^[a-f0-9]{40}$/;
 const sessionIdPattern = /^sess_[A-Za-z0-9_-]{1,144}$/;
 const claimPattern = /^[a-f0-9-]{36}$/;
@@ -62,6 +65,18 @@ function validState(state) {
       maxAttemptsPerPr + Number(state.manualRetry === true) &&
     state.sessions.every((id) => sessionIdPattern.test(id)) &&
     new Set(state.sessions).size === state.sessions.length &&
+    (state.acceptance == null ||
+      (shaPattern.test(state.acceptance?.head) &&
+        shaPattern.test(state.acceptance.base) &&
+        (state.acceptance.status === undefined ||
+          (state.acceptance.id &&
+            ["accepted", "rejected"].includes(state.acceptance.status))) &&
+        claimPattern.test(state.acceptance.dispatch) &&
+        Number.isSafeInteger(state.acceptance.count) &&
+        state.acceptance.count > 0 &&
+        state.acceptance.count <= maxAttemptsPerPr + 2 &&
+        (state.acceptance.id === undefined ||
+          sessionIdPattern.test(state.acceptance.id)))) &&
     (state.lastDelivered === undefined ||
       shaPattern.test(state.lastDelivered)) &&
     (state.deliveryAttempt === undefined ||
@@ -101,14 +116,14 @@ function dispatchState(request, anchor) {
       if (current.ref !== `refs/${ref}` || !shaPattern.test(tip))
         throw new Error(`Invalid repair state ref for #${pr}`);
       const commit = await request("GET", `commits/${tip}`);
-      if (
-        !commit.message?.startsWith(commitPrefix) ||
-        !shaPattern.test(commit.tree?.sha)
-      )
+      const prefix = [legacyPrefix, acceptancePrefix].find((value) =>
+        commit.message?.startsWith(value),
+      );
+      if (!prefix || !shaPattern.test(commit.tree?.sha))
         throw new Error(`Invalid repair state commit for #${pr}`);
       let state;
       try {
-        state = JSON.parse(commit.message.slice(commitPrefix.length));
+        state = JSON.parse(commit.message.slice(prefix.length));
       } catch {
         throw new Error(`Invalid repair state for #${pr}`);
       }
@@ -121,6 +136,9 @@ function dispatchState(request, anchor) {
       const ref = refFor(pr);
       state = {
         ...state,
+        // An explicit null releases a review reservation that was never used.
+        acceptance:
+          state.acceptance === undefined ? before.acceptance : state.acceptance,
         lastDelivered: state.lastDelivered ?? before.lastDelivered,
         manualRetry: state.manualRetry ?? before.manualRetry,
         reviewScope: Object.hasOwn(state, "reviewScope")
@@ -146,8 +164,9 @@ function dispatchState(request, anchor) {
         },
         parents: [before.tip ?? anchor],
         message:
-          commitPrefix +
+          (state.acceptance ? acceptancePrefix : legacyPrefix) +
           JSON.stringify({
+            acceptance: state.acceptance,
             sessions: state.sessions,
             pending: state.pending,
             lastDelivered: state.lastDelivered,

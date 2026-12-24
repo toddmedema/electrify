@@ -456,6 +456,10 @@ export type TickPresentFutureType = Partial<FuelPricesType> &
     agreementUsefulValues?: Record<string, number>;
     /** Already settled on this frame and retained across no-elapsed forecasts. */
     expensesExpansionInterest?: number;
+    /** Net overhaul payments already booked in this tick's O&M, including reversals. */
+    expensesRenewal?: number;
+    /** Net winterization and gas conversion payments posted in this tick's O&M. */
+    expensesRetrofit?: number;
     /** This frame's payment for committed energy that was not imported. */
     agreementUnusedExpenses?: number;
     /** Closing minimum payments keyed by the elapsed month they settle. */
@@ -658,6 +662,8 @@ interface SharedOperatingType
   minuteCreated: number; // That the user clicked buy, not construction complete
   // Set when construction completes; absent while the facility is still being built.
   minuteOperational?: number;
+  /** Staged retrofit, renewal or conversion on this facility. */
+  upgradeInProgress?: FacilityUpgradeInProgressType;
   /** Renewal resets equipment age without changing the site's opening or purchase price.
    * Prior depreciation not covered by the work stays off the books. */
   renewal?: { minute: number; retainedDepreciation: number };
@@ -671,8 +677,6 @@ interface SharedOperatingType
 
 export interface GeneratorOperatingType
   extends GeneratorShoppingType, SharedOperatingType {
-  // A retrofit or repower under way on this facility.
-  upgradeInProgress?: FacilityUpgradeInProgressType;
   /** Separate project debt keeps any standing loan on its original terms. */
   repowerLoan?: LoanInfo;
   // Unit commitment is distinct from instantaneous output: a plant ramps through outputs below
@@ -1119,6 +1123,13 @@ export interface FrozenStartingIntertieAccessType {
   }[];
 }
 
+/** What one score point is worth, replacing the ownership's standard rules. */
+export interface ScenarioScoreScaleType {
+  supplyGWh: number;
+  netWorthDollars: number;
+  emissionsTonnes: number;
+}
+
 export interface ScenarioType {
   /** Trusted built-ins use the common rules without assigning mod provenance. */
   rules?: CompiledScenarioRules;
@@ -1154,6 +1165,11 @@ export interface ScenarioType {
   intertiesEnabled?: boolean;
   /** Pre-existing, debt-free operational connections using this scenario's access allocation. */
   startingInterties?: string[];
+  /** Existing purchases on an operating interface. Rates are in opening-year dollars. */
+  startingAgreements?: {
+    corridorId: string;
+    purchases: UtilityEntitlementType[];
+  };
   /** Frozen rights for inherited connections; absent snapshots retain their original access. */
   startingIntertieAccess?: FrozenStartingIntertieAccessType;
   // Pins the run's RNG so it plays out identically every time. Every authored scenario leaves
@@ -1193,6 +1209,7 @@ export interface ScenarioType {
   facilities: ScenarioFacilityType[];
   /** Neighboring utilities the company can acquire, with their inherited supply contracts. */
   utilityMarket?: UtilityMarketType;
+  scoreScale?: ScenarioScoreScaleType;
 }
 
 export interface UtilityEnergySharesType {
@@ -1211,6 +1228,10 @@ export interface UtilityEntitlementType {
   marketId?: string;
   emissionsKgPerMWh?: number;
   balancing?: boolean;
+  /** Honor the original rate with inflation only, without a new discount or spot cap. */
+  indexedPrice?: true;
+  /** Exclusive January expiry, independent of a partial reduction. */
+  endYear?: number;
   reductionYear?: number;
   reducedNominalW?: number;
 }
@@ -1241,14 +1262,18 @@ export interface UtilityCompetitorType extends UtilityAreaType {
   tieCorridorId?: string;
   lat: number;
   long: number;
-  /** Listing in price-year dollars, including the opening fleet at book value. */
+  /** Listing in price-year dollars, including the opening fleet unless explicitly excluded. */
   equityPrice: number;
+  /** Generated listings quote the network equity before adding the inherited fleet. */
+  equityPriceExcludesFleet?: true;
   assumedDebt: number;
   fee: number;
   facilities: ScenarioFacilityType[];
 }
 /** A tradable block of supply, signed with a utility the company owns at the time. */
 export interface UtilityAgreementBlockType {
+  /** Regional intertie commercial product; absent for authored contracts. */
+  product?: import("./helpers/RegionalPowerContracts").RegionalContractProduct;
   id: string;
   utilityId: UtilityId;
   /** A purchase from a competitor; it ends when the company acquires that seller. */
@@ -1489,7 +1514,7 @@ export function isCoalRepower(upgrade: unknown): upgrade is CoalRepowerType {
  * Cancellation before then returns the project's equity.
  */
 export interface FacilityUpgradeInProgressType {
-  upgrade: FacilityUpgradeType;
+  upgrade: FacilityUpgradeType | "renewal";
   cost: number; // Capitalized project price before financing
   startsMinute: number;
   completesMinute: number;
@@ -1802,6 +1827,13 @@ export interface GameType {
   regionalMapVersion?: typeof import("./data/RegionalGeography").CURRENT_REGIONAL_MAP_VERSION;
   /** Save boundary for solo projects committed on the named Hydro board. */
   regionalHydroSitingVersion?: 1;
+  /** Immutable opening footprint, used to reserve seller fleets without moving home plots. */
+  municipalUtilities?: {
+    excludedTownIds: string[];
+    openingTiles: FrontierTerritoryId[];
+  };
+  /** Fresh regional runs opt into local intertie contracts. Published saves keep their rules. */
+  regionalContracts?: true;
   utilityExpansion?: UtilityExpansionState;
   /** Isolated co-op grid; never publish its score or run the single-player clock/effects. */
   multiplayer?: {
@@ -2026,7 +2058,8 @@ export interface SnackbarType {
   paid?: number;
   action?: (e: React.MouseEvent<HTMLElement>) => void;
   actionLabel?: string;
-  actionPlacement?: "secondary";
+  /** View actions use the shared eye and keep their destination as an accessible name. */
+  actionPlacement?: "view" | "secondary";
   open: boolean;
   message: string;
   detail?: string;
@@ -2107,8 +2140,9 @@ export type SavedRunResult = Pick<
   | "debrief"
 > & { outcome: Exclude<SaveStatus, "inProgress"> };
 
-/** A cloud backup version in a newer save schema, retained in the account until an update. */
+/** A backup retained in the account because this build cannot read its schema. */
 export interface IncompatibleCloudSave {
+  code: "unsupported" | "incompatible";
   id: SaveId;
   version: string;
 }

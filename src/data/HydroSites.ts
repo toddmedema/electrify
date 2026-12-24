@@ -31,7 +31,8 @@ export interface HydroInventory {
   newConstructionAllowed?: boolean;
   status: "researched" | "unresearched";
   siteIds: string[];
-  researchDisposition: string;
+  /** Catalogue provenance is omitted from production builds. */
+  researchDisposition?: string;
   authoredScenarioId?: number;
   locationId?: string;
   locationLat?: number;
@@ -69,6 +70,7 @@ type HydroInventoryState = Pick<
   | "customScenario"
   | "utilityExpansion"
 > & {
+  municipalUtilities?: GameType["municipalUtilities"];
   seed?: never;
   date?: Pick<GameType["date"], "year"> &
     Partial<Pick<GameType["date"], "minute">>;
@@ -451,7 +453,7 @@ export function validHydroClaims(
   /** Dams on land a co-op company holds, which may come from another city's inventory. */
   territorySites: Iterable<string> = [],
 ): boolean {
-  if (state.utilityExpansion) {
+  if (state.utilityExpansion && !state.municipalUtilities) {
     const market = utilityMarketFor(state);
     if (
       !market ||

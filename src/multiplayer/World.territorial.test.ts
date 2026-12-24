@@ -20,7 +20,10 @@ import { storagePowerW } from "../data/FacilityCapacity";
 import { resolveHydroInventory } from "../data/HydroSites";
 import * as startingForecast from "../helpers/CustomGameForecast";
 import { sizeCustomGameFleet } from "../helpers/CustomGameFleet";
-import { generateNewTimeline } from "../reducers/Game";
+import {
+  generateForecastTimeline,
+  generateNewTimeline,
+} from "../engine/Forecast";
 import { GENERATORS, STORAGE, getBuildFacilityQuote } from "../data/Facilities";
 import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
 import {
@@ -777,8 +780,8 @@ test("fades from each player's property and leaves the fade unchanged when a lin
   expect(
     distances({ ...game, multiplayer: { ...game.multiplayer!, peers } }),
   ).toEqual(before);
-  const target = multiplayerTerritoryTiles(game).find(({ id }) =>
-    multiplayerClaimQuote(game, id),
+  const target = multiplayerTerritoryTiles(game).find(
+    ({ id }) => multiplayerClaimQuote(game, id)?.purchases.length === 1,
   )!.id;
   expect(before[target]).toBe(1);
   claim(world, "0", target);
@@ -1779,8 +1782,10 @@ test.each([
     );
     const game = roomView(world, "0").game!;
     const candidate = multiplayerTerritoryViews(game).find(
-      ({ tile, connectable, reserved }) =>
-        connectable && !reserved && tileFitsFacility(tile, adjacentSolar),
+      ({ tile, route, reserved }) =>
+        route?.tileIds.length === 3 &&
+        !reserved &&
+        tileFitsFacility(tile, adjacentSolar),
     )!.tile;
     const claim = multiplayerClaimQuote(game, candidate.id)!;
     const facility = getBuildFacilityQuote(
@@ -1831,14 +1836,16 @@ test.each([
     expect(site.developed).toBe(buildingStartingGrid);
     expect(!!site.connection).toBe(!buildingStartingGrid);
     expect(currentTick(built)!.cash).toBeCloseTo(before - required, 2);
-    const claims = [
-      {
-        tileId: candidate.id,
-        price: claim.price,
-        minute: game.date.minute,
-        ...(buildingStartingGrid && { setup: true }),
-      },
-    ];
+    const claims = claim.purchases.map(({ tileId, price }) => ({
+      tileId,
+      price,
+      minute: game.date.minute,
+      ...(buildingStartingGrid && { setup: true }),
+    }));
+    expect(claims).toHaveLength(3);
+    expect(built.facilities[0].yearsToBuildLeft).toBeCloseTo(
+      buildingStartingGrid ? 0 : facility.yearsToBuild + claim.buildMonths / 12,
+    );
     expect(built.multiplayer!.territorial!.claims).toEqual(claims);
     expect(
       roomView(world, "1").game!.multiplayer!.tileOwners![candidate.id]?.seat,
@@ -1890,8 +1897,8 @@ test("a host orders competing claims and charges only the winning company", () =
   const second = roomView(world, "1").game!;
   const candidate = board.find(
     (tile) =>
-      multiplayerClaimQuote(first, tile.id) &&
-      multiplayerClaimQuote(second, tile.id),
+      multiplayerClaimQuote(first, tile.id)?.purchases.length === 1 &&
+      multiplayerClaimQuote(second, tile.id)?.purchases.length === 1,
   )!;
   expect(candidate).toBeDefined();
   const quotes = [first, second].map((grid) =>
@@ -2087,6 +2094,146 @@ test("automatic territorial interties resume only as zero-cost completed links",
   expect(() => hydrateWorld(checkpoint)).toThrow(/invalid grids/i);
 });
 
+test("co-op bills and energizes three Intern towers together at the same time as separate orders", () => {
+  const world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      difficulty: "Intern",
+      territorialVersion: 1,
+      buildStartingGrid: false,
+    },
+    coopSeats(2),
+    "parallel-build",
+    "opening",
+  );
+  const game = roomView(world, "0").game!;
+  const project = { name: "Wind", fuel: "Wind", peakW: 10e3 } as const;
+  const site = [
+    ...projectMapSites(game, project, multiplayerTerritoryViews(game)).values(),
+  ].find(({ connection }) => connection?.purchases.length === 3)!;
+  const route = site.connection!;
+  const review = projectReview(game, site, false);
+  const split = hydrateWorld(save(world));
+  for (const { tileId } of route.purchases) claim(split, "0", tileId);
+  const order = {
+    facility: project,
+    tileId: site.tile.id,
+    financed: false,
+    reviewKey: review.buildKey,
+    connectionQuoteKey: route.quoteKey,
+  };
+  expect(action(world, "0", "buildFacility", order)).toBeUndefined();
+  expect(world.grids[0].multiplayer!.territorial!.claims).toEqual(
+    split.grids[0].multiplayer!.territorial!.claims,
+  );
+  expect(currentTick(world.grids[0])!.cash).toBeCloseTo(
+    currentTick(split.grids[0])!.cash - site.facility.buildCost,
+    5,
+  );
+  expect(route.buildMonths).toBe(1);
+  expect(review.connects?.minute).toBe(TICK_MINUTES * TICKS_PER_MONTH);
+  const missing = save(world);
+  missing.grids[0].multiplayer!.territorial!.claims.splice(1, 1);
+  expect(() => hydrateWorld(missing)).toThrow();
+  const resumed = hydrateWorld(save(world));
+  for (const seat of resumed.seats)
+    expect(send(resumed, seat.id, { kind: "ready" })).toBeUndefined();
+  for (let i = 1; i < TICKS_PER_MONTH; i++) stepWorld(resumed);
+  const view = () =>
+    multiplayerTerritoryViews(resumed.grids[0]).find(
+      ({ tile }) => tile.id === site.tile.id,
+    )!;
+  expect(view().developed).toBe(false);
+  stepWorld(resumed);
+  expect(resumed.grids[0].date.minute).toBe(review.connects!.minute);
+  expect(view().developed).toBe(true);
+  const grid = resumed.grids[0];
+  const now = currentTick(grid)!;
+  const id = grid.facilities.find((f) => f.tileId === site.tile.id)!.id;
+  let forecast: number | undefined;
+  const ticks = Math.ceil(
+    (review.online.minute - grid.date.minute) / TICK_MINUTES,
+  );
+  generateForecastTimeline(
+    grid,
+    now.cash,
+    now.customers,
+    ticks + 2,
+    TICK_MINUTES,
+    (state) => {
+      forecast ??= state.facilities.find((f) => f.id === id)?.minuteOperational;
+    },
+  );
+  expect(
+    grid.facilities.find((f) => f.id === id)?.minuteOperational,
+  ).toBeUndefined();
+  for (let i = 0; i < ticks; i++) stepWorld(resumed);
+  expect(forecast).toBeGreaterThan(review.connects!.minute);
+  expect(
+    resumed.grids[0].facilities.find((f) => f.id === id)?.minuteOperational,
+  ).toBe(forecast);
+  expect(
+    hydrateWorld(save(resumed)).grids[0].facilities.find((f) => f.id === id)
+      ?.minuteOperational,
+  ).toBe(forecast);
+});
+
+test("resume rejects a default connection that finishes before its only parent", () => {
+  let world = createWorld(
+    {
+      ...COOP_TEST_SPEC,
+      territorialVersion: 3,
+      buildStartingGrid: false,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        seed: 1,
+        startingYear: 2020,
+        cash: 10e9,
+      },
+    },
+    coopSeats(2),
+    "board",
+    "epoch",
+  );
+  claim(world, "0", "frontier:1:-6");
+  // Resume an existing two-interval line. Its second tower is the only anchor for this child.
+  const prior = save(world);
+  prior.grids[0].multiplayer!.territorial!.claims[1].connectionMinute =
+    4 * TICK_MINUTES * TICKS_PER_MONTH;
+  world = hydrateWorld(prior);
+  claim(world, "0", "frontier:2:-7");
+  // This neighboring order can build in parallel via the first tower.
+  claim(world, "0", "frontier:0:-6");
+  const saved = save(world);
+  const [first, parent, child, parallel] =
+    saved.grids[0].multiplayer!.territorial!.claims;
+  expect(first.tileId).toBe("frontier:0:-5");
+  expect(parent.connectionMinute).toBeDefined();
+  expect(child.connectionMinute).toBe(parent.connectionMinute);
+  expect(parallel.connectionMinute).toBeUndefined();
+  expect(() => hydrateWorld(save(world))).not.toThrow();
+  const delayed = multiplayerTerritoryViews(world.grids[0]).find(
+    ({ tile }) => tile.id === child.tileId,
+  )!;
+  expect(delayed.connection).toMatchObject({
+    startedMinute: 0,
+    towerMinute: 2 * TICK_MINUTES * TICKS_PER_MONTH,
+    connectionMinute: parent.connectionMinute,
+  });
+  for (const seat of world.seats)
+    expect(send(world, seat.id, { kind: "ready" })).toBeUndefined();
+  for (let i = 0; i < 2 * TICKS_PER_MONTH; i++) stepWorld(world);
+  const views = multiplayerTerritoryViews(world.grids[0]);
+  expect(views.find(({ tile }) => tile.id === child.tileId)?.developed).toBe(
+    false,
+  );
+  expect(views.find(({ tile }) => tile.id === parallel.tileId)?.developed).toBe(
+    true,
+  );
+  delete child.connectionMinute;
+  expect(() => hydrateWorld(saved)).toThrow();
+});
+
 test("Intern connects instantly in setup and takes one month after Ready at the same minute", () => {
   let world = createWorld(
     {
@@ -2104,8 +2251,9 @@ test("Intern connects instantly in setup and takes one month after Ready at the 
   world = hydrateWorld(save(world));
   const setup = roomView(world, "0").game!;
   expect(setup.multiplayer!.peers![0].connected).toBe(true);
-  const id = multiplayerTerritoryViews(setup).find((view) => view.connectable)!
-    .tile.id;
+  const id = multiplayerTerritoryViews(setup).find(
+    (view) => view.route?.tileIds.length === 1,
+  )!.tile.id;
   const before = multiplayerClaimQuote(setup, id)!;
   expect(before.buildMonths).toBe(0);
   for (const seat of world.seats)

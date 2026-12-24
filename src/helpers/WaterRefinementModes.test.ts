@@ -1,5 +1,10 @@
 import "../Store";
 import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
+import { catalogueWaterCoverage } from "../data/PhysicalSoloWater";
+import {
+  regionalMapCenter,
+  regionalProjection,
+} from "../data/RegionalProjection";
 import { regionalMapViews } from "./RegionalMap";
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
@@ -48,12 +53,20 @@ it.each([2, 3, 4])(
     for (const [index, grid] of world.grids.entries()) {
       const views = regionalMapViews(grid);
       const board = views.map(({ tile }) => tile);
-      expect(board.find(({ q, r }) => q === 4 && r === -3)).toMatchObject({
+      expect(board.find(({ q, r }) => q === 3 && r === -4)).toMatchObject({
         terrain: "ocean",
       });
-      for (const q of [5, 6, 7, 8]) {
+      for (const [q, r] of [
+        [3, -3],
+        [4, -4],
+        [4, -3],
+        [5, -4],
+        [6, -4],
+        [7, -4],
+        [8, -4],
+      ]) {
         expect(
-          board.find((tile) => tile.q === q && tile.r === -4),
+          board.find((tile) => tile.q === q && tile.r === r),
         ).toMatchObject({
           terrain: "river",
           passageOnly: true,
@@ -61,6 +74,9 @@ it.each([2, 3, 4])(
         });
       }
       expectOpenFaces(board, [
+        [3, -4],
+        [3, -3],
+        [4, -4],
         [4, -3],
         [5, -4],
         [6, -4],
@@ -116,6 +132,10 @@ it.each([
       [0, 1],
       [1, 0],
     ],
+    bay: [
+      [-2, 1],
+      [-1, 1],
+    ],
   },
   {
     ids: ["SF", "Sacramento", "Fresno"],
@@ -123,10 +143,11 @@ it.each([
       [-1, -1],
       [0, -1],
     ],
+    bay: [[-1, -1]],
   },
 ] as const)(
   "projects the Delta into the shared $ids grid without replacing its bay",
-  ({ ids, path }) => {
+  ({ ids, path, bay }) => {
     const locations = ids.map((id) => getSimLocation(id)!);
     const spec = newMatchSpec(COOP_TEST_SPEC, ids.length, locations);
     expect(spec.regionalLocations?.map(({ id }) => id)).toEqual(ids);
@@ -134,7 +155,9 @@ it.each([
     const board = multiplayerTerritoryTiles(world.grids[0]);
     const at = ([q, r]: readonly number[]) =>
       board.find((tile) => tile.q === q && tile.r === r);
-    expect(at(path[0])).toMatchObject({ terrain: "ocean" });
+    // Restricted bay, so neither city's narrow approaches add a wind plot here.
+    for (const cell of bay)
+      expect(at(cell)).toMatchObject({ terrain: "ocean", passageOnly: true });
     for (const cell of path.slice(1))
       expect(at(cell)).toMatchObject({ terrain: "river", passageOnly: true });
     expectOpenFaces(board, path);
@@ -221,4 +244,74 @@ it("keeps the tidal restriction when fresh and tidal reaches project onto the sa
   expect(at(-4, 4).passageOnly).toBeUndefined();
   expect(at(-4, 5).passageOnly).toBe(true);
   expect(at(-5, 5).passageOnly).toBe(true);
+});
+
+function coopWorld(ids: readonly string[]) {
+  for (const id of ids) loadSimData(id);
+  const locations = ids.map((id) => getSimLocation(id)!);
+  const spec = newMatchSpec(
+    {
+      ...COOP_TEST_SPEC,
+      customScenario: {
+        ...COOP_TEST_SPEC.customScenario!,
+        location: locations[0],
+        locationId: ids[0],
+      },
+    },
+    ids.length,
+    locations,
+  );
+  return createWorld(spec, coopSeats(ids.length), "review", "epoch");
+}
+
+it("keeps a co-op offshore opening plot in open water beside a tidal channel", () => {
+  const world = coopWorld(["Baltimore", "Manassas", "Philadelphia", "NewYork"]);
+  const board = multiplayerTerritoryTiles(world.grids[0]);
+  const plot = board.find((tile) => tile.q === 0 && tile.r === 1)!;
+  expect(world.grids[1].multiplayer!.territorial!.startingTileIds).toContain(
+    plot.id,
+  );
+  expect(plot).toMatchObject({ terrain: "ocean", siteKind: "wind" });
+  expect(plot.passageOnly).toBeUndefined();
+});
+
+it("keeps co-op opening plots off narrow tidal channels", () => {
+  const world = coopWorld(["Kolkata", "Dhaka"]);
+  const board = multiplayerTerritoryTiles(world.grids[0]);
+  const restricted = world.grids.flatMap((grid) =>
+    grid.multiplayer!.territorial!.startingTileIds.filter((id) => {
+      const tile = board.find((candidate) => candidate.id === id)!;
+      return tile.terrain === "river" && tile.passageOnly && !tile.urbanRiver;
+    }),
+  );
+  expect(restricted).toEqual([]);
+});
+
+// Shared tiles coarser than the 10 km survey can't resolve these channels. Drawn there as
+// river they overwrite whole tiles of sea and shore.
+it("reads the channels added to city maps as sea on coarser shared tiles", () => {
+  const {
+    TIDAL_RIVER_LAYOUTS,
+  } = require("../../scripts/refine-tidal-layout.cjs");
+  const earlier = ["Philadelphia", "Sacramento", "Seoul", "Seville"];
+  const rivers: string[] = [];
+  for (const [id, layout] of Object.entries(
+    TIDAL_RIVER_LAYOUTS as Record<string, { riverCells: [number, number][] }>,
+  )) {
+    if (earlier.includes(id)) continue;
+    const center = regionalMapCenter(getSimLocation(id)!);
+    const survey = regionalProjection(center);
+    const shared = catalogueWaterCoverage(regionalProjection(center, 11), 19);
+    for (const [q, r] of layout.riverCells)
+      if (shared.sample(survey.coordinates({ q, r }))?.terrain !== "ocean")
+        rivers.push(`${id} ${q},${r}`);
+  }
+  // These four sit nearer a neighboring city's survey, which draws them as river at every
+  // shared scale with or without the added channels.
+  expect(rivers).toEqual([
+    "Baltimore 10,-2",
+    "Dhaka -14,18",
+    "NewYork -16,11",
+    "Shenzhen -3,-7",
+  ]);
 });

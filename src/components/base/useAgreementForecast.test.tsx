@@ -1,3 +1,4 @@
+import { createLegacyAgreementGame } from "../../testing/LegacyAgreementFixture";
 import { act, renderHook } from "@testing-library/react";
 import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../../testing/Simulator";
@@ -31,7 +32,7 @@ beforeEach(() => {
   });
 });
 function fixture() {
-  return createGame({ scenarioId: 116, seed: 12345 });
+  return createLegacyAgreementGame({ scenarioId: 116, seed: 12345 });
 }
 function testOffer(game: ReturnType<typeof fixture>) {
   const date = getDateFromMinute(
@@ -164,10 +165,22 @@ it("compares pooled agreements even when uncovered market buying is disabled", (
 
 it("keeps disabled ordinary-market comparisons blocked outside the pooled scenario", () => {
   const game = createGame({ scenarioId: 100, seed: 12345 });
+  // A save from before regional trades: with buying off there is nothing to compare.
+  delete game.regionalContracts;
   game.transmission!.buyingRule = "NONE";
   const view = renderHook(() =>
     useAgreementForecast(game, testOffer(fixture())),
   );
   expect(view.result.current.blocked).toBe("buying");
   expect(mockCreateWorker).not.toHaveBeenCalled();
+});
+
+it("compares regional trades even when market buying is disabled", () => {
+  const game = createGame({ scenarioId: 100, seed: 12345 });
+  game.transmission!.buyingRule = "NONE";
+  const view = renderHook(() =>
+    useAgreementForecast(game, testOffer(fixture())),
+  );
+  expect(view.result.current.blocked).toBeUndefined();
+  expect(mockCreateWorker).toHaveBeenCalledTimes(1);
 });

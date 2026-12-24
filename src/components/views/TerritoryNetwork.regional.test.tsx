@@ -1,9 +1,12 @@
+import * as connections from "../../helpers/TerritoryConnections";
 import { configureStore, createNextState } from "@reduxjs/toolkit";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { useAppSelector } from "../../Store";
 import cardReducer from "../../reducers/Card";
-import gameReducer from "../../reducers/Game";
+import gameReducer, { buildFacility, tickState } from "../../reducers/Game";
+import { YEARS_PER_TICK } from "../../Constants";
+import { regionalMapViews } from "../../helpers/RegionalMap";
 import uiReducer from "../../reducers/UI";
 import { currentTick } from "../../helpers/GameSelectors";
 import { createGame } from "../../testing/Simulator";
@@ -101,10 +104,18 @@ it("shows the home city's demand by use in its inspector", () => {
   ).toBeVisible();
 });
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 it("keeps a facility inspector through updates and closes it when a dam takes its plot", () => {
   const scenario = { scenarioId: 111, seed: 1 };
-  const sharedPlot = "frontier:-2:-1" as const;
+  jest.spyOn(connections, "tileConnectionDuration").mockReturnValue(0);
   const opening = createGame(scenario);
+  currentTick(opening)!.cash = 1e12;
+  const hydroSiteId = "venice-hydro-us";
+  const sharedPlot = regionalMapViews(opening).find(
+    ({ tile }) => tile.hydroSiteId === hydroSiteId,
+  )!.tile.id;
   const game = {
     ...opening,
     facilities: opening.facilities.map((facility) =>
@@ -113,20 +124,21 @@ it("keeps a facility inspector through updates and closes it when a dam takes it
         : facility,
     ),
   };
-  const built = createGame({
-    ...scenario,
-    initialBuild: { name: "Hydro", peakW: 10_000_000, financed: true },
+  const built = gameReducer(
+    opening,
+    buildFacility({
+      facility: { name: "Hydro", fuel: "Hydro", peakW: 10e6, hydroSiteId },
+      financed: true,
+      tileId: sharedPlot,
+    }),
+  );
+  const damBuilt = createNextState(built, (draft) => {
+    draft.facilities.find(
+      (f) => f.hydroSiteId === hydroSiteId,
+    )!.yearsToBuildLeft = YEARS_PER_TICK / 2;
+    tickState(draft);
   });
-  const hydroSiteId = "venice-hydro-us";
-  const damBuilt = {
-    ...built,
-    facilities: built.facilities.map((facility) =>
-      facility.name === "Hydro"
-        ? { ...facility, hydroSiteId, minuteOperational: 0 }
-        : facility,
-    ),
-    commissionedHydroSiteIds: [...game.commissionedHydroSiteIds, hydroSiteId],
-  };
+  expect(damBuilt.commissionedHydroSiteIds).toContain(hydroSiteId);
   const solar = game.facilities.find(({ name }) => name === "Solar")!;
   const actions = {
     onTogglePause: jest.fn(),
@@ -210,7 +222,9 @@ it("shows Connect in an unconnected tile's inspector and starts its construction
   const dialog = screen.getByRole("dialog");
   const connect = within(dialog).getByRole("button", { name: /^Connect \(/ });
   expect(connect).toBeEnabled();
-  expect(within(dialog).getByText(/to connect$/)).toBeVisible();
+  expect(
+    within(dialog).getByText(/3 tiles · 2 months to connect$/),
+  ).toBeVisible();
   fireEvent.click(connect);
   expect(
     await within(screen.getByRole("dialog")).findByText(
@@ -218,7 +232,7 @@ it("shows Connect in an unconnected tile's inspector and starts its construction
     ),
   ).toBeVisible();
   const state = store.getState().game;
-  expect(state.regionalConnections).toHaveLength(1);
+  expect(state.regionalConnections).toHaveLength(3);
   expect(currentTick(state)!.cash).toBeLessThan(cash);
   expect(
     within(screen.getByRole("dialog")).queryByRole("button", {
@@ -238,4 +252,28 @@ it("explains the missing cash instead of letting an unaffordable connection star
   ).toBeDisabled();
   expect(within(dialog).getByText(/more cash needed\./)).toBeVisible();
   expect(store.getState().game.regionalConnections).toBeUndefined();
+});
+
+it("shows a nearby utility's own load and reviews its acquisition before a grid connection", () => {
+  const game = createGame({ scenarioId: 115, seed: 931 });
+  const store = configureStore({
+    reducer: { card: cardReducer, ui: uiReducer, game: () => game },
+  });
+  render(
+    <Provider store={store}>
+      <TerritoryNetwork
+        game={game}
+        onAcquire={jest.fn()}
+        facilityActions={{ onTogglePause: jest.fn(), onSell: jest.fn() }}
+      />
+    </Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Inspect Meerut" }));
+  const city = screen.getByRole("dialog", { name: "Meerut" });
+  expect(within(city).getByText("Customers")).toBeVisible();
+  expect(city).toHaveTextContent(/Peak demand\s*[1-9][\d.,]*\s*[MG]W/);
+  fireEvent.click(within(city).getByRole("button", { name: /^Acquire \(/ }));
+  const review = screen.getByRole("dialog", { name: /Acquire Meerut/ });
+  expect(review).toHaveTextContent(/Connect land/);
+  expect(review).toHaveTextContent(/Operating plants/);
 });

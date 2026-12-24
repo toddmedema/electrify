@@ -48,7 +48,7 @@ it("restores only current completed official bests after a Steam restart and kee
   const result = (patch: Parameters<typeof fakeSavedResult>[0] = {}) =>
     savedRunResult({
       ...fakeSavedResult({
-        scoreVersion: 2,
+        scoreVersion: 3,
         breakdown: { service: 80, financial: 20, environmental: -5 },
         ...patch,
       }),
@@ -57,23 +57,31 @@ it("restores only current completed official bests after a Steam restart and kee
   const results = [
     result({ score: 800 }),
     result({ score: 600 }),
+    result({ score: 9900, scoreVersion: 2 }),
     result({ scenarioId: 108, score: 9000 }),
-    result({ scenarioId: 108, scoreVersion: 3, score: 350 }),
+    result({ scenarioId: 108, scoreVersion: 4, score: 350 }),
     result({
       scenarioId: 108,
-      scoreVersion: 3,
+      scoreVersion: 4,
       score: 9001,
       outcome: "bankrupt",
     }),
-    result({ scenarioId: 111, score: 9100 }),
+    result({ scenarioId: 111, scoreVersion: 2, score: 9100 }),
     result({ score: 9000, outcome: "bankrupt" }),
     result({ score: 9001, outcome: "fired" }),
     result({ score: 9999, scoreVersion: undefined }),
     result({ score: 10000, scoreVersion: 1 }),
-    result({ score: 10001, scenarioId: 999 }),
-    result({ score: 10002, scenarioId: 0 }),
-    result({ score: 700, scenarioId: 117, scenarioName: "Legacy campaign" }),
-    result({ score: 10003, scenarioId: 125 }),
+    result({ score: 10001, scenarioId: 999, scoreVersion: 2 }),
+    result({ score: 10002, scenarioId: 0, scoreVersion: 2 }),
+    result({
+      score: 700,
+      scenarioId: 117,
+      scoreVersion: 4,
+      scenarioName: "Legacy campaign",
+    }),
+    // The campaign's previous season stays off the current board.
+    result({ score: 10004, scenarioId: 117, scenarioName: "Legacy campaign" }),
+    result({ score: 10003, scenarioId: 125, scoreVersion: 2 }),
   ];
   (saveRepository.list as jest.Mock).mockResolvedValue(
     results.map((record, index) => ({
@@ -110,19 +118,19 @@ it("restores only current completed official bests after a Steam restart and kee
     expect(store.getState().user.bests?.["101"]).toBeUndefined();
     expect(competitiveBest(store.getState().user.bests, 108)).toMatchObject({
       score: 350,
-      scoreVersion: 3,
+      scoreVersion: 4,
     });
     expect(competitiveBest(store.getState().user.bests, 111)).toBeUndefined();
     expect(competitiveBest(store.getState().user.bests, 999)).toBeUndefined();
     expect(competitiveBest(store.getState().user.bests, 0)).toBeUndefined();
     expect(competitiveBest(store.getState().user.bests, 117)?.score).toBe(700);
     expect(competitiveBest(store.getState().user.bests, 125)).toBeUndefined();
-    const higher = { scoreVersion: 2, score: 900, difficulty: "CEO", date: 2 };
-    store.dispatch(userDelta({ bests: { "v2:101": higher } }));
+    const higher = { scoreVersion: 3, score: 900, difficulty: "CEO", date: 2 };
+    store.dispatch(userDelta({ bests: { "v3:101": higher } }));
     store.dispatch(
       restoreCompetitiveBests({
         uid,
-        bests: { "v2:101": { ...higher, score: 800 } },
+        bests: { "v3:101": { ...higher, score: 800 } },
       }),
     );
     expect(competitiveBest(store.getState().user.bests, 101)?.score).toBe(900);

@@ -437,7 +437,7 @@ jest.mock("../base/ChartForecastPowerExchange", () => ({
   }) => (
     <div
       role="img"
-      aria-label="Trade inspection"
+      aria-label="Agreements inspection"
       data-chart="power-exchange"
       data-sync-key={syncKey}
       data-points={timeline?.length}
@@ -1393,7 +1393,7 @@ describe("Insights layers", () => {
     }
   });
 
-  it("shows a spinner while the forecast loads and an updating status while it refreshes", () => {
+  it("shows a spinner while the forecast loads and withholds it from a quick refresh", () => {
     const originalWorker = global.Worker;
     let publish: (() => void) | undefined;
     const subscription = jest
@@ -1418,17 +1418,20 @@ describe("Insights layers", () => {
     };
     // The pane's chart help links dispatch into the UI slice; the charts themselves are mocked.
     const store = configureStore({ reducer: { ui: uiReducer } });
-    const pane = (game: GameType) => (
+    const pane = (game: GameType, facilityDragActive = false) => (
       <Provider store={store}>
         <Insights
           game={game}
           selectedFacilityId={null}
-          facilityDragActive={false}
+          facilityDragActive={facilityDragActive}
         />
       </Provider>
     );
+    const render = jest.spyOn(Insights.prototype, "render");
     let view;
     try {
+      // The spinner's reveal delay is wall-clock work; the fake clock runs it by hand.
+      jest.useFakeTimers();
       loadSimData(tutorialGame.location);
       global.Worker = jest.fn() as unknown as typeof Worker;
 
@@ -1452,16 +1455,60 @@ describe("Insights layers", () => {
       ready.mockReturnValue(false);
       view.rerender(pane(rollover));
       expect(toolbar.getByRole("status")).toBe(status);
+      // A quick update never flashes the status: one millisecond short of the delay, and
+      // the toolbar still shows no spinner.
+      act(() => {
+        jest.advanceTimersByTime(499);
+      });
+      expect(status).toBeEmptyDOMElement();
+
+      // At the delay the spinner joins the date on the same row, and the row never
+      // appears or disappears: the status only ever holds the spinner.
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
       expect(status).toHaveTextContent("Updating forecast");
-      expect(within(status).getByText("Updating…")).toBeVisible();
+      expect(
+        within(status).getByRole("progressbar", { hidden: true }),
+      ).toHaveAttribute("aria-hidden", "true");
       expect(screen.queryByText(/Calculating forecast/)).toBeNull();
+
+      // A long update redraws the pane once to show the spinner, not every half second.
+      render.mockClear();
+      // One act per delay, so a re-armed timer would be scheduled and then fire.
+      for (let delay = 0; delay < 4; delay++) {
+        act(() => {
+          jest.advanceTimersByTime(500);
+        });
+      }
+      expect(render).not.toHaveBeenCalled();
 
       ready.mockReturnValue(true);
       act(() => publish?.());
       expect(toolbar.getByRole("status")).toBe(status);
       expect(status).toBeEmptyDOMElement();
+
+      // An update that outlasts the delay during a fleet drag waits for the drop to redraw.
+      const nextMonth = {
+        ...tutorialGame,
+        date: getDateFromMinute(
+          2 * MINUTES_PER_MONTH,
+          tutorialGame.startingYear,
+        ),
+      };
+      ready.mockReturnValue(false);
+      view.rerender(pane(nextMonth));
+      view.rerender(pane(nextMonth, true));
+      render.mockClear();
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(render).not.toHaveBeenCalled();
+      view.rerender(pane(nextMonth));
+      expect(status).toHaveTextContent("Updating forecast");
     } finally {
       if (view) view.unmount();
+      render.mockRestore();
       global.Worker = originalWorker;
       projection.mockRestore();
       ready.mockRestore();
@@ -2277,13 +2324,13 @@ describe("Insights layers", () => {
     renderInsights(100, exchangeGame);
 
     const exchange = screen.getByRole("region", {
-      name: "Trade evidence",
+      name: "Agreements evidence",
     });
     // The reading of what is flowing now stays, but is no longer the whole layer
     expect(within(exchange).getByText("Power flowing")).toBeVisible();
     expect(within(exchange).getByText("Available capacity")).toBeVisible();
     const chart = within(exchange).getByRole("img", {
-      name: "Trade inspection",
+      name: "Agreements inspection",
     });
     expect(chart).toHaveAttribute("data-sync-key", "insights");
     expect(Number(chart.getAttribute("data-points"))).toBeGreaterThan(100);
@@ -2300,17 +2347,17 @@ describe("Insights layers", () => {
     renderInsights(100, exchangeGame);
 
     const expand = screen.getByRole("button", {
-      name: "Expand Trade chart",
+      name: "Expand Agreements chart",
     });
     act(() => expand.focus());
     fireEvent.click(expand);
-    const dialog = screen.getByRole("dialog", { name: "Trade" });
+    const dialog = screen.getByRole("dialog", { name: "Agreements" });
     expect(
-      within(dialog).getByRole("img", { name: "Trade inspection" }),
+      within(dialog).getByRole("img", { name: "Agreements inspection" }),
     ).toHaveAttribute("data-sync-key", "insights-expanded");
     expect(
       within(dialog).getByRole("button", {
-        name: "What is Trade in Insights?",
+        name: "What is Agreements in Insights?",
       }),
     ).toBeVisible();
     fireEvent.keyDown(dialog, { key: "Escape" });
@@ -2686,9 +2733,9 @@ describe("Insights layers", () => {
     renderInsights(100, game);
     await user.click(labelledButton(/Charts/));
 
-    expect(screen.queryByRole("checkbox", { name: "Trade" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Agreements" })).toBeNull();
     expect(
-      screen.queryByRole("heading", { name: "Trade", level: 3 }),
+      screen.queryByRole("heading", { name: "Agreements", level: 3 }),
     ).toBeNull();
   });
 });

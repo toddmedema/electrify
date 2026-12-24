@@ -1,8 +1,8 @@
 import { nextFacilityId } from "../helpers/FacilityIds";
 import {
-  operatingAtOpening,
   regionalMapViews,
   regionalProjectSite,
+  regionalProjectSites,
   regionalTileCoordinates,
 } from "../helpers/RegionalMap";
 import {
@@ -28,14 +28,20 @@ import type { TerritoryId } from "../Types";
 import { currencyForLocation } from "../helpers/Currency";
 import { getLegacyBuildBounds } from "../data/LegacyEra";
 import { gasHeatRate } from "../data/GasPlantVintages";
-import { facilityConstructionReview } from "../helpers/FacilityConstructionReview";
+import {
+  facilityConstructionReview,
+  facilityBuildYears,
+} from "../helpers/FacilityConstructionReview";
 import { isLegacyCampaignScenario } from "../data/LegacyCampaign";
-import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { acquisitionMarketFor } from "../helpers/UtilityMarket";
 import { coalRepowerInProgress } from "../helpers/CoalRepower";
 import { getHydroAvailability, isConventionalHydro } from "../data/HydroSites";
 import { validBuildFacility } from "../helpers/BuildValidation";
 import { defaultDispatchIndex } from "../helpers/DispatchOrder";
-import { startingFacilityStarts } from "../helpers/StartingFacilityStarts";
+import {
+  openingOutput,
+  startingFacilityStarts,
+} from "../helpers/StartingFacilityStarts";
 import { getTimeFromTimeline } from "../helpers/DateTime";
 import {
   facilityCashBack,
@@ -123,7 +129,7 @@ export function applyBuildFacility(
   const territorial = state.multiplayer?.territorial;
   const regionalTileId =
     payload.tileId !== undefined && !territorial ? payload.tileId : undefined;
-  const connection =
+  let connection =
     regionalTileId !== undefined && payload.connectionQuoteKey !== undefined
       ? regionalConnectionQuote(state, regionalTileId)
       : undefined;
@@ -202,6 +208,33 @@ export function applyBuildFacility(
     regionalTileId !== damTileId
   )
     return false;
+  // Catalogue and simulation orders also need a physical site. Shared
+  // regional grids can use an unnamed reservoir for a new dam.
+  let tileId = placement?.tileId ?? regionalTileId ?? damTileId;
+  if (hydro && tileId === undefined) {
+    if (territorial) return false;
+    tileId = regionalProjectSites(regionalMapViews(state), requested).find(
+      (site) =>
+        site.hydroSiteId === hydroSiteId ||
+        (!isSoloRegionalGame(state) && !site.hydroSiteId),
+    )?.id;
+    if (tileId === undefined) return false;
+  }
+  // Direct catalogue and simulation orders also pay for the route. A reviewed
+  // order must carry the exact route the player approved.
+  if (
+    hydro &&
+    isSoloRegionalGame(state) &&
+    tileId !== undefined &&
+    !connection
+  ) {
+    const view = regionalMapViews(state).find((v) => v.tile.id === tileId);
+    if (!view?.owned) {
+      if (payload.reviewKey !== undefined) return false;
+      connection = regionalConnectionQuote(state, tileId);
+      if (!connection) return false;
+    }
+  }
   const built = hydroSiteId ? { ...requested, hydroSiteId } : requested;
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   const { amountDue } = purchaseTerms(
@@ -229,8 +262,11 @@ export function applyBuildFacility(
     return false;
   }
   if (connection) {
-    if (!regionalSite) return false;
-    const tile = regionalSite;
+    const tile =
+      regionalSite ??
+      (tileId &&
+        regionalProjectSite(regionalMapViews(state), requested, tileId, true));
+    if (!tile) return false;
     const review = projectReview(
       state,
       {
@@ -240,7 +276,11 @@ export function applyBuildFacility(
       },
       payload.financed,
     );
-    if (payload.reviewKey !== review.buildKey) return false;
+    if (
+      payload.connectionQuoteKey !== undefined &&
+      payload.reviewKey !== review.buildKey
+    )
+      return false;
     if (
       !purchaseRegionalConnection(state, {
         tileId: connection.tileId,
@@ -264,7 +304,9 @@ export function applyBuildFacility(
   const instant = state.multiplayer?.buildingStartingGrid === true;
   if (claim && territorial) {
     now.cash -= claim.price;
-    territorial.claims.push(multiplayerClaimReceipt(state, claim));
+    territorial.claims.push(
+      ...claim.purchases.map((step) => multiplayerClaimReceipt(state, step)),
+    );
   }
   logGameEvent(
     state,
@@ -275,14 +317,22 @@ export function applyBuildFacility(
       actionTarget: { card: "FACILITIES", view: "FLEET" },
     },
   );
-  state = buildFacilityHelper(state, built, {
-    financed: payload.financed,
-    instant,
-  });
+  state = buildFacilityHelper(
+    state,
+    {
+      ...built,
+      yearsToBuild: instant
+        ? built.yearsToBuild
+        : facilityBuildYears(state, built, tileId),
+    },
+    {
+      financed: payload.financed,
+      instant,
+    },
+  );
   const added = state.facilities.find(({ id }) => !existingIds.has(id));
   if (!added) return false;
-  if (placement || regionalTileId !== undefined || damTileId !== undefined)
-    added.tileId = placement?.tileId ?? regionalTileId ?? damTileId;
+  if (tileId !== undefined) added.tileId = tileId;
   // Book this loan at the quoted rate, then price the next one against the new debt and cash.
   if (payload.financed || claim || connection)
     refreshInterestRate(state, now.cash);
@@ -380,7 +430,7 @@ export function applyCancelFacilityExpansion(
   // Cancellation unwinds the investment. Already emitted construction carbon remains.
   const emitted = expansion.constructionKgco2eEmitted ?? 0;
   recordAcquiredExpansion(
-    utilityMarketFor(state),
+    acquisitionMarketFor(state),
     facility,
     0,
     0,
@@ -404,7 +454,13 @@ export function applyCancelFacilityExpansion(
 
 export function applySellFacility(state: GameType, id: number): boolean {
   const sold = state.facilities.find((g: FacilityOperatingType) => g.id === id);
-  if (!sold || sold.saleRestricted || coalRepowerInProgress(sold)) return false;
+  if (
+    !sold ||
+    sold.saleRestricted ||
+    coalRepowerInProgress(sold) ||
+    sold.upgradeInProgress?.upgrade === "renewal"
+  )
+    return false;
   logGameEvent(
     state,
     sold.yearsToBuildLeft > 0 ? "BUILD" : "SELL",
@@ -425,13 +481,9 @@ export function applySellFacility(state: GameType, id: number): boolean {
   ) {
     const damTile =
       sold.tileId ??
-      (state.multiplayer ||
-      (isSoloRegionalGame(state) &&
-        operatingAtOpening(state.startingMonth, sold))
-        ? regionalMapViews(state).find(
-            ({ operatingFacility }) => operatingFacility?.id === sold.id,
-          )?.tile.id
-        : undefined);
+      regionalMapViews(state).find(
+        ({ operatingFacility }) => operatingFacility?.id === sold.id,
+      )?.tile.id;
     if (damTile && regionalTileCoordinates(damTile))
       (state.retiredRegionalDams ??= []).push({
         siteId: sold.hydroSiteId,
@@ -520,24 +572,6 @@ export function applyReprioritizeFacility(
   });
   state.timeline = reforecastSupply(state);
   return true;
-}
-
-/** A plant that is already online opens at full output; storage and new construction open idle. */
-function openingOutput(
-  g: Pick<
-    FacilityShoppingType,
-    "peakW" | "peakWh" | "minimumStableOutput" | "tracksStarts"
-  >,
-  online: boolean,
-) {
-  const generator = g.peakWh === undefined;
-  const running = online && generator;
-  return {
-    currentW: running ? g.peakW : 0,
-    committed:
-      g.minimumStableOutput !== undefined && generator ? running : undefined,
-    generatingLastRealTick: g.tracksStarts && running,
-  };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { isBuyingRule, isSellingRule } from "../helpers/TradingRules";
 import {
   ownedUtilityConnection,
-  utilityMarketFor,
+  legacyAgreementMarketFor,
 } from "../helpers/UtilityMarket";
 import { corridorsForGame } from "../data/IntertieAccess";
 import { getTimeFromTimeline } from "../helpers/DateTime";
@@ -14,6 +14,7 @@ import { isPeerCorridorId } from "../data/Multiplayer";
 import { reforecastSupply } from "./Forecast";
 import { refreshInterestRate } from "./Finance";
 import { logGameEvent } from "./Notices";
+import { hasMinimumPurchaseCommitment } from "../helpers/RegionalPowerContracts";
 
 export interface BuildTransmissionLineAction {
   corridorId: string;
@@ -55,7 +56,7 @@ export function applyBuildTransmissionLine(
   state: GameType,
   payload: Partial<BuildTransmissionLineAction>,
 ): boolean {
-  if (utilityMarketFor(state)) return false;
+  if (legacyAgreementMarketFor(state)) return false;
   if (typeof payload.corridorId !== "string") return false;
   const corridor = corridorsForGame(state).find(
     ({ id }) => id === payload.corridorId,
@@ -130,7 +131,7 @@ export function applyCancelTransmissionLine(
   state: GameType,
   id: number,
 ): boolean {
-  if (utilityMarketFor(state)) return false;
+  if (legacyAgreementMarketFor(state)) return false;
   const line = state.transmission?.lines.find((item) => item.id === id);
   const now = getTimeFromTimeline(state.date.minute, state.timeline);
   if (
@@ -157,12 +158,13 @@ export function applyTogglePauseTransmissionLine(
   state: GameType,
   id: number,
 ): boolean {
-  if (utilityMarketFor(state)) return false;
+  if (legacyAgreementMarketFor(state)) return false;
   const line = state.transmission?.lines.find((item) => item.id === id);
   if (
     !line ||
     ownedUtilityConnection(state, line.corridorId) ||
-    line.yearsToBuildLeft > 0
+    line.yearsToBuildLeft > 0 ||
+    (!line.paused && hasMinimumPurchaseCommitment(state, line.corridorId))
   )
     return false;
   const before = line.paused ? "paused" : "operating";

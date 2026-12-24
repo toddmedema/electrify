@@ -95,7 +95,9 @@ export function TerritoryTilePurchasesProvider({
         message: "This site is no longer available.",
       };
     }
-    const tileIds = [tileId];
+    const tileIds: TerritoryTileId[] = quote.purchases.map(
+      (step) => step.tileId,
+    );
     if (
       [...pending.current.values()].some((entry) =>
         entry.tileIds.some((id) => tileIds.includes(id)),

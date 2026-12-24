@@ -55,7 +55,7 @@ function aVictory(overrides: Partial<VictoryType> = {}): VictoryType {
     scenarioName: "Deregulation",
     difficulty: "CEO",
     score: 812,
-    scoreVersion: 2,
+    scoreVersion: 3,
     breakdown: { supply: 800, emissions: 30, blackouts: -18 },
     ranked: true,
     outcome: "completed",
@@ -84,10 +84,14 @@ beforeEach(() => {
 });
 
 describe("VictoryDialog", () => {
-  it.each([108, 111])(
+  it.each([
+    [108, 3],
+    [111, 2],
+    [115, 2],
+  ])(
     "keeps historical scenario %i scores visible without current standings",
-    (scenarioId) => {
-      renderDialog({ victory: aVictory({ scenarioId, scoreVersion: 2 }) });
+    (scenarioId, scoreVersion) => {
+      renderDialog({ victory: aVictory({ scenarioId, scoreVersion }) });
       expect(screen.getByLabelText("Final score 812 points")).toBeVisible();
       expect(
         screen.queryByRole("region", { name: "Result leaderboard" }),
@@ -96,10 +100,10 @@ describe("VictoryDialog", () => {
     },
   );
 
-  it("shows guests a current v3 board", () => {
+  it("shows guests a current v4 board", () => {
     renderDialog({
       loggedIn: false,
-      victory: aVictory({ scenarioId: 108, scoreVersion: 3, ranked: false }),
+      victory: aVictory({ scenarioId: 108, scoreVersion: 4, ranked: false }),
     });
     expect(
       screen.getByRole("region", { name: "Result leaderboard" }),
@@ -107,7 +111,11 @@ describe("VictoryDialog", () => {
   });
   it("shows the completed campaign's leaderboard and personal best", () => {
     renderDialog({
-      victory: aVictory({ scenarioId: 117, scenarioName: "Legacy campaign" }),
+      victory: aVictory({
+        scenarioId: 117,
+        scoreVersion: 4,
+        scenarioName: "Legacy campaign",
+      }),
     });
     expect(
       screen.getByRole("region", { name: "Result leaderboard" }),

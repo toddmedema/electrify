@@ -589,15 +589,14 @@ export function validScenarioRuleState(game: GameType): boolean {
       return false;
   }
   for (const event of definitions) {
-    // Saves from before Mission 6 gained this event have no activation to validate.
-    // An in-progress August picks up the rule on load, after its last played frame.
-    const predatesHeatWave =
+    // The forecasting tutorial restores this activation on resume.
+    const predatesEvent =
       event.key === FORECASTING_HEAT_WAVE_KEY &&
       !game.worldEvents.checkedKeys.includes(event.key) &&
       !game.reportedEventKeys.includes(event.key);
     if (
       !game.storyEffectsDisabled &&
-      !predatesHeatWave &&
+      !predatesEvent &&
       event.startMonth <= game.date.monthsElapsed &&
       !(
         rules.namespace.kind === "official" &&

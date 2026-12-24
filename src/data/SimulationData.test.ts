@@ -4,8 +4,8 @@ import { LOCATIONS } from "../Constants";
 import {
   PHYSICAL_SHARED_WATER_PATH,
   PHYSICAL_SOLO_WATER_PATH,
-  PHYSICAL_WATER_ASSET_PATHS,
 } from "./PhysicalSoloWaterAsset";
+import { REGIONAL_ASSET_PATHS, NEIGHBOR_CITIES_PATH } from "./RegionalAssets";
 import { loadSimulationData } from "./SimulationData";
 import { getRecordedWeatherRows, hasWeather } from "./Weather";
 
@@ -68,6 +68,7 @@ const sharedV6 = { version: 1, scale: 500, buckets: { "0,0": "Ag==" } };
 const atlasResponses: Record<string, unknown> = {
   [PHYSICAL_SOLO_WATER_PATH]: soloV5,
   [PHYSICAL_SHARED_WATER_PATH]: sharedV6,
+  [NEIGHBOR_CITIES_PATH]: { SF: [37.8, -122.4, []] },
 };
 const response = (value: unknown) =>
   ({
@@ -98,28 +99,28 @@ it("coalesces current atlas downloads and retries only the failed one", async ()
       data = require("./PhysicalSoloWaterAsset");
     });
     const results = await Promise.allSettled([
-      load.loadPhysicalWater(),
-      load.loadPhysicalWater(),
+      load.loadRegionalAssets(),
+      load.loadRegionalAssets(),
     ]);
     expect(results.map(({ status }) => status)).toEqual([
       "rejected",
       "rejected",
     ]);
     expect(fetchAtlas.mock.calls.map(([url]) => url)).toEqual(
-      PHYSICAL_WATER_ASSET_PATHS,
+      REGIONAL_ASSET_PATHS,
     );
     expect(data.physicalSharedWater().buckets).toEqual(sharedV6.buckets);
     expect(() => data.physicalSoloWaterRegions()).toThrow("has not loaded");
 
     failed = false;
-    await load.loadPhysicalWater();
-    await load.loadPhysicalWater();
+    await load.loadRegionalAssets();
+    await load.loadRegionalAssets();
     expect(
       fetchAtlas.mock.calls.filter(
         ([url]) => url === PHYSICAL_SHARED_WATER_PATH,
       ),
     ).toHaveLength(1);
-    expect(fetchAtlas).toHaveBeenCalledTimes(3);
+    expect(fetchAtlas).toHaveBeenCalledTimes(4);
     expect(fetchAtlas).toHaveBeenLastCalledWith(PHYSICAL_SOLO_WATER_PATH, {
       integrity: expect.stringMatching(/^sha256-/),
       mode: "same-origin",
@@ -172,7 +173,7 @@ it("leaves a truncated shared atlas retryable without reloading the solo atlas",
       load = require("./SimulationData");
       data = require("./PhysicalSoloWaterAsset");
     });
-    await expect(load.loadPhysicalWater()).rejects.toThrow(
+    await expect(load.loadRegionalAssets()).rejects.toThrow(
       /shared regional water/i,
     );
     expect(data.hasPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH)).toBe(false);
@@ -180,16 +181,16 @@ it("leaves a truncated shared atlas retryable without reloading the solo atlas",
 
     // Complete header, then a lake whose last coordinate is missing.
     packed = Buffer.from([2, 1, 1, 0, 3, 0, 0, 2, 0, 0]).toString("base64");
-    await expect(load.loadPhysicalWater()).rejects.toThrow(
+    await expect(load.loadRegionalAssets()).rejects.toThrow(
       /shared regional water/i,
     );
     expect(data.hasPhysicalWaterAsset(PHYSICAL_SHARED_WATER_PATH)).toBe(false);
 
     packed = sharedV6.buckets["0,0"];
-    await load.loadPhysicalWater();
+    await load.loadRegionalAssets();
     expect(data.physicalSharedWater().buckets).toEqual(sharedV6.buckets);
     expect(fetchAtlas.mock.calls.map(([url]) => url)).toEqual([
-      ...PHYSICAL_WATER_ASSET_PATHS,
+      ...REGIONAL_ASSET_PATHS,
       PHYSICAL_SHARED_WATER_PATH,
       PHYSICAL_SHARED_WATER_PATH,
     ]);
@@ -219,11 +220,50 @@ it("revalidates a same-URL HTTP cache entry when retrying stale atlas bytes", as
     jest.isolateModules(() => {
       load = require("./SimulationData");
     });
-    await expect(load.loadPhysicalWater()).rejects.toBe(stale);
-    await expect(load.loadPhysicalWater()).resolves.toBeUndefined();
+    await expect(load.loadRegionalAssets()).rejects.toBe(stale);
+    await expect(load.loadRegionalAssets()).resolves.toBeUndefined();
     expect(
       fetchAtlas.mock.calls.filter(([url]) => url === stalePath),
     ).toHaveLength(2);
+  } finally {
+    global.fetch = original;
+  }
+});
+
+it("does not publish a partial city catalog and retries only its verified download", async () => {
+  const original = global.fetch;
+  let broken = true;
+  const fetchAtlas = jest.fn(async (url: RequestInfo | URL) =>
+    response(
+      broken && url === NEIGHBOR_CITIES_PATH
+        ? { SF: [37.8, -122.4, []], Delhi: [28.6, 77.2, [[1271951]]] }
+        : atlasResponses[String(url)],
+    ),
+  );
+  global.fetch = fetchAtlas;
+  try {
+    let load!: typeof import("./SimulationData");
+    let cities!: typeof import("../helpers/NeighborCities");
+    jest.isolateModules(() => {
+      load = require("./SimulationData");
+      cities = require("../helpers/NeighborCities");
+    });
+    await expect(load.loadRegionalAssets()).rejects.toThrow(
+      "Invalid neighbor city",
+    );
+    expect(cities.hasNeighborCities()).toBe(false);
+    broken = false;
+    await load.loadRegionalAssets();
+    expect(cities.hasNeighborCities()).toBe(true);
+    expect(fetchAtlas.mock.calls.map(([url]) => url)).toEqual([
+      ...REGIONAL_ASSET_PATHS,
+      NEIGHBOR_CITIES_PATH,
+    ]);
+    expect(fetchAtlas).toHaveBeenLastCalledWith(NEIGHBOR_CITIES_PATH, {
+      integrity: expect.stringMatching(/^sha256-/),
+      mode: "same-origin",
+      cache: "no-cache",
+    });
   } finally {
     global.fetch = original;
   }

@@ -87,10 +87,11 @@ simulation data independently under an already-published build.
 ## Competitive leaderboard seasons
 
 Web and Steam select a score season per scenario and difficulty, independent
-of app, save, or simulation versions. Heatwave + Drought (108) and Wildfire
-Emergency (111) use version 3 for their revised lifetime-rate targets. Across
-the Valley (116) uses version 3 for its new starting fleet. Other ranked
-missions currently keep version 2. Both versions combine separately
+of app, save, or simulation versions. Municipal acquisitions advance Heatwave + Drought (108) to version 4 and
+100–107, 110, 113–115, 117 and 126 to version 3. Wildfire Emergency (111)
+and Across the Valley (116) retain version 3. Other ranked missions retain
+their existing seasons. Legacy (117) advances again to version 4 with the
+term-based formula when the publisher opens `117-v4`. These versions combine separately
 rounded supply and blackout points into Service, omit investor customer points,
 and rank only completed missions.
 
@@ -106,7 +107,12 @@ the Firestore rollout with client activation. Update `supportedFormula` in
 for denied early writes and successful eligible writes at activation, then run
 `npm run test:rules`.
 Deploy and verify the rule before activating the season in the client. The
-deployed rule must keep the board closed until the agreed opening.
+deployed rule must keep the board closed until the agreed opening. The
+municipal seasons share an immutable release marker, separate from Valley.
+Production deployment validates Firebase first and opens the marker only after
+verifying the published web entry and metadata match the build. The durable
+score queue retains submissions during this short release gap. Do not publish
+the Steam build until the corresponding live validator and marker are verified.
 
 In the client, advance only the scenario’s entry in `newerSeasons` in
 `src/helpers/ScoreSeason.js`. Use consecutive versions because completed saves

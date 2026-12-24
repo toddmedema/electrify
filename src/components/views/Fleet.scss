@@ -327,6 +327,15 @@
     display: inline;
   }
 }
+// A retrofit's limit and time left don't fit beside the output reading in a phone row.
+@container (max-width: 339px) {
+  .facilityDisclosure .facilityStatusLong.facilityStatusRenewal {
+    display: none;
+  }
+  .facilityDisclosure .facilityStatusRenewal + .facilityStatusShort {
+    display: inline;
+  }
+}
 // A narrow fleet row has room for the build percentage or remaining time on each line.
 @container (max-width: 199px) {
   .facilityDisclosure

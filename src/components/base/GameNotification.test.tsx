@@ -56,6 +56,7 @@ const notices = ["Wind", "Solar", "Coal", "Nuclear"].map((name) => ({
   open: true,
   message: `Event for ${name}`,
   actionLabel: name === "Nuclear" ? undefined : "View events",
+  actionPlacement: "view" as const,
   timeout: 6000,
   group: name,
 }));
@@ -199,43 +200,52 @@ it("announces routine guidance politely", () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-it.each(["Show on map", "View event", "View blackouts"])(
-  "shows an eye for %s",
-  (actionLabel) => {
-    const view = render(
-      <NoticeStack
-        notices={[
-          {
-            open: true,
-            message: "Event for Wind",
-            actionLabel,
-            timeout: 6000,
-            group: "wind",
-          },
-        ]}
-      />,
-    );
-    try {
-      const link = screen.getByRole("button", { name: actionLabel });
-      expect(link).toHaveAccessibleDescription("Event for Wind");
-      expect(screen.queryByText(actionLabel)).toBeNull();
-      const glyph = within(link).getByText("", {
-        selector: 'svg[aria-hidden="true"]',
-      });
-      expect(glyph).toBeVisible();
-      render(<EyeIcon data-testid="reference-eye" />);
-      expect(glyph.innerHTML).toBe(
-        screen.getByTestId("reference-eye").innerHTML,
-      );
-    } finally {
-      view.unmount();
-    }
-  },
-);
+it.each([
+  "Show on map",
+  "View event",
+  "View blackouts",
+  "View events",
+  "Events",
+  "Show in Fleet",
+])("shows an eye for %s", (actionLabel) => {
+  const view = render(
+    <NoticeStack
+      notices={[
+        {
+          open: true,
+          message: "Event for Wind",
+          actionLabel,
+          actionPlacement: "view",
+          timeout: 6000,
+          group: "wind",
+        },
+      ]}
+    />,
+  );
+  try {
+    const link = screen.getByRole("button", { name: actionLabel });
+    expect(link).toHaveAccessibleDescription("Event for Wind");
+    expect(screen.queryByText(actionLabel)).toBeNull();
+    const glyph = within(link).getByText("", {
+      selector: 'svg[aria-hidden="true"]',
+    });
+    expect(glyph).toBeVisible();
+    render(<EyeIcon data-testid="reference-eye" />);
+    expect(glyph.innerHTML).toBe(screen.getByTestId("reference-eye").innerHTML);
+    fireEvent.click(screen.getByText("Event for Wind"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
 
 it("keeps other action labels as visible text", () => {
   const view = render(
-    <NoticeStack notices={[{ ...notices[0], actionLabel: "Retry" }]} />,
+    <NoticeStack
+      notices={[
+        { ...notices[0], actionLabel: "Retry", actionPlacement: undefined },
+      ]}
+    />,
   );
   try {
     const link = screen.getByRole("button", { name: "Retry" });

@@ -142,7 +142,9 @@ test("the packaged mod parser loads, validates and digests without checkout depe
     for (const scoreVersion of [undefined, 2])
       assert.equal(validateScore({ ...advanced, scoreVersion }).scoreVersion, scoreVersion);
     assert.throws(() => validateScore({ ...advanced, scoreVersion: 4 }), /Invalid leaderboard/);
-    assert.throws(() => validateScore({ ...score, scenarioId: 101 }), /Invalid leaderboard/);
+    assert.deepEqual(validateScore({...score, scenarioId: 101}), {...score, scenarioId: 101});
+    assert.deepEqual(validateScore({...score, scenarioId: 108, scoreVersion: 4}), {...score, scenarioId: 108, scoreVersion: 4});
+    assert.throws(() => validateScore({ ...score, scenarioId: 101, scoreVersion: 4 }), /Invalid leaderboard/);
     const { LocalCoopSaveStore } = require("./electron/local-coop-storage.cjs");
     assert.equal(typeof LocalCoopSaveStore, "function");
     const codec = require("./electron/coop-codec.cjs");

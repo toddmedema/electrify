@@ -4,6 +4,7 @@ import { createNextState } from "@reduxjs/toolkit";
 import { hexRadius, REGIONAL_MAP_RADIUS } from "../data/RegionalGeography";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../data/Scenarios";
 import { LEGACY_SCENARIOS } from "../data/LegacyCampaign";
+import { guidedMapViews } from "../data/TutorialMap";
 import { getBuildFacilityQuote } from "../data/Facilities";
 import gameReducer, { buildFacility, tickState } from "../reducers/Game";
 import { acquireTile } from "../reducers/GameActions";
@@ -11,7 +12,7 @@ import { createGame } from "../testing/Simulator";
 import { getSimLocation } from "../testing/SimData";
 import type { GameType, LocationType, ScenarioType } from "../Types";
 import { YEARS_PER_TICK } from "../Constants";
-import { getDateFromMinute } from "./DateTime";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
 import {
   AWAITING_TILE_CONNECTION,
   facilityBuildConnectionMinute,
@@ -88,6 +89,18 @@ describe("connecting tiles in every scenario", () => {
       expect(bought).not.toBe(game);
       expect(ownsMapTile(bought, quote.tileId)).toBe(true);
       expect(currentTick(bought)!.cash).toBeCloseTo(cash - quote.price, 2);
+    },
+  );
+
+  it.each(everyScenario.filter(({ guidedMap }) => guidedMap))(
+    "prices $name's compact lesson map when a route leaves the view",
+    (scenario) => {
+      const game = richGame(createGame({ scenarioId: scenario.id, scenario }));
+      const board = regionalMapViews(game);
+      const shown = guidedMapViews(board);
+      const full = regionalConnectionQuotes(game, board);
+      for (const [tileId, quote] of regionalConnectionQuotes(game, shown))
+        expect(quote).toEqual(full.get(tileId));
     },
   );
 
@@ -213,7 +226,8 @@ describe("connecting tiles in every scenario", () => {
       const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
       const views = regionalMapViews(game);
       const adjacent = views.find(
-        ({ tile, connectable }) => connectable && tile.terrain === "plains",
+        ({ tile, route }) =>
+          route?.tileIds.length === 1 && tile.terrain === "plains",
       )!;
       const connection = regionalConnectionQuotes(game, views).get(
         adjacent.tile.id,
@@ -272,6 +286,53 @@ describe("connecting tiles in every scenario", () => {
       );
     },
   );
+
+  it("buys the shortest route with the plant and charges every segment for one shared construction interval", () => {
+    const game = richGame(createGame({ scenarioId: 115, seed: 12345 }));
+    const id = "frontier:-5:1";
+    const project = { name: "Solar", fuel: "Sun", peakW: 1e6 } as const;
+    const sites = projectMapSites(game, project, regionalMapViews(game));
+    const site = sites.get(id);
+    expect(site?.facility.name).toBe("Solar");
+    const route = regionalConnectionQuotes(game).get(id)!;
+    expect(route.purchases).toHaveLength(2);
+    expect(route.purchases[1].tileId).toBe(id);
+    expect(route.price).toBe(
+      route.purchases[0].price + route.purchases[1].price,
+    );
+    expect(projectSiteQuote(game, project, id)).toEqual(site);
+    const review = projectReview(game, site!, false);
+    const action = buildFacility({
+      facility: site!.facility,
+      financed: false,
+      tileId: id,
+      reviewKey: review.buildKey,
+      connectionQuoteKey: route.quoteKey,
+    });
+    const short = withCash(game, review.required - 1);
+    expect(gameReducer(short, action)).toBe(short);
+    const built = gameReducer(game, action);
+    expect(built.regionalConnections).toEqual(
+      route.purchases.map((p) => ({ ...p, minute: game.date.minute })),
+    );
+    expect(currentTick(built)!.cash).toBeCloseTo(
+      currentTick(game)!.cash - site!.facility.buildCost - route.price,
+      2,
+    );
+    const plant = built.facilities.find((f) => f.tileId === id)!;
+    expect(plant.yearsToBuildLeft).toBeCloseTo(
+      site!.facility.yearsToBuild + route.buildMonths / 12,
+    );
+    expect(
+      parseSave(JSON.parse(JSON.stringify(serializeSave(built))))?.game
+        .regionalConnections,
+    ).toEqual(built.regionalConnections);
+    const changed = buy(
+      game,
+      regionalConnectionQuotes(game).get(route.purchases[0].tileId)!,
+    );
+    expect(gameReducer(changed, action)).toBe(changed);
+  });
 
   it("waits for an unfinished regional connection before commissioning the facility", () => {
     const { game } = losAngeles();
@@ -441,8 +502,10 @@ describe("connecting tiles in every scenario", () => {
       ...regionalConnectionQuotes(bought, regionalMapViews(bought)).values(),
     ].find(
       (offer) =>
-        !regionalConnectionQuotes(game).has(offer.tileId) &&
-        offer.connectionMinute >= quote.connectionMinute,
+        offer.purchases.length === 1 &&
+        regionalConnectionQuotes(game).get(offer.tileId)?.purchases.length ===
+          2 &&
+        offer.connectionMinute === quote.connectionMinute,
     );
     expect(next).toBeDefined();
     const chained = buy(bought, next!);
@@ -549,7 +612,7 @@ describe("connecting tiles in every scenario", () => {
     expect(placements(views)).toEqual(placements(regionalMapViews(game)));
   });
 
-  it("rejects stale quotes, duplicates, thin cash and tiles that are not adjacent", () => {
+  it("rejects stale quotes, duplicates, thin cash and blocked tiles", () => {
     const { game, quote } = losAngeles();
     expect(buy(game, { ...quote, quoteKey: "stale" })).toBe(game);
     expect(
@@ -564,7 +627,7 @@ describe("connecting tiles in every scenario", () => {
     )!;
     expect(mapConnectionQuote(game, distant.tile.id)).toBeUndefined();
     expect(unavailableMapConnectionReason(game, distant)).toMatch(
-      /adjacent tile first|cannot be connected/,
+      /route|cannot be connected/,
     );
     const blockedWater = views.find(
       ({ tile }) => tile.terrain === "ocean" || tile.terrain === "lake",
@@ -590,10 +653,7 @@ describe("connecting tiles in every scenario", () => {
     const further = regionalMapViews(game).find(
       ({ tile }) => tile.id === "frontier:2:-4",
     )!;
-    expect(further.connectable).toBeFalsy();
-    expect(unavailableMapConnectionReason(game, further)).toBe(
-      "Connect an adjacent tile first.",
-    );
+    expect(further.route?.tileIds).toHaveLength(2);
     const quote = mapConnectionQuote(game, before.tile.id)!;
     expect(quote.price).toBeGreaterThan(0);
     const bought = buy(game, quote);
@@ -603,74 +663,91 @@ describe("connecting tiles in every scenario", () => {
       buildSite: false,
     });
     expect(after.find(({ tile }) => tile.id === further.tile.id)).toMatchObject(
-      { connectable: true, buildSite: false },
+      {
+        connectable: true,
+        buildSite: false,
+        route: { tileIds: [further.tile.id] },
+      },
     );
   });
 
-  it("connects a single lake in Managua, restores it and blocks a larger lake", () => {
-    const pond = "frontier:1:2";
-    const game = richGame(
-      createGame({
+  // Municipal fleet sites and the two outlying spare plots change opening wires.
+  // Use a seed with the same unconnected pond in each generation of the layout.
+  it.each([
+    { seed: 4, municipalUtilities: undefined },
+    { seed: 11, municipalUtilities: true as const },
+  ])(
+    "connects a single lake in Managua, restores it and blocks a larger lake (seed $seed)",
+    ({ seed, municipalUtilities }) => {
+      const pond = "frontier:1:2";
+      const opening = createGame({
         scenarioId: DEFAULT_CUSTOM_SCENARIO.id,
         scenario: {
           ...DEFAULT_CUSTOM_SCENARIO,
           locationId: "Managua",
           location: getSimLocation("Managua"),
         },
-        seed: 4,
-      }),
-    );
-    const views = regionalMapViews(game);
-    const view = views.find(({ tile }) => tile.id === pond)!;
-    expect(view).toMatchObject({
-      tile: { terrain: "lake" },
-      buildSite: false,
-    });
-    const quote = mapConnectionQuote(game, pond);
-    expect(quote?.tileId).toBe(pond);
-    const bought = buy(game, quote!);
-    expect(validTerritoryNetwork(bought)).toBe(true);
-    expect(validTerritoryPurchasePrices(bought)).toBe(true);
-    expect(
-      regionalMapViews(bought).find(({ tile }) => tile.id === pond),
-    ).toMatchObject({
-      tile: { terrain: "lake" },
-      owned: true,
-      buildSite: false,
-    });
-    const large = views.find(
-      ({ tile }) =>
-        tile.id !== pond &&
-        tile.terrain === "lake" &&
-        views.some(
-          ({ tile: other }) =>
-            other.terrain === "lake" &&
-            HEX_NEIGHBORS.some(
-              ([dq, dr]) => other.q === tile.q + dq && other.r === tile.r + dr,
-            ),
-        ),
-    )!;
-    expect(large).toBeDefined();
-    expect(mapConnectionQuote(game, large.tile.id)).toBeUndefined();
-    expect(unavailableMapConnectionReason(game, large)).toBe(
-      "This tile cannot be connected.",
-    );
-    const rejected = {
-      ...bought,
-      regionalConnections: [
-        {
-          ...bought.regionalConnections![0],
-          tileId: large.tile.id,
-          connectionDistance: Math.max(
-            Math.abs(large.tile.q),
-            Math.abs(large.tile.r),
-            Math.abs(large.tile.q + large.tile.r),
+        seed,
+      });
+      const game = richGame({
+        ...opening,
+        municipalUtilities: municipalUtilities
+          ? opening.municipalUtilities
+          : undefined,
+      });
+      const views = regionalMapViews(game);
+      const view = views.find(({ tile }) => tile.id === pond)!;
+      expect(view).toMatchObject({
+        tile: { terrain: "lake" },
+        buildSite: false,
+      });
+      const quote = mapConnectionQuote(game, pond);
+      expect(quote?.tileId).toBe(pond);
+      const bought = buy(game, quote!);
+      expect(validTerritoryNetwork(bought)).toBe(true);
+      expect(validTerritoryPurchasePrices(bought)).toBe(true);
+      expect(
+        regionalMapViews(bought).find(({ tile }) => tile.id === pond),
+      ).toMatchObject({
+        tile: { terrain: "lake" },
+        owned: true,
+        buildSite: false,
+      });
+      const large = views.find(
+        ({ tile }) =>
+          tile.id !== pond &&
+          tile.terrain === "lake" &&
+          views.some(
+            ({ tile: other }) =>
+              other.terrain === "lake" &&
+              HEX_NEIGHBORS.some(
+                ([dq, dr]) =>
+                  other.q === tile.q + dq && other.r === tile.r + dr,
+              ),
           ),
-        },
-      ],
-    } as GameType;
-    expect(validTerritoryNetwork(rejected)).toBe(false);
-  });
+      )!;
+      expect(large).toBeDefined();
+      expect(mapConnectionQuote(game, large.tile.id)).toBeUndefined();
+      expect(unavailableMapConnectionReason(game, large)).toBe(
+        "This tile cannot be connected.",
+      );
+      const rejected = {
+        ...bought,
+        regionalConnections: [
+          {
+            ...bought.regionalConnections![0],
+            tileId: large.tile.id,
+            connectionDistance: Math.max(
+              Math.abs(large.tile.q),
+              Math.abs(large.tile.r),
+              Math.abs(large.tile.q + large.tile.r),
+            ),
+          },
+        ],
+      } as GameType;
+      expect(validTerritoryNetwork(rejected)).toBe(false);
+    },
+  );
 
   it("keeps wired land that older saves derive from the fleet", () => {
     const game = createGame({ scenarioId: 111, seed: 4 });
@@ -698,6 +775,34 @@ describe("connecting tiles in every scenario", () => {
 });
 
 describe("regional connection receipts in saved games", () => {
+  it("keeps the original line price when a Legacy company reaches the regional era", () => {
+    const game = richGame(createGame({ scenarioId: 117, seed: 611 }));
+    const quote = [...regionalConnectionQuotes(game).values()][0];
+    const bought = buy(game, quote);
+    expect(quote.price).toBeGreaterThan(0);
+    expect(currentTick(bought)!.cash).toBeCloseTo(
+      currentTick(game)!.cash - quote.price,
+      2,
+    );
+    const later = {
+      ...bought,
+      date: getDateFromMinute(
+        (1942 - game.startingYear) * 12 * MINUTES_PER_MONTH,
+        game.startingYear,
+      ),
+    };
+    expect(validTerritoryPurchasePrices(later)).toBe(true);
+    expect(
+      validTerritoryPurchasePrices({
+        ...later,
+        regionalConnections: bought.regionalConnections!.map((receipt) => ({
+          ...receipt,
+          price: receipt.price * 2,
+        })),
+      }),
+    ).toBe(false);
+  });
+
   it("rejects a null receipt before projecting the regional map", () => {
     const { game, quote } = losAngeles();
     const bought = buy(game, quote);

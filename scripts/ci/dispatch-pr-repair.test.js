@@ -7,7 +7,11 @@ const {
 } = require("./dispatch-pr-repair");
 const { dispatchState } = require("./pr-repair-state");
 const { repairAuthorization } = require("./pr-repair-authorization");
-const { githubPullRequest } = require("./pr-repair-delivery");
+const {
+  delivery,
+  githubPullRequest,
+  RepairBaseGoneError,
+} = require("./pr-repair-delivery");
 const { ciBaselineReader } = require("./pr-repair-evidence");
 
 const safetyHelper = {
@@ -154,12 +158,20 @@ function fixture({
                   phase: "final_answer",
                   status: "completed",
                   content: [
-                    { type: "output_text", text: JSON.stringify(checkpoint) },
+                    {
+                      type: "output_text",
+                      text: JSON.stringify(
+                        typeof checkpoint === "function"
+                          ? checkpoint(url.pathname)
+                          : checkpoint,
+                      ),
+                    },
                   ],
                 },
               ]
             : [],
         };
+      case "/agents/sessions/sess_test2/artifacts":
       case "/agents/sessions/sess_test1/artifacts":
         return {
           data: bundle
@@ -173,6 +185,7 @@ function fixture({
               ]
             : [],
         };
+      case "/agents/sessions/sess_test2/artifacts/artifact_test/content":
       case "/agents/sessions/sess_test1/artifacts/artifact_test/content":
         assert.equal(options.binary, true);
         return bundle;
@@ -411,6 +424,32 @@ test("temporary PR read failure releases only the new pre-push delivery claim", 
     3,
     "the old attempt is not automatically replayed",
   );
+  assert.equal(posts.length, 1);
+});
+
+test("a PR eligibility rejection before push releases the delivery claim", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, posts, sessions, state } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  const repository = "toddmedema/electrify";
+  const deliver = delivery(repository, async () => ({
+    number: record.pr,
+    state: "open",
+    draft: true,
+  }));
+  await assert.rejects(dispatch({ deliver }), /PR is ineligible/);
+  assert.equal((await state.read(record.pr)).deliveryAttempt, undefined);
+
+  await dispatch();
+  assert.equal((await state.read(record.pr)).lastDelivered, commit);
   assert.equal(posts.length, 1);
 });
 
@@ -1117,10 +1156,12 @@ test("a review write outage does not repeat an already verified push", async () 
   assert.equal((await state.read(record.pr)).pendingReview, null);
 });
 
-test("a stale validated bundle is rebuilt for the new base without delivering it", async () => {
-  const { dispatch, posts, sessions, deliveries, logs } = fixture({
-    checkpoint: { status: "validated", commit: "c".repeat(40) },
-    bundle: Buffer.from("bundle bytes"),
+test("a validated bundle is still delivered after the base branch advances", async () => {
+  const commit = "c".repeat(40);
+  const bundle = Buffer.from("bundle bytes");
+  const { dispatch, posts, sessions, deliveries, state } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle,
   });
   await dispatch();
   sessions.push({
@@ -1128,22 +1169,13 @@ test("a stale validated bundle is rebuilt for the new base without delivering it
     status: "idle",
     metadata: posts[0].body.metadata,
   });
-  const base = "d".repeat(40);
-  await dispatch({ records: [{ ...record, base }] });
-  assert.deepEqual(deliveries, []);
-  assert.equal(posts.length, 2);
-  assert.match(
-    logs.join("\n"),
-    /Validated commit c{40} remains in sess_test1.*base advanced/,
-  );
-  assert.equal(posts[1].body.metadata.base, base);
-  assert.equal(JSON.parse(posts[1].body.input).headAttempt, 2);
-  await dispatch({ records: [{ ...record, base }] });
-  assert.equal(
-    posts.length,
-    2,
-    "a repeat wake must not create another session",
-  );
+  await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
+  // The writer gets the base the repair was built on and checks the branch still has it.
+  assert.deepEqual(deliveries, [
+    { pr: record.pr, head: record.head, base: record.base, commit, bundle },
+  ]);
+  assert.equal(posts.length, 1, "base movement alone buys no second session");
+  assert.equal((await state.read(record.pr)).lastDelivered, commit);
 });
 
 test("a validated candidate matching master is delivered even at the head attempt cap", async () => {
@@ -1164,9 +1196,36 @@ test("a validated candidate matching master is delivered even at the head attemp
   );
 });
 
-test("a capped snapshot still reports its latest validated commit on a stale base", async () => {
+test("a candidate whose base was rewritten is repaired again, not stranded", async () => {
+  const { dispatch, posts, sessions, logs } = fixture({
+    checkpoint: { status: "validated", commit: "c".repeat(40) },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  sessions.push({
+    id: "sess_test1",
+    status: "idle",
+    metadata: posts[0].body.metadata,
+  });
+  const base = "d".repeat(40);
+  const rewritten = async () => {
+    throw new RepairBaseGoneError();
+  };
+  // The first wake still has the old digest when the writer sees the rewrite.
+  await dispatch({ deliver: rewritten });
+  assert.equal(posts.length, 1);
+  await dispatch({
+    records: [{ ...record, base }],
+    deliver: rewritten,
+  });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.base, base);
+  assert.match(logs.join("\n"), /no longer contains the repair base/);
+});
+
+test("a capped snapshot still delivers its validated commit after the base advances", async () => {
   const commit = "c".repeat(40);
-  const { dispatch, posts, logs, requests, created, sessions } = fixture({
+  const { dispatch, posts, deliveries, created, sessions } = fixture({
     checkpoint: { status: "validated", commit },
     bundle: Buffer.from("bundle bytes"),
   });
@@ -1175,13 +1234,11 @@ test("a capped snapshot still reports its latest validated commit on a stale bas
   latest.status = "idle";
   sessions.push({ ...latest, id: "sess_test0", status: "failed" });
   await dispatch({ records: [{ ...record, base: "d".repeat(40) }] });
-  assert.match(logs.at(-1), /repair attempt limit reached for this head/);
-  assert.match(
-    logs.at(-1),
-    new RegExp(`validated commit ${commit}.*sess_test1.*base advanced`, "i"),
-  );
   assert.equal(posts.length, 1);
-  assert.ok(requests.every((route) => !route.includes("/artifacts")));
+  assert.deepEqual(
+    deliveries.map((candidate) => candidate.commit),
+    [commit],
+  );
 });
 
 test("a manual exact-head retry adds one attempt at the PR cap and keeps all receipts", async () => {
@@ -1302,6 +1359,9 @@ test("a failed writer leaves no verified receipt; a later reservation preserves 
   );
   const attempted = await state.read(record.pr);
   assert.equal(attempted.lastDelivered, undefined);
+  assert.equal(attempted.deliveryAttempt, "sess_test1");
+  await dispatch();
+  assert.equal((await state.read(record.pr)).lastDelivered, undefined);
   await dispatch({ force: true });
   const verified = await state.read(record.pr);
   assert.equal(verified.lastDelivered, commit);
@@ -1578,3 +1638,516 @@ for (const blocker of ["toolchain", "cleanup"]) {
     assert.equal(JSON.parse(posts[1].body.input).prior.retryPlan, undefined);
   });
 }
+
+const pilot = {
+  ...record,
+  pr: 1161,
+  head: "e31e3dbb144dbbe566fc7312b77809032b9a1f67",
+  failed: [],
+  ownerThreadIds: [],
+  running: 0,
+  reviewing: 0,
+  unknown: false,
+};
+const rejection = {
+  status: "rejected",
+  head: pilot.head,
+  base: pilot.base,
+  evidence:
+    "Loan lacks the outlined bevel. Test touch and 45ms down/90ms release.",
+};
+async function deliveredPilot(checkpoint = rejection, bundle, options) {
+  const f = fixture({
+    checkpoint,
+    bundle,
+    createdStatus: "idle",
+    ...options,
+  });
+  const initial = await f.state.read(pilot.pr);
+  await f.state.write(pilot.pr, initial, {
+    ...initial,
+    lastDelivered: pilot.head,
+  });
+  const wake = (options) =>
+    f.dispatch({
+      records: [],
+      snapshots: [pilot],
+      readAcceptance: async () => ({
+        checks: "green",
+        autoMerge: false,
+        behind: false,
+      }),
+      ...options,
+    });
+  return { ...f, wake };
+}
+
+test("scheduled wake independently reviews a green held delivery and retries its missing requirements once", async () => {
+  const { wake, posts, deliveries } = await deliveredPilot();
+  await wake();
+  assert.equal(posts.length, 1, "green delivery needs independent acceptance");
+  assert.equal(posts[0].body.metadata.delivery, "review");
+  await wake();
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.delivery, "runner");
+  assert.equal(
+    JSON.parse(posts[1].body.input).acceptance.evidence,
+    rejection.evidence,
+  );
+  await wake();
+  assert.equal(posts.length, 2);
+  assert.deepEqual(deliveries, []);
+});
+
+test("acceptance is isolated, stays held on success and expires on head movement", async () => {
+  const { wake, posts, state, logs } = await deliveredPilot({
+    ...rejection,
+    status: "accepted",
+  });
+  await wake();
+  const review = posts[0].body;
+  assert.deepEqual(review.agent.tools[0].allowed_tools, ["pull_request_read"]);
+  assert.equal(review.environment.environment_template_id, "template_test");
+  assert.equal(review.environment.files, undefined);
+  assert.equal(review.agent.text.format.type, "json_schema");
+  assert.deepEqual(review.agent.text.format.schema.required, [
+    "head",
+    "status",
+    "evidence",
+  ]);
+  assert.deepEqual((await state.read(pilot.pr)).sessions, []);
+  await wake();
+  await wake({ force: true });
+  assert.match(logs.join("\n"), /held for owner/);
+  assert.equal(posts.length, 1);
+  const changed = { ...pilot, head: "d".repeat(40) };
+  await wake({ snapshots: [changed] });
+  assert.equal(posts[1].body.metadata.delivery, "review");
+  assert.equal(posts[1].body.metadata.head, changed.head);
+  await wake({ snapshots: [changed] });
+  assert.equal(
+    posts.length,
+    2,
+    "a stale root answer cannot approve or trigger a repair",
+  );
+  assert.match(logs.at(-1), /needs owner/);
+});
+
+test("only current authorized deliveries with settled required CI enter review", async () => {
+  const { wake, posts, dispatch } = await deliveredPilot();
+  for (const checks of ["pending", "unknown", "red"])
+    await wake({ readAcceptance: async () => ({ checks }) });
+  for (const change of [
+    { running: 1 },
+    { reviewing: 1 },
+    { unknown: true },
+    { conflict: true },
+    { ownerThreadIds: ["thread"] },
+  ])
+    await wake({ snapshots: [{ ...pilot, ...change }] });
+  await wake({ authorize: async () => "fork" });
+  await wake({ authorize: async () => null });
+  await dispatch({
+    records: [],
+    snapshots: [{ ...pilot, pr: 44 }],
+    readAcceptance: async () => ({ checks: "green" }),
+  });
+  assert.equal(posts.length, 0);
+  await wake();
+  let calls = 0;
+  await wake({
+    authorize: async () => (++calls < 3 ? "same-repository" : null),
+  });
+  assert.equal(
+    posts.length,
+    1,
+    "revoked authorization blocks the rejected-head repair",
+  );
+});
+
+test("forged review metadata, snapshot feedback and reviewer bundles cannot authorize a writer", async () => {
+  const { wake, posts, created, deliveries, logs } = await deliveredPilot({
+    status: "validated",
+    commit: record.head,
+  });
+  await wake({
+    snapshots: [{ ...pilot, acceptance: rejection, updateBase: true }],
+  });
+  assert.equal(posts[0].body.metadata.delivery, "review");
+  await wake();
+  assert.match(logs.at(-1), /needs owner/);
+  assert.equal(posts.length, 1);
+  assert.deepEqual(deliveries, []);
+  created.get("sess_test1").metadata.pr = "42";
+  await assert.rejects(wake(), /Mismatched acceptance receipt/);
+});
+
+test("only an exact manual retry reopens blocked review, and a running review stays reserved", async () => {
+  const { wake, posts, created } = await deliveredPilot({
+    ...rejection,
+    status: "blocked",
+  });
+  await wake();
+  const retry = { pr: pilot.pr, head: pilot.head };
+  created.get("sess_test1").status = "in_progress";
+  await wake({ retry });
+  created.get("sess_test1").status = "idle";
+  await wake({ force: true });
+  await wake({ retry: { ...retry, head: record.head } });
+  assert.equal(posts.length, 1);
+  await wake({ retry });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.delivery, "review");
+});
+
+test("accepted stale base uses the normal validated worker only while auto-merge is enabled", async () => {
+  const { wake, posts, logs } = await deliveredPilot({
+    ...rejection,
+    status: "accepted",
+  });
+  const readAcceptance = async () => ({
+    checks: "green",
+    behind: true,
+    autoMerge: true,
+  });
+  await wake({ readAcceptance });
+  await wake({
+    readAcceptance: async () => ({
+      checks: "green",
+      behind: true,
+      autoMerge: false,
+    }),
+  });
+  assert.equal(posts.length, 1);
+  await wake({ readAcceptance });
+  assert.equal(posts[1].body.metadata.delivery, "runner");
+  assert.equal(JSON.parse(posts[1].body.input).updateBase, true);
+  assert.ok(
+    posts[1].body.environment.files.some(
+      (f) => f.path === validationHelper.path,
+    ),
+  );
+  await wake({
+    readAcceptance: async () => ({
+      checks: "green",
+      behind: false,
+      testedBase: pilot.base,
+      autoMerge: true,
+    }),
+  });
+  assert.match(logs.at(-1), /awaiting GitHub protected auto-merge/);
+  assert.equal(posts.length, 2);
+});
+
+test("review reservations and follow-ups cannot be consumed by a v1-only writer", async () => {
+  const tip = "1".repeat(40);
+  const tree = "2".repeat(40);
+  const acceptance = {
+    head: pilot.head,
+    base: pilot.base,
+    dispatch: "3".repeat(36),
+    id: "sess_review",
+    status: "accepted",
+    count: 6,
+  };
+  const receipt = {
+    sessions: ["sess_writer"],
+    pending: null,
+    acceptance,
+    lastDelivered: pilot.head,
+    deliveryAttempt: "sess_writer",
+    pendingDeliveryRestore: "sess_writer",
+  };
+  let message = "Electrify repair dispatch v1\n\n" + JSON.stringify(receipt);
+  let sha = tip;
+  const state = dispatchState(async (method, route, body) => {
+    if (method === "GET" && route.startsWith("ref/"))
+      return { ref: "refs/" + route.slice(4), object: { sha } };
+    if (method === "GET" && route === "commits/" + sha)
+      return { message, tree: { sha: tree } };
+    if (method === "POST" && route === "commits") {
+      assert.deepEqual(body.parents, [tip]);
+      message = body.message;
+      return { sha: "4".repeat(40) };
+    }
+    assert.equal(method, "PATCH");
+    assert.equal(body.force, false);
+    sha = body.sha;
+    return { ref: route, object: { sha } };
+  }, tip);
+  const before = await state.read(pilot.pr);
+  await state.write(pilot.pr, before, { ...before, acceptance: undefined });
+  assert.ok(!message.startsWith("Electrify repair dispatch v1\n\n"));
+  assert.deepEqual(await state.read(pilot.pr), { ...receipt, tree, tip: sha });
+});
+
+test("withdrawn auto-merge releases only the fresh delivery claim for a later eligible wake", async () => {
+  const candidate = "c".repeat(40);
+  const { wake, state, posts, deliveries } = await deliveredPilot(
+    (path) =>
+      path.includes("sess_test1")
+        ? { ...rejection, status: "accepted" }
+        : { status: "validated", commit: candidate },
+    Buffer.from("bundle"),
+  );
+  const readAcceptance = async () => ({
+    checks: "green",
+    behind: true,
+    autoMerge: true,
+  });
+  await wake({ readAcceptance });
+  await wake({ readAcceptance });
+  const before = await state.read(pilot.pr);
+  await assert.rejects(
+    wake({
+      readAcceptance,
+      deliver: async (update) => {
+        assert.equal(update.updateBase, true);
+        return delivery("fixture/repo", async () => ({ auto_merge: null }))(
+          update,
+        );
+      },
+    }),
+    /ineligible/,
+  );
+  const restored = await state.read(pilot.pr);
+  assert.equal(restored.deliveryAttempt, undefined);
+  assert.equal(restored.pendingDeliveryRestore, undefined);
+  assert.deepEqual(restored.acceptance, before.acceptance);
+  await wake({ readAcceptance });
+  assert.equal(posts.length, 2);
+  assert.equal(deliveries.length, 1);
+  assert.equal((await state.read(pilot.pr)).lastDelivered, candidate);
+});
+
+test("optional failures do not divert a delivered head from review or exact retry", async () => {
+  for (const retry of [undefined, { pr: pilot.pr, head: pilot.head }]) {
+    const { wake, posts } = await deliveredPilot();
+    const snapshot = { ...pilot, failed: ["optional"] };
+    await wake({ records: [snapshot], snapshots: [snapshot], retry });
+    assert.equal(posts[0].body.metadata.delivery, "review");
+    assert.equal(posts.length, 1);
+  }
+  const { wake, posts } = await deliveredPilot();
+  const failed = { ...pilot, failed: ["check"] };
+  await wake({
+    records: [failed],
+    snapshots: [failed],
+    readAcceptance: async () => ({ checks: "red" }),
+  });
+  assert.equal(posts[0].body.metadata.delivery, "runner");
+});
+
+test("review receipts cannot consume or bypass a capped repair budget", async () => {
+  const { wake, sessions, posts, logs } = await deliveredPilot();
+  for (let i = 0; i < 5; i++)
+    sessions.push({
+      id: "sess_test" + (10 + i),
+      status: "failed",
+      metadata: {
+        pr: String(pilot.pr),
+        head: pilot.head,
+        base: pilot.base,
+        workflow: "electrify-pr-repair-v1",
+        repository: "toddmedema/electrify",
+      },
+    });
+  await wake();
+  await wake();
+  assert.equal(posts.length, 1);
+  assert.match(logs.at(-1), /needs owner.*limit/);
+  const retry = { pr: pilot.pr, head: pilot.head };
+  await wake({ retry });
+  await wake({ retry });
+  assert.equal(posts.length, 2);
+  assert.equal(JSON.parse(posts[1].body.input).prAttempt, 6);
+});
+
+test("acceptance review budget stops even explicit retries after the single extra review", async () => {
+  const { wake, state, posts } = await deliveredPilot({
+    ...rejection,
+    status: "blocked",
+  });
+  await wake();
+  const current = await state.read(pilot.pr);
+  await state.write(pilot.pr, current, {
+    ...current,
+    acceptance: { ...current.acceptance, count: 6 },
+  });
+  const retry = { pr: pilot.pr, head: pilot.head };
+  await wake({ retry });
+  await wake({ retry });
+  assert.equal(posts.length, 2);
+  assert.equal((await state.read(pilot.pr)).acceptance.count, 7);
+});
+
+test("rejected delivery can advance only through a fresh authorized validated bundle and gets a new review", async () => {
+  const candidate = "c".repeat(40);
+  const { wake, state, deliveries, posts } = await deliveredPilot(
+    (path) =>
+      path.includes("sess_test1")
+        ? rejection
+        : { status: "validated", commit: candidate },
+    Buffer.from("scoped bundle"),
+  );
+  await wake();
+  await wake();
+  await wake({ authorize: async () => null });
+  assert.deepEqual(deliveries, []);
+  await wake();
+  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries[0].commit, candidate);
+  assert.equal((await state.read(pilot.pr)).lastDelivered, candidate);
+  await wake({ snapshots: [{ ...pilot, head: candidate }] });
+  assert.equal(posts[2].body.metadata.delivery, "review");
+  assert.equal(posts[2].body.metadata.head, candidate);
+});
+
+test("master alone invalidates integration without buying another product verdict or repairing a held branch", async () => {
+  const { wake, posts, logs, state } = await deliveredPilot({
+    ...rejection,
+    status: "accepted",
+  });
+  const next = { ...pilot, base: "f".repeat(40) };
+  const settled = async () => ({
+    checks: "green",
+    testedBase: pilot.base,
+    autoMerge: false,
+    behind: false,
+  });
+  await wake({ readAcceptance: settled });
+  await wake({ readAcceptance: settled });
+  const before = await state.read(pilot.pr);
+  await wake({
+    snapshots: [next],
+    readAcceptance: async () => ({ ...(await settled()), behind: true }),
+  });
+  assert.match(logs.join("\n"), /integration stale/);
+  assert.equal(posts.length, 1);
+  assert.equal((await state.read(pilot.pr)).tip, before.tip);
+  await wake({
+    snapshots: [next],
+    readAcceptance: async () => ({
+      ...(await settled()),
+      autoMerge: true,
+      behind: true,
+    }),
+  });
+  assert.equal(posts.length, 2);
+  const input = JSON.parse(posts[1].body.input);
+  assert.equal(input.updateBase, true);
+  assert.equal(input.base, next.base);
+  assert.equal(input.acceptance, undefined);
+});
+
+test("a verdict follows the reviewed head even if the reviewer names a newer base", async () => {
+  const { wake, posts } = await deliveredPilot({
+    ...rejection,
+    base: "f".repeat(40),
+    evidence: "x".repeat(2500),
+  });
+  await wake();
+  await wake();
+  assert.equal(posts.length, 2, "the rejection must reach the repair worker");
+  assert.equal(posts[1].body.metadata.delivery, "runner");
+  assert.equal(
+    JSON.parse(posts[1].body.input).acceptance.evidence.length,
+    2000,
+  );
+});
+
+test("a rejection repair survives master movement", async () => {
+  const candidate = "c".repeat(40);
+  const { wake, deliveries, posts } = await deliveredPilot(
+    (path) =>
+      path.includes("sess_test1")
+        ? rejection
+        : { status: "validated", commit: candidate },
+    Buffer.from("scoped bundle"),
+  );
+  await wake();
+  await wake();
+  await wake({ snapshots: [{ ...pilot, base: "f".repeat(40) }] });
+  assert.equal(posts.length, 2);
+  assert.deepEqual(
+    deliveries.map(({ base, commit }) => [base, commit]),
+    [[pilot.base, candidate]],
+  );
+});
+
+test("a rejected review request releases its reservation for the next wake", async () => {
+  const { wake, posts, state } = await deliveredPilot(rejection, undefined, {
+    rejectFirstResponse: 400,
+  });
+  await assert.rejects(wake(), /OpenAI 400/);
+  await wake();
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].body.metadata.delivery, "review");
+  assert.equal((await state.read(pilot.pr)).acceptance.count, 1);
+});
+
+test("an accepted auto-merge PR waits for GitHub when only its tested base is old", async () => {
+  const { wake, posts, logs } = await deliveredPilot({
+    ...rejection,
+    status: "accepted",
+  });
+  const readAcceptance = async () => ({
+    checks: "green",
+    testedBase: "f".repeat(40),
+    autoMerge: true,
+    behind: false,
+    blocked: false,
+  });
+  await wake({ readAcceptance });
+  await wake({ readAcceptance });
+  assert.match(logs.at(-1), /awaiting GitHub protected auto-merge/);
+  assert.equal(posts.length, 1);
+});
+
+test("settled PRs without a verified delivery are left alone", async () => {
+  const { dispatch, posts, logs, state } = fixture();
+  const read = state.read;
+  state.read = async (pr) => {
+    if (pr === 45) throw new Error("Invalid repair state for #45");
+    return read(pr);
+  };
+  await dispatch({
+    records: [],
+    snapshots: [
+      { ...pilot, pr: 44 },
+      { ...pilot, pr: 45 },
+    ],
+    readAcceptance: async () => assert.fail("nothing was delivered"),
+    authorize: async ({ pr }) => (pr === 44 ? null : "same-repository"),
+  });
+  assert.deepEqual(posts, []);
+  assert.doesNotMatch(logs.join("\n"), /maintainer approval/);
+});
+
+test("a skipped session's reason reaches the wake log as one inert line", async () => {
+  const { dispatch, created, logs } = fixture({
+    checkpoint: {
+      status: "skipped",
+      commit: null,
+      summary: "PR head moved.\n::error::x <img src=x> [a](https://x.test/b)",
+    },
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  assert.match(logs.join("\n"), /ended with skipped.*PR head moved\./);
+  for (const line of logs) assert.doesNotMatch(line, /[\n<>[\]]|x\.test/);
+});
+
+test("a delivered session isn't reported as lost on the new head", async () => {
+  const commit = "c".repeat(40);
+  const { dispatch, logs, created } = fixture({
+    checkpoint: { status: "validated", commit },
+    bundle: Buffer.from("bundle bytes"),
+  });
+  await dispatch();
+  created.get("sess_test1").status = "idle";
+  await dispatch();
+  await dispatch({ records: [{ ...record, head: commit }] });
+  assert.doesNotMatch(logs.join("\n"), /no new commit delivered/);
+});

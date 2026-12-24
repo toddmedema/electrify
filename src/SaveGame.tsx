@@ -1,5 +1,5 @@
 import { validGameTerritoryWeather } from "./helpers/AuthoredWildfire";
-import { utilityMarketFor } from "./helpers/UtilityMarket";
+import { legacyAgreementMarketFor } from "./helpers/UtilityMarket";
 import { isSoloRegionalGame, soloMapVersion } from "./helpers/SoloMapVersion";
 import { isUtilityLogo, isUtilityColor } from "./data/UtilityLogos";
 import { validFacilityExpansion } from "./helpers/FacilityExpansion";
@@ -18,6 +18,7 @@ import {
 } from "./helpers/Financials";
 import {
   accessContextForGame,
+  corridorCapitalCost,
   effectiveCorridor,
   IntertieAccessContext,
 } from "./data/IntertieAccess";
@@ -44,11 +45,13 @@ import { decodeSave } from "./SaveEncoding";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import {
   validWorldEvent,
+  validRenewalRefunds,
   validTransmissionCapacityLimits,
 } from "./helpers/WorldEventValidation";
+import { validRetrofitRefunds } from "./helpers/RetrofitReceipts";
 import { validScenarioRuleState } from "./helpers/ScenarioRuleValidation";
 import { validGameObjectiveProgress } from "./helpers/ObjectiveRules";
-import { MINUTES_PER_MONTH } from "./helpers/DateTime";
+import { getMonthYearFromMinute, MINUTES_PER_MONTH } from "./helpers/DateTime";
 import { landmarkPlant, manualDamFleet } from "./helpers/LandmarkPlants";
 import { getLocation, isValidLocation } from "./helpers/Locations";
 import { isValidDifficulty } from "./helpers/Difficulty";
@@ -141,12 +144,22 @@ function validConstruction(
 export function validTransmissionLine(
   raw: unknown,
   context?: IntertieAccessContext,
+  startingYear?: number,
 ): raw is TransmissionLineOperatingType {
   if (typeof raw !== "object" || raw === null) return false;
   const line = raw as Partial<TransmissionLineOperatingType>;
   const corridor = effectiveCorridor(line.corridorId || "", context);
   if (!corridor || "legacyIntertie" in line || "upgrade" in line) return false;
-  const buildCost = corridor.buildCost;
+  // Starting assets and older saves can carry the undiscounted catalogue price.
+  const buildCost =
+    startingYear !== undefined &&
+    typeof line.minuteCreated === "number" &&
+    !approximatelyEqual(line.buildCost, corridor.buildCost)
+      ? corridorCapitalCost(
+          corridor.buildCost,
+          getMonthYearFromMinute(line.minuteCreated, startingYear).year,
+        )
+      : corridor.buildCost;
   const nonNegative = [
     line.capacityW,
     line.buildCost,
@@ -178,7 +191,7 @@ export function validTransmissionLine(
     validConstruction(line, corridor.constructionKgco2eTotal) &&
     Number.isInteger(line.minuteCreated) &&
     line.interestRate! <= 1 &&
-    line.loanMonthlyPayment! <= corridor.buildCost &&
+    line.loanMonthlyPayment! <= buildCost &&
     // Derived display state rather than a decision: the next real tick overwrites it, but it
     // is rendered before that tick lands, so an imported save cannot claim a line is moving
     // more power than it is rated for.
@@ -376,11 +389,13 @@ export function parseSave(
     return null;
   }
   const inheritedScenario = getScenario(game.scenarioId, game.customScenario);
+  // Rebuild the same seller fleet as live pricing, including campaign and demand scaling.
   const upgradeContext = {
+    ...game,
     date: game.date,
+    seed: game.seed,
     startingYear: game.startingYear,
     scenarioId: game.scenarioId,
-    customScenario: game.customScenario,
     difficulty: game.difficulty,
   };
   if (inheritedScenario && !Array.isArray(inheritedScenario.facilities))
@@ -713,11 +728,23 @@ export function parseSave(
     !Array.isArray(worldEvents.occurrences) ||
     !Array.isArray(worldEvents.checkedKeys) ||
     !worldEvents.active.every(validWorldEvent) ||
+    worldEvents.active.some(
+      (event) =>
+        event.attributes.retrofit === true &&
+        event.attributes.upgrade === "renewal",
+    ) ||
     !worldEvents.occurrences.every(validWorldEvent) ||
+    !validRenewalRefunds(
+      worldEvents.occurrences,
+      game.date.minute,
+      game.facilities,
+      game.timeline,
+    ) ||
     !worldEvents.checkedKeys.every((key) => typeof key === "string")
   ) {
     return null;
   }
+  if (!validRetrofitRefunds(game as GameType)) return null;
   if (
     game.policies !== undefined &&
     !validPolicies(
@@ -849,6 +876,7 @@ export function parseSave(
       ? soloMapVersion(game as GameType)
       : undefined;
     if (
+      (projectedCoop && game.regionalContracts !== undefined) ||
       game.regionalMapVersion !== expectedMapVersion ||
       game.regionalHydroSitingVersion !== (soloRegional ? 1 : undefined) ||
       !validLegacyCampaign(game as GameType) ||
@@ -880,7 +908,11 @@ export function parseSave(
       !Array.isArray(transmission.lines) ||
       transmission.lines.some(
         (line) =>
-          !validTransmissionLine(line, accessContextForGame(game as GameType)),
+          !validTransmissionLine(
+            line,
+            accessContextForGame(game as GameType),
+            game.startingYear,
+          ) || line.minuteCreated > saveMinute,
       ) ||
       new Set(transmission.lines.map(({ id }) => id)).size !==
         transmission.lines.length ||
@@ -889,9 +921,9 @@ export function parseSave(
   )
     return null;
   if (!transmissionEnabled && transmission?.lines.length) return null;
-  // A market game trades through its agreements; only a co-op peer link can be saved as a line.
+  // Legacy utility games had no purchased lines; only a co-op peer link can be saved as a line.
   if (
-    utilityMarketFor(game as GameType) &&
+    legacyAgreementMarketFor(game as GameType) &&
     transmission?.lines.some((line) => !line.corridorId.startsWith("peer:"))
   )
     return null;

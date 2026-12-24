@@ -22,6 +22,7 @@ import {
   type TerritoryTileView,
 } from "../../helpers/TerritoryMapState";
 import {
+  formatConnectionDuration,
   tileConnectionLabel,
   tileConnectionProgress,
 } from "../../helpers/TerritoryConnections";
@@ -29,6 +30,7 @@ import { cityGrowthAt, type CityGrowthSector } from "../../helpers/CityDemand";
 import {
   type ProjectSelection,
   type ReadyProjectSite,
+  projectBuildMonths,
   projectSiteCapitalCost,
 } from "../../helpers/ProjectBuild";
 import {
@@ -66,7 +68,7 @@ import { hasVisibleEscapeOverlay } from "../base/VisibleEscapeOverlay";
 import { useGameWorkspaceLayout } from "../base/GameWorkspaceContext";
 import { useMoney } from "../base/CurrencyContext";
 import { getScenario } from "../../data/Scenarios";
-import { utilityMarketFor } from "../../helpers/UtilityMarket";
+import { acquisitionMarketFor } from "../../helpers/UtilityMarket";
 import {
   HEX_WIDTH,
   HEX_HEIGHT,
@@ -83,6 +85,7 @@ import {
 import {
   TERRITORY_OWNER_PALETTE,
   territoryTileLabel,
+  compactTownLabels,
   territoryOwnerColor,
   territoryPeerColors,
 } from "../base/TerritoryMapLayout";
@@ -187,6 +190,7 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
       a.q === b.q &&
       a.r === b.r &&
       a.terrain === b.terrain &&
+      a.landmarkCity === b.landmarkCity &&
       a.urbanRiver === b.urbanRiver &&
       a.waterMask === b.waterMask &&
       a.damOutlet === b.damOutlet &&
@@ -221,10 +225,11 @@ export interface MapTileMenuTarget {
   left: number;
 }
 
-function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
-  if (!viewport || scale <= 0) return { x: 0, y: 0 };
+/** The largest part of the map no panel covers: its offset from the map center and its size. */
+function uncoveredMapArea(viewport: HTMLElement | null, scale: number) {
+  if (!viewport || scale <= 0) return undefined;
   const map = viewport.getBoundingClientRect();
-  if (map.width <= 0 || map.height <= 0) return { x: 0, y: 0 };
+  if (map.width <= 0 || map.height <= 0) return undefined;
   type Region = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
   let free: Region[] = [map];
   const panels = viewport
@@ -263,7 +268,14 @@ function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
   return {
     x: ((left + right) / 2 - (map.left + map.right) / 2) / scale,
     y: ((top + bottom) / 2 - (map.top + map.bottom) / 2) / scale,
+    width: (right - left) / scale,
+    height: (bottom - top) / scale,
   };
+}
+
+function uncoveredMapCenterShift(viewport: HTMLElement | null, scale: number) {
+  const area = uncoveredMapArea(viewport, scale);
+  return { x: area?.x ?? 0, y: area?.y ?? 0 };
 }
 
 interface Props {
@@ -447,9 +459,13 @@ export default function TerritoryHexMap({
     scenarioId,
     customScenario,
     utilityLogo,
+    municipalUtilities,
+    startingDemandScale,
+    demandShapeExponent,
+    campaign,
     date: { year },
   } = game;
-  const market = utilityMarketFor(game);
+  const market = acquisitionMarketFor(game);
   const compactLesson = !!getScenario(scenarioId, customScenario)?.guidedMap;
   const seat = game.multiplayer?.seat;
   const utilityLogos = game.multiplayer?.utilityLogos;
@@ -459,14 +475,21 @@ export default function TerritoryHexMap({
   );
   const cityGrowth = React.useMemo(() => {
     const growth = new Map<TerritoryId, readonly CityGrowthSector[]>();
+    const profileGame = {
+      seed,
+      startingYear,
+      location,
+      scenarioId,
+      customScenario,
+      municipalUtilities,
+      startingDemandScale,
+      demandShapeExponent,
+      campaign,
+    };
     // Only a market names its cities' own demand profiles.
     for (const { tile, utilityId } of topology) {
       if (!utilityId) continue;
-      const sectors = cityGrowthAt(
-        { seed, startingYear, location, scenarioId, customScenario },
-        year,
-        utilityId,
-      );
+      const sectors = cityGrowthAt(profileGame, year, utilityId);
       if (sectors.length) growth.set(tile.territoryId, sectors);
     }
     return growth;
@@ -477,6 +500,10 @@ export default function TerritoryHexMap({
     location,
     scenarioId,
     customScenario,
+    municipalUtilities,
+    startingDemandScale,
+    demandShapeExponent,
+    campaign,
     year,
   ]);
   const byKey = React.useMemo(
@@ -608,6 +635,10 @@ export default function TerritoryHexMap({
     tiles,
     initialTile: (selected ? byKey.get(selected)?.tile : undefined) ?? homeTile,
   });
+  const compactLabels = React.useMemo(
+    () => compactTownLabels(topology, scale, activeSelected),
+    [topology, scale, activeSelected],
+  );
   const worldWidth = size.width / scale;
   const worldHeight = size.height / scale;
   const focusAfterNavigation = React.useRef<TerritoryMapTileKey>();
@@ -915,6 +946,63 @@ export default function TerritoryHexMap({
     byKey,
     views,
     setCamera,
+  ]);
+  // A project can fit only land far from the company, such as a dam upriver. When the player
+  // picks or resizes one and no highlighted site is in view, bring the nearest into view.
+  const offered = projectSites?.values().next().value?.facility;
+  const offeredProject =
+    offered && `${offered.name}|${offered.peakW}|${offered.peakWh}`;
+  const revealed = React.useRef<{
+    project: string;
+    sites: NonNullable<typeof projectSites>;
+  }>();
+  React.useLayoutEffect(() => {
+    if (!offeredProject || !projectSites) {
+      revealed.current = undefined;
+      return;
+    }
+    const previous = revealed.current;
+    if (!size.width || !size.height || previous?.project === offeredProject)
+      return;
+    revealed.current = { project: offeredProject, sites: projectSites };
+    // Lessons frame their own taught site. A resize keeps a site the player chose.
+    if (guidedSite || (selected && previous?.sites.has(selected))) return;
+    const pose = camera.getSnapshot();
+    const poseScale = baseScale * pose.zoom;
+    const area = uncoveredMapArea(viewport.current, poseScale) ?? {
+      x: 0,
+      y: 0,
+      width: size.width / poseScale,
+      height: size.height / poseScale,
+    };
+    const center = { x: pose.x + area.x, y: pose.y + area.y };
+    const points = [...projectSites.values()].map(({ tile }) =>
+      hexCenter(tile),
+    );
+    if (
+      points.some(
+        (point) =>
+          Math.abs(point.x - center.x) < area.width / 2 &&
+          Math.abs(point.y - center.y) < area.height / 2,
+      )
+    )
+      return;
+    const span = (point: MapPoint) =>
+      Math.hypot(point.x - center.x, point.y - center.y);
+    const nearest = points.reduce((best, point) =>
+      span(point) < span(best) ? point : best,
+    );
+    setCamera({ x: nearest.x - area.x, y: nearest.y - area.y });
+  }, [
+    baseScale,
+    camera,
+    guidedSite,
+    offeredProject,
+    projectSites,
+    selected,
+    setCamera,
+    size.height,
+    size.width,
   ]);
   const narrowMap = (workspace?.effectiveWidth ?? size.width) <= 740;
   const guidedProjectTile = guidedSite && projectSites?.get(guidedSite)?.tile;
@@ -1334,6 +1422,19 @@ export default function TerritoryHexMap({
   const selectedTile = React.useMemo(
     () => tiles.find((tile) => territoryMapTileKey(tile) === activeSelected),
     [tiles, activeSelected],
+  );
+  const selectedRoute =
+    activeSelected &&
+    (!showingProjectSites || projectSites?.get(activeSelected)?.connection)
+      ? byKey.get(activeSelected)?.route
+      : undefined;
+  const routeTiles = React.useMemo(
+    () =>
+      selectedRoute?.tileIds.slice(0, -1).flatMap((id) => {
+        const tile = byKey.get(id)?.tile;
+        return tile ? [tile] : [];
+      }),
+    [byKey, selectedRoute],
   );
   const highlightedView = React.useMemo(
     () =>
@@ -1868,6 +1969,7 @@ export default function TerritoryHexMap({
                 peerColors={peerColors}
                 competitorIds={competitorIds}
                 selectedTile={selectedTile}
+                routeTiles={routeTiles}
                 highlightedTile={
                   highlightedView &&
                   highlightedView.tile.id !== selectedTile?.id
@@ -2013,9 +2115,10 @@ export default function TerritoryHexMap({
               tile.city?.name ?? (tile.city && citySizeLabel(tile.city.size));
             const projectSite = projectSites?.get(key);
             const showName = showCityLabels && !!cityLabel;
-            const cityLogo = showName
-              ? branding.forOwner(view.ownerKey)
-              : undefined;
+            const cityLogo =
+              showName && !view.utilityId?.startsWith("mun-")
+                ? branding.forOwner(view.ownerKey)
+                : undefined;
             const cityLogoColor =
               view.ownerKey === "you" || view.ownerKey?.startsWith("peer:")
                 ? ownerPalette[color(view.ownerKey).slice(4, -1)]
@@ -2048,8 +2151,15 @@ export default function TerritoryHexMap({
               (project && projectSite
                 ? projectPlacementNote(tile, project, placementCatalogue)
                 : undefined);
+            // Nothing waits in the starting grid, so there is no total to state.
+            const months = projectSite?.connection
+              ? projectBuildMonths(game, projectSite)
+              : 0;
+            const totalWait = months
+              ? ` · ${formatConnectionDuration(months)} total`
+              : "";
             const projectLabel = projectSite
-              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? "Connection included" : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
+              ? `${siteNote ? `${siteNote} · ` : ""}Total project cost ${projectPrice} · ${projectSite.connection ? `Connection included · ${projectSite.connection.purchases.length === 1 ? "1 tile" : projectSite.connection.purchases.length + " tiles"}${totalWait}` : !territorial ? "Available site" : "Already connected"}${outputModifier ? ` · ${outputModifier} estimated output vs flat terrain` : ""}`
               : undefined;
             const growth = tile.city && cityGrowth.get(tile.territoryId);
             const terrainAndStatus = [
@@ -2084,6 +2194,9 @@ export default function TerritoryHexMap({
                 key={key}
                 type="button"
                 data-map-target={key}
+                data-town-marker={
+                  (showName && compactLabels.has(tile.id)) || undefined
+                }
                 data-fleet-highlight={key === highlightedKey || undefined}
                 data-map-facility={view.facility?.name}
                 data-map-construction={

@@ -1,4 +1,5 @@
 import { parseSave, serializeSave } from "./SaveGame";
+import { assertSupportedSaveSchema } from "./SaveModel";
 import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import { createGame } from "./testing/Simulator";
 
@@ -43,4 +44,16 @@ it("validates new challenge metadata without rewriting an invalid run identity",
   const original = JSON.stringify(save);
   expect(parseSave(save)).toBeNull();
   expect(JSON.stringify(save)).toBe(original);
+});
+
+it("distinguishes previous valid save versions from malformed metadata without migrating", () => {
+  expect(() =>
+    assertSupportedSaveSchema({ schemaVersion: SAVE_SCHEMA_VERSION - 1 }),
+  ).toThrow("older, unsupported");
+  expect(() =>
+    assertSupportedSaveSchema({ schemaVersion: SAVE_SCHEMA_VERSION + 1 }),
+  ).toThrow("newer version");
+  expect(() =>
+    assertSupportedSaveSchema({ schemaVersion: "48" }),
+  ).not.toThrow();
 });

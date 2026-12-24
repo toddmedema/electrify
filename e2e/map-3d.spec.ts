@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { pauseBrowserClock } from "./browser-clock";
 import type { MapCanvas, RGB } from "../src/components/base/territory-3d/Types";
@@ -229,6 +229,20 @@ test("high quality graphics changes the live map and restores the saved choice",
       return gl.getParameter(gl.SAMPLES) as number;
     });
   expect(await samples()).toBe(0);
+  // High smooths edges on a GPU. A software rasterizer, as on hosted CI, skips
+  // multisampling because it costs more than the rest of the frame.
+  const software = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const gl = element.getContext("webgl2")!;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return (
+      !!info &&
+      /swiftshader|llvmpipe|softpipe|lavapipe|microsoft basic render/i.test(
+        String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)),
+      )
+    );
+  });
+  const expectHighSmoothing = async () =>
+    expect((await samples()) > 0).toBe(!software);
   // A town on dry ground. Burlington's lake bank moves its wire ends a hair with shore detail.
   const standardCity = standard.scene!.find(
     ({ modelKey }) =>
@@ -268,7 +282,7 @@ test("high quality graphics changes the live map and restores the saved choice",
     .toBe("high");
   expect(await readTerritoryMapCamera(viewport)).toEqual(camera);
   const high = await readyDiagnostics(canvas, true);
-  expect(await samples()).toBeGreaterThan(0);
+  await expectHighSmoothing();
   expect(high.motionAllowed).toBe(false);
   const detailedCity = high.scene!.find(({ id }) => id === cityId)!;
   expect(detailedCity.triangles).toBeGreaterThan(standardCity.triangles);
@@ -285,7 +299,7 @@ test("high quality graphics changes the live map and restores the saved choice",
   await expect
     .poll(async () => (await readyDiagnostics(canvas)).graphicsQuality)
     .toBe("high");
-  expect(await samples()).toBeGreaterThan(0);
+  await expectHighSmoothing();
 
   const savedGraphics = await openGraphics();
   await expect(
@@ -455,219 +469,200 @@ test("high quality mountain shadows soften where the terrain reaches grade", asy
   ).toBeGreaterThan(1);
 });
 
-for (const theme of ["dark"] as const) {
-  test(`city windows fill from the bottom as service returns at night in ${theme}`, async ({
-    page,
-    newIsolatedContext,
-  }, info) => {
-    async function startCity(city: Page, scenarioId: number) {
-      await city.emulateMedia({ reducedMotion: "reduce" });
-      await city.addInitScript(() => {
-        // The initial scenario only creates a paused save. Every sampled
-        // Continue load starts at the root and renders in high quality.
-        const creatingSave = new URLSearchParams(location.search).has(
-          "scenario",
-        );
-        localStorage.setItem(
-          "highQualityGraphics",
-          creatingSave ? "false" : "true",
-        );
-        // The extra context doesn't inherit the default page's invitation fixture.
-        localStorage.setItem("electrify-cloud-save-prompt-seen", "true");
-      });
-      await startPausedMap(city, theme, "ready", scenarioId);
-    }
-
-    async function resumeAt(page: Page, minute: number, served: number) {
-      await editSavedGame(page, ({ game }) => {
-        game.date = getDateFromMinute(minute, game.startingYear);
-        game.speed = "PAUSED";
-        const tick = currentTick(game)!;
-        tick.supplyW = tick.demandW * served;
-      });
-      await page.goto("/");
-      await page.getByRole("button", { name: "Continue", exact: true }).click();
-      const map = await returnToTerritoryMap(page);
-      const canvas = map.locator("canvas.territory3DCanvas");
-      await expect(canvas).toHaveAttribute("data-renderer", "ready");
-      const game = (await readSavedGame(page))!;
-      // The seeded Valley forecast changes the header height after first paint.
-      // Measure all three service states with the same map height.
-      if (game.scenarioId === 116) {
-        await expect(page.locator("#appbar .gridStatusFuture")).toBeVisible();
-      }
-      const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
-      expect(graphicsQuality).toBe("high");
-      const { width, height } = (await canvas.boundingBox())!;
-      const camera = await readTerritoryMapCamera(
-        map.locator(".territoryMapViewport"),
+test.describe(() => {
+  async function startCity(city: Page, scenarioId: number) {
+    await city.emulateMedia({ reducedMotion: "reduce" });
+    await city.addInitScript(() => {
+      // The initial scenario only creates a paused save. Every sampled
+      // Continue load starts at the root and renders in high quality.
+      const creatingSave = new URLSearchParams(location.search).has("scenario");
+      localStorage.setItem(
+        "highQualityGraphics",
+        creatingSave ? "false" : "true",
       );
-      const frame = {
-        width,
-        height,
-        cameraX: camera.x,
-        cameraY: camera.y,
-        scale: camera.scale,
+    });
+    await startPausedMap(city, "dark", "ready", scenarioId);
+  }
+
+  async function resumeAt(
+    page: Page,
+    info: TestInfo,
+    minute: number,
+    served: number,
+  ) {
+    // Project the edited board against the resumed scene. Reading it back
+    // would trigger another pagehide save after every Continue.
+    const board = await editSavedGame(page, ({ game }) => {
+      game.date = getDateFromMinute(minute, game.startingYear);
+      game.speed = "PAUSED";
+      const tick = currentTick(game)!;
+      tick.supplyW = tick.demandW * served;
+      // Keep Valley's forecast warning visible by declining optional spot purchases.
+      if (game.scenarioId === 116) game.transmission!.buyingRule = "NONE";
+      return game;
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const map = await returnToTerritoryMap(page);
+    const canvas = map.locator("canvas.territory3DCanvas");
+    await expect(canvas).toHaveAttribute("data-renderer", "ready");
+    // The seeded Valley forecast changes the header height after first paint.
+    // Measure all three service states with the same map height.
+    if (board.scenarioId === 116) {
+      await expect(page.locator("#appbar .gridStatusFuture")).toBeVisible();
+    }
+    const { scene, graphicsQuality } = await readyDiagnostics(canvas, true);
+    expect(graphicsQuality).toBe("high");
+    const { width, height } = (await canvas.boundingBox())!;
+    const camera = await readTerritoryMapCamera(
+      map.locator(".territoryMapViewport"),
+    );
+    const frame = {
+      width,
+      height,
+      cameraX: camera.x,
+      cameraY: camera.y,
+      scale: camera.scale,
+    };
+    const views = regionalMapViews(board);
+    const home = views.find(({ owned, tile }) => owned && tile.city)!.tile;
+    // The nearest competitor town keeps its own lights, whatever the home city's service.
+    const rival = views
+      .filter(
+        ({ owned, tile, acquisitionId }) =>
+          !owned && tile.city && acquisitionId,
+      )
+      .sort(
+        (a, b) => hexDistance(a.tile, home) - hexDistance(b.tile, home),
+      )[0]?.tile;
+    const cities = [home, rival ?? home].map(({ id: city }) => {
+      const { min, max } = scene!.find(({ id }) => id === `structure:${city}`)!;
+      const topLeft = projectPoint([min[0], max[1], min[2]], frame);
+      const bottomRight = projectPoint([max[0], min[1], max[2]], frame);
+      return {
+        left: Math.max(0, Math.floor(topLeft.x)),
+        top: Math.max(0, Math.floor(topLeft.y)),
+        right: Math.min(width, Math.ceil(bottomRight.x)),
+        bottom: Math.min(height, Math.ceil(bottomRight.y)),
       };
-      const home = regionalMapViews(game).find(
-        ({ owned, tile }) => owned && tile.city,
-      )!.tile;
-      // The nearest competitor town keeps its own lights, whatever the home city's service.
-      const rival = regionalMapViews(game)
-        .filter(
-          ({ owned, tile, acquisitionId }) =>
-            !owned && tile.city && acquisitionId,
-        )
-        .sort(
-          (a, b) => hexDistance(a.tile, home) - hexDistance(b.tile, home),
-        )[0]?.tile;
-      const cities = [home, rival ?? home].map(({ id: city }) => {
-        const { min, max } = scene!.find(
-          ({ id }) => id === `structure:${city}`,
-        )!;
-        const topLeft = projectPoint([min[0], max[1], min[2]], frame);
-        const bottomRight = projectPoint([max[0], min[1], max[2]], frame);
-        return {
-          left: Math.max(0, Math.floor(topLeft.x)),
-          top: Math.max(0, Math.floor(topLeft.y)),
-          right: Math.min(width, Math.ceil(bottomRight.x)),
-          bottom: Math.min(height, Math.ceil(bottomRight.y)),
-        };
+    });
+    // Sample city lights before the illustrated weather is composited over
+    // the WebGL scene. Keep the paused animations at their current phase.
+    const capture = () =>
+      canvas.screenshot({
+        scale: "css",
+        animations: "allow",
+        style: ".territoryMapWeather { visibility: hidden; }",
       });
-      // Sample city lights before the illustrated weather is composited over
-      // the WebGL scene. Keep the paused animations at their current phase.
-      const capture = () =>
-        canvas.screenshot({
-          scale: "css",
-          animations: "allow",
-          style: ".territoryMapWeather { visibility: hidden; }",
-        });
-      const screenshot =
-        served === 0
-          ? await test.step("map capture preserves the paused cloud layer", async () => {
-              const readCloudTransform = () =>
-                map
-                  .locator(".mapWeatherClouds")
-                  .evaluate((layer) => getComputedStyle(layer).transform);
-              const before = await readCloudTransform();
-              const png = await capture();
-              expect(await readCloudTransform()).toBe(before);
-              await info.attach(
-                "repair-proof:map capture preserves the paused cloud layer",
-                { body: "passed", contentType: "text/plain" },
-              );
-              return png;
-            })
-          : await capture();
-      return canvas.evaluate(
-        async (element: HTMLCanvasElement, { base64, cities }) => {
-          const png = Uint8Array.from(atob(base64), (byte) =>
-            byte.charCodeAt(0),
-          );
-          const bitmap = await createImageBitmap(
-            new Blob([png], { type: "image/png" }),
-          );
-          const { width, height } = bitmap;
-          const context = new OffscreenCanvas(width, height).getContext("2d")!;
-          context.drawImage(bitmap, 0, 0);
-          bitmap.close();
-          const pixels = context.getImageData(0, 0, width, height).data;
-          let brightness = 0;
-          for (let i = 0; i < pixels.length; i += 4)
-            brightness += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
-          const [owned, neighbor] = cities.map(
-            ({ left, top, right, bottom }) => {
-              let warm = 0;
-              let sumY = 0;
-              for (let y = top; y < bottom; y++) {
-                for (let x = left; x < right; x++) {
-                  const i = (y * width + x) * 4;
-                  const r = pixels[i],
-                    g = pixels[i + 1],
-                    b = pixels[i + 2];
-                  // Bright amber panes remain distinct even through the neighbor's fog.
-                  if (r > 120 && r - g > 12 && g - b > 25) {
-                    warm++;
-                    sumY += y;
-                  }
-                }
+    const screenshot =
+      served === 0
+        ? await test.step("map capture preserves the paused cloud layer", async () => {
+            const readCloudTransform = () =>
+              map
+                .locator(".mapWeatherClouds")
+                .evaluate((layer) => getComputedStyle(layer).transform);
+            const before = await readCloudTransform();
+            const png = await capture();
+            expect(await readCloudTransform()).toBe(before);
+            await info.attach(
+              "repair-proof:map capture preserves the paused cloud layer",
+              { body: "passed", contentType: "text/plain" },
+            );
+            return png;
+          })
+        : await capture();
+    return canvas.evaluate(
+      async (element: HTMLCanvasElement, { base64, cities }) => {
+        const png = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+        const bitmap = await createImageBitmap(
+          new Blob([png], { type: "image/png" }),
+        );
+        const { width, height } = bitmap;
+        const context = new OffscreenCanvas(width, height).getContext("2d")!;
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const pixels = context.getImageData(0, 0, width, height).data;
+        let brightness = 0;
+        for (let i = 0; i < pixels.length; i += 4)
+          brightness += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
+        const [owned, neighbor] = cities.map(({ left, top, right, bottom }) => {
+          let warm = 0;
+          let sumY = 0;
+          for (let y = top; y < bottom; y++) {
+            for (let x = left; x < right; x++) {
+              const i = (y * width + x) * 4;
+              const r = pixels[i],
+                g = pixels[i + 1],
+                b = pixels[i + 2];
+              // Bright amber panes remain distinct even through the neighbor's fog.
+              if (r > 120 && r - g > 12 && g - b > 25) {
+                warm++;
+                sumY += y;
               }
-              return { warm, sumY };
-            },
-          );
-          // Read the WebGL backdrop separately from the overlaid weather illustration.
-          const gl = element.getContext("webgl2")!;
-          const [red, green, blue] = gl.getParameter(
-            gl.COLOR_CLEAR_VALUE,
-          ) as Float32Array;
-          const backdrop = red + green + blue;
-          return {
-            owned: owned.warm,
-            ownedMeanY: owned.warm ? owned.sumY / owned.warm : 0,
-            neighbor: neighbor.warm,
-            backdrop,
-            brightness: brightness / (width * height),
-          };
-        },
-        { base64: screenshot.toString("base64"), cities },
-      );
-    }
+            }
+          }
+          return { warm, sumY };
+        });
+        // Read the WebGL backdrop separately from the overlaid weather illustration.
+        const gl = element.getContext("webgl2")!;
+        const [red, green, blue] = gl.getParameter(
+          gl.COLOR_CLEAR_VALUE,
+        ) as Float32Array;
+        const backdrop = red + green + blue;
+        return {
+          owned: owned.warm,
+          ownedMeanY: owned.warm ? owned.sumY / owned.warm : 0,
+          neighbor: neighbor.warm,
+          backdrop,
+          brightness: brightness / (width * height),
+        };
+      },
+      { base64: screenshot.toString("base64"), cities },
+    );
+  }
 
+  test("city windows fill from the bottom as service returns at night in dark", async ({
+    page,
+  }, info) => {
     // San Francisco has space to show the home city's floors on dry ground.
-    async function homeLights() {
-      await startCity(page, 100);
-      const daytime = await resumeAt(page, 720, 1);
-      const dark = await resumeAt(page, 0, 0);
-      const partial = await resumeAt(page, 0, 0.5);
-      await reviewScreenshot(page, {
-        path: info.outputPath("partial-service.png"),
-        animations: "disabled",
-      });
-      const restored = await resumeAt(page, 0, 1);
-      await reviewScreenshot(page, {
-        path: info.outputPath("full-service.png"),
-        animations: "disabled",
-      });
+    await startCity(page, 100);
+    const daytime = await resumeAt(page, info, 720, 1);
+    const dark = await resumeAt(page, info, 0, 0);
+    const partial = await resumeAt(page, info, 0, 0.5);
+    await reviewScreenshot(page, {
+      path: info.outputPath("partial-service.png"),
+      animations: "disabled",
+    });
+    const restored = await resumeAt(page, info, 0, 1);
+    await reviewScreenshot(page, {
+      path: info.outputPath("full-service.png"),
+      animations: "disabled",
+    });
 
-      return { daytime, dark, partial, restored };
-    }
-
-    // Across the Valley has competitor towns whose lights ignore Burlington's service.
-    async function rivalLights(valley: Page) {
-      await startCity(valley, 116);
-      const rivalDark = await resumeAt(valley, 0, 0);
-      const rivalPartial = await resumeAt(valley, 0, 0.5);
-      const rivalRestored = await resumeAt(valley, 0, 1);
-      return { rivalDark, rivalPartial, rivalRestored };
-    }
-
-    // Each board has its own Continue save. Overlap the two boards while keeping
-    // every service change, reload and pixel sample in order within each one.
-    const context = await newIsolatedContext({ ...info.project.use });
-    try {
-      const valley = await context.newPage();
-      const [
-        { daytime, dark, partial, restored },
-        { rivalDark, rivalPartial, rivalRestored },
-      ] = await Promise.all([homeLights(), rivalLights(valley)]);
-      expect(dark.brightness).toBeLessThan(daytime.brightness * 0.65);
-      expect(dark.backdrop).toBeLessThan(daytime.backdrop);
-      expect(restored.owned).toBeGreaterThan(dark.owned + 12);
-      const proportion =
-        (partial.owned - dark.owned) / (restored.owned - dark.owned);
-      expect(proportion).toBeGreaterThan(0.25);
-      expect(proportion).toBeLessThan(0.75);
-      // Higher floors light up on recovery, pulling the center of the glow up.
-      expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
-
-      expect(rivalDark.neighbor).toBeGreaterThan(0);
-      expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
-      expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
-    } finally {
-      await context.close();
-    }
+    expect(dark.brightness).toBeLessThan(daytime.brightness * 0.65);
+    expect(dark.backdrop).toBeLessThan(daytime.backdrop);
+    expect(restored.owned).toBeGreaterThan(dark.owned + 12);
+    const proportion =
+      (partial.owned - dark.owned) / (restored.owned - dark.owned);
+    expect(proportion).toBeGreaterThan(0.25);
+    expect(proportion).toBeLessThan(0.75);
+    // Higher floors light up on recovery, pulling the center of the glow up.
+    expect(partial.ownedMeanY).toBeGreaterThan(restored.ownedMeanY);
   });
-}
+
+  test("neighboring city windows stay lit as home service returns at night in dark", async ({
+    page,
+  }, info) => {
+    await startCity(page, 116);
+    const rivalDark = await resumeAt(page, info, 0, 0);
+    const rivalPartial = await resumeAt(page, info, 0, 0.5);
+    const rivalRestored = await resumeAt(page, info, 0, 1);
+
+    expect(rivalDark.neighbor).toBeGreaterThan(0);
+    expect(rivalPartial.neighbor).toBe(rivalDark.neighbor);
+    expect(rivalRestored.neighbor).toBe(rivalDark.neighbor);
+  });
+});
 
 test("Valley town growth survives resume and adds buildings to the map", async ({
   page,
@@ -1079,15 +1074,37 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   const { map, canvas } = await startPausedMap(page, "light");
   await readyDiagnostics(canvas);
   const viewport = map.locator(".territoryMapViewport");
-  const paint = (await canvas.boundingBox())!;
-  const zoomX = Math.round(paint.x + paint.width / 2) + 180;
-  const zoomY = Math.round(paint.y + paint.height / 2) + 105;
+  const initial = (await canvas.boundingBox())!;
+  const zoomX = Math.round(initial.x + initial.width / 2) + 180;
+  const zoomY = Math.round(initial.y + initial.height / 2) + 105;
   await page.mouse.move(zoomX, zoomY);
   const readProjections = () =>
     page.evaluate(() => (window as ProjectionCapture).mapZoomProjections!);
-  const start = await readProjections();
-  const baseline = start.at(-1)!;
-  const scale = Number(await viewport.getAttribute("data-camera-scale"));
+  // The map can resize before the first wheel event. Pair the last projection
+  // with its own CSS bounds once the canvas catches up.
+  const readFrame = () =>
+    viewport.evaluate((element) => {
+      const view = element.getBoundingClientRect();
+      const { x, y, width, height } = element
+        .querySelector(".territory3DCanvas")!
+        .getBoundingClientRect();
+      const projections = (window as ProjectionCapture).mapZoomProjections!;
+      return {
+        paint: { x, y, width, height },
+        sizeDelta: Math.hypot(view.width - width, view.height - height),
+        baseline: projections.at(-1)!,
+        start: projections.length,
+        scale: Number(element.getAttribute("data-camera-scale")),
+      };
+    });
+  let frame!: Awaited<ReturnType<typeof readFrame>>;
+  await expect
+    .poll(async () => {
+      frame = await readFrame();
+      return frame.sizeDelta;
+    })
+    .toBeLessThan(1);
+  const { paint, baseline, start, scale } = frame;
 
   for (const [delta, zoom] of [
     [-180, Math.exp(0.3)],
@@ -1112,7 +1129,7 @@ test("desktop wheel zoom keeps the pointer anchored in every rendered frame", as
   const clipY = 1 - (2 * (zoomY - paint.y)) / paint.height;
   const worldX = (clipX - baseline[12]) / baseline[0];
   const worldZ = (clipY - baseline[13]) / baseline[9];
-  for (const matrix of (await readProjections()).slice(start.length)) {
+  for (const matrix of (await readProjections()).slice(start)) {
     const driftX =
       ((worldX * matrix[0] + matrix[12] - clipX) * paint.width) / 2;
     const driftY =
@@ -2118,12 +2135,12 @@ test("map windows move, resize, stack and remember their bounds", async ({
   const map = await startMap();
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const agreements = page.getByRole("region", {
-    name: "Trade",
+    name: "Agreements",
     exact: true,
   });
   const fleetAction = page.getByRole("button", { name: "Fleet", exact: true });
   const agreementsAction = page.getByRole("button", {
-    name: "Trade",
+    name: "Agreements",
     exact: true,
   });
   await fleetAction.click();
@@ -2211,7 +2228,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
           ?.getAttribute("aria-label"),
       overlap,
     );
-  await expect.poll(atOverlap).toBe("Trade");
+  await expect.poll(atOverlap).toBe("Agreements");
   await reviewScreenshot(page.locator(".gameStage"), {
     path: info.outputPath("stacked-map-windows.png"),
     animations: "disabled",
@@ -2225,7 +2242,7 @@ test("map windows move, resize, stack and remember their bounds", async ({
   await expect(fleet).toHaveCount(0);
   await expect(agreements).toBeVisible();
   await expect(fleetAction).toBeFocused();
-  await agreements.getByRole("button", { name: "Pin Trade" }).click();
+  await agreements.getByRole("button", { name: "Pin Agreements" }).click();
   await fleetAction.click();
   await expect.poll(() => fleet.boundingBox()).toEqual(saved);
   await agreementsAction.click();
@@ -2600,11 +2617,11 @@ test("tile inspection shares the desktop window stack", async ({
   const capital = map.locator(`[data-map-target="${HOME_CITY}"]`);
   const fleet = page.getByRole("region", { name: "Fleet", exact: true });
   const agreements = page.getByRole("region", {
-    name: "Trade",
+    name: "Agreements",
     exact: true,
   });
   await page.getByRole("button", { name: "Fleet", exact: true }).click();
-  // Keep Burlington accessible between Fleet on the left and Trade on the right.
+  // Keep Burlington accessible between Fleet on the left and Agreements on the right.
   const initial = (await fleet.boundingBox())!;
   await dragWindow(
     page,
@@ -2613,7 +2630,7 @@ test("tile inspection shares the desktop window stack", async ({
     0,
   );
   await fleet.getByRole("button", { name: "Pin Fleet" }).click();
-  await page.getByRole("button", { name: "Trade", exact: true }).click();
+  await page.getByRole("button", { name: "Agreements", exact: true }).click();
   const fleetBounds = await fleet.boundingBox();
   const agreementsBounds = await agreements.boundingBox();
 
@@ -2701,7 +2718,10 @@ test("tile inspection shares the desktop window stack", async ({
   await capital.click();
   await expect(inspector).toHaveAttribute("data-map-window-front", "true");
 
-  const tradeTrigger = page.getByRole("button", { name: "Trade", exact: true });
+  const tradeTrigger = page.getByRole("button", {
+    name: "Agreements",
+    exact: true,
+  });
   await tradeTrigger.click();
   await expect(agreements).toHaveAttribute("data-map-window-front", "true");
   await page.keyboard.press("Escape");

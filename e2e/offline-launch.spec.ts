@@ -41,6 +41,35 @@ test("one online visit stores everything a styled offline launch needs", async (
     return loaded.filter(Boolean);
   });
   expect(uncached).toEqual([]);
+  // During an update the water-only worker still controls open tabs. It must
+  // decline the new build, but find the catalog once the waiting worker installs.
+  const handoff = await page.evaluate(async () => {
+    const manifest = await (await fetch("/asset-manifest.json")).json();
+    const path = "/data/neighbor-cities-v1.json";
+    const expected =
+      manifest.regionalIntegrity ?? manifest.physicalWaterIntegrity;
+    const catalog = await caches.match(path);
+    const digest = catalog
+      ? await crypto.subtle.digest("SHA-256", await catalog.arrayBuffer())
+      : undefined;
+    const integrity = digest
+      ? "sha256-" + btoa(String.fromCharCode(...new Uint8Array(digest)))
+      : undefined;
+    return {
+      waterOnlyManifest: Boolean(manifest.physicalWaterIntegrity),
+      readableCatalog: Boolean(integrity && integrity === expected?.[path]),
+    };
+  });
+  await test.step("offline catalog handoff", async () => {
+    expect(handoff).toEqual({
+      waterOnlyManifest: false,
+      readableCatalog: true,
+    });
+    await test.info().attach("repair-proof:offline catalog handoff", {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
   expect(
     await page.evaluate(async () =>
       Boolean(await caches.match("/analytics.js")),
@@ -217,8 +246,9 @@ test("a cold offline launch restores a paid regional connection and rejects corr
   const map = page.getByRole("region", { name: "Regional map workspace" });
   const before = (await readSavedGame(page))!;
   const site = regionalMapViews(before).find(
-    ({ tile, connectable, owned }) =>
-      connectable &&
+    ({ tile, route, owned }) =>
+      // One tile keeps the purchase to a single receipt.
+      route?.tileIds.length === 1 &&
       !owned &&
       !tile.city &&
       (regionalConnectionQuote(before, tile.id)?.price ?? Infinity) <=

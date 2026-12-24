@@ -32,7 +32,7 @@ const geography = (id: string) =>
   );
 
 it.each([
-  ["SF", 4, -4, "ocean"],
+  ["SF", 3, -4, "ocean"],
   ["Sacramento", 4, -2, "lake"],
   ["Sacramento", -8, 9, "hills"],
   ["Sacramento", 2, 0, "river"],
@@ -56,57 +56,164 @@ it.each([
   expect(geography(id).terrainAt({ q, r })).toBe(expected);
 });
 
-test("Carbon Fee has one continuous delta channel from the Bay to the two rivers", () => {
-  const game = createGame({ scenarioId: 100, seed: 931 });
-  const map = getRegionalGeography(
-    game.location,
-    game.startingYear,
-    game.scenarioId,
-    undefined,
-    game.regionalMapVersion,
-  );
-  const delta = [
-    [{ q: 4, r: -3 }, "ocean"],
-    [{ q: 5, r: -4 }, "river"],
-    [{ q: 6, r: -4 }, "river"],
-    [{ q: 7, r: -4 }, "river"],
-    [{ q: 8, r: -4 }, "river"],
-  ] as const;
-  const fork = delta[delta.length - 1][0];
-  const assertPort = (
-    a: { q: number; r: number },
-    b: { q: number; r: number },
-  ) => {
-    const edge = HEX_NEIGHBORS.findIndex(
-      ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+test.each([100, 117])(
+  "scenario %i has one continuous delta channel from the Bay to the two rivers",
+  (scenarioId) => {
+    const game = createGame({ scenarioId, seed: 931 });
+    const map = getRegionalGeography(
+      game.location,
+      game.startingYear,
+      game.scenarioId,
+      undefined,
+      game.regionalMapVersion,
     );
-    expect(edge).toBeGreaterThanOrEqual(0);
-    expect((map.waterMaskAt?.(a) ?? 0) & (1 << edge)).not.toBe(0);
-    expect((map.waterMaskAt?.(b) ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(0);
-  };
-  expect(delta.map(([cell]) => map.terrainAt(cell))).toEqual(
-    delta.map(([, terrain]) => terrain),
-  );
-  for (let i = 1; i < delta.length; i++)
-    assertPort(delta[i - 1][0], delta[i][0]);
-  for (const branch of [
-    [fork, { q: 9, r: -5 }, { q: 10, r: -5 }, { q: 11, r: -6 }],
-    [fork, { q: 8, r: -3 }, { q: 9, r: -3 }, { q: 10, r: -3 }],
-  ]) {
-    expect(branch.map(map.terrainAt)).toEqual(branch.map(() => "river"));
-    for (let i = 1; i < branch.length; i++)
-      assertPort(branch[i - 1], branch[i]);
-  }
-  // The three arms only touch through the junction. Tidal channels do not
-  // become freshwater dam sites or offshore plots.
-  expect(map.waterMaskAt!(fork)).toBe(0b010101);
-  for (const [cell] of delta.slice(1))
-    expect(map.passageOnlyAt!(cell)).toBe(true);
-  const live = regionalMapViews(game).find(
-    ({ tile }) => tile.q === fork.q && tile.r === fork.r,
-  );
-  expect(live?.tile).toMatchObject({ terrain: "river", waterMask: 0b010101 });
-});
+    const delta = [
+      [{ q: 3, r: -4 }, "ocean"],
+      [{ q: 3, r: -3 }, "river"],
+      [{ q: 4, r: -4 }, "river"],
+      [{ q: 4, r: -3 }, "river"],
+      [{ q: 5, r: -4 }, "river"],
+      [{ q: 6, r: -4 }, "river"],
+      [{ q: 7, r: -4 }, "river"],
+      [{ q: 8, r: -4 }, "river"],
+    ] as const;
+    const fork = delta[delta.length - 1][0];
+    const assertPort = (
+      a: { q: number; r: number },
+      b: { q: number; r: number },
+    ) => {
+      const edge = HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+      );
+      expect(edge).toBeGreaterThanOrEqual(0);
+      expect((map.waterMaskAt?.(a) ?? 0) & (1 << edge)).not.toBe(0);
+      expect((map.waterMaskAt?.(b) ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(0);
+    };
+    expect(delta.map(([cell]) => map.terrainAt(cell))).toEqual(
+      delta.map(([, terrain]) => terrain),
+    );
+    for (let i = 1; i < delta.length; i++)
+      assertPort(delta[i - 1][0], delta[i][0]);
+    for (const branch of [
+      [fork, { q: 9, r: -5 }, { q: 10, r: -5 }, { q: 11, r: -6 }],
+      [fork, { q: 8, r: -3 }, { q: 9, r: -3 }, { q: 10, r: -3 }],
+    ]) {
+      expect(branch.map(map.terrainAt)).toEqual(branch.map(() => "river"));
+      for (let i = 1; i < branch.length; i++)
+        assertPort(branch[i - 1], branch[i]);
+    }
+    // The three arms only touch through the junction. Tidal channels do not
+    // become freshwater dam sites or offshore plots.
+    expect(map.waterMaskAt!(fork)).toBe(0b010101);
+    for (const [cell] of delta.slice(1))
+      expect(map.passageOnlyAt!(cell)).toBe(true);
+    const board = regionalMapViews(game);
+    for (const [cell] of delta.slice(1, 4)) {
+      const live = board.find(
+        ({ tile }) => tile.q === cell.q && tile.r === cell.r,
+      );
+      expect(live?.tile).toMatchObject({
+        terrain: "river",
+        passageOnly: true,
+        waterMask: map.waterMaskAt!(cell),
+        siteKind: "general",
+      });
+    }
+    const tiles = board.map(({ tile }) => tile);
+    const topology = new Map(
+      tiles.map((tile) => [`${tile.q},${tile.r}`, tile.terrain]),
+    );
+    const flow = waterwayFlow(tiles, topology, board);
+    // The rendered current must run through all three reclassified cells,
+    // not end at the first hex that used to be ocean.
+    for (let i = 1; i <= 3; i++) {
+      const [cell] = delta[i];
+      const [outlet] = delta[i - 1];
+      const edge = HEX_NEIGHBORS.findIndex(
+        ([dq, dr]) => cell.q + dq === outlet.q && cell.r + dr === outlet.r,
+      );
+      expect(flow.direction.get(`${cell.q},${cell.r}`)).toBe(edge);
+    }
+    const live = board.find(
+      ({ tile }) => tile.q === fork.q && tile.r === fork.r,
+    );
+    expect(live?.tile).toMatchObject({
+      terrain: "river",
+      waterMask: 0b010101,
+    });
+  },
+);
+
+// Surveyed faces in the packed atlas, including junctions and seaward exits.
+it.each([
+  ["Baltimore", 10, -2, 0b001001],
+  ["Belem", -15, 2, 0b001001],
+  ["Brisbane", 1, 0, 0b100001],
+  ["Chittagong", 1, 0, 0b001001],
+  ["Chittagong", -11, -5, 0b010001],
+  ["Chittagong", -8, -9, 0b010100],
+  ["Dhaka", -14, 18, 0b111000],
+  ["Dhaka", -6, 16, 0b010001],
+  ["Dhaka", -2, 6, 0b000101],
+  ["Dhaka", -2, 8, 0b001010],
+  ["Dhaka", -1, 7, 0b110100],
+  ["Dhaka", -4, 10, 0b001001],
+  ["Dhaka", -4, 13, 0b011000],
+  ["Edinburgh", -6, 13, 0b010011],
+  ["Edinburgh", 4, -6, 0b010010],
+  ["Georgetown", 0, 0, 0b001001],
+  ["Guangzhou", 2, 1, 0b000101],
+  ["Guangzhou", 4, 0, 0b011000],
+  ["Guangzhou", -5, 9, 0b001100],
+  ["Guayaquil", 2, -2, 0b000110],
+  ["Hanoi", 9, 1, 0b111000],
+  ["HoChiMinhCity", -9, 9, 0b100100],
+  ["HoChiMinhCity", -8, 11, 0b100100],
+  ["HoChiMinhCity", -1, 4, 0b001001],
+  ["HoChiMinhCity", -13, 12, 0b110000],
+  ["Hobart", 0, -2, 0b001100],
+  ["Hobart", 0, -1, 0b100100],
+  ["HongKong", -9, 0, 0b010101],
+  ["HongKong", -2, -9, 0b100001],
+  ["Kolkata", -6, 4, 0b100100],
+  ["Kolkata", 13, 5, 0b101100],
+  ["Kolkata", -5, 5, 0b010010],
+  ["Kolkata", -5, 6, 0b000101],
+  ["Kolkata", -6, 7, 0b000110],
+  ["Kolkata", 7, 9, 0b100010],
+  ["London", 5, 0, 0b110000],
+  ["Manchester", 12, -3, 0b011010],
+  ["Manchester", 14, -3, 0b010010],
+  ["NewYork", -16, 11, 0b010010],
+  ["NewYork", 3, -4, 0b101000],
+  ["Porto", 0, 0, 0b010010],
+  ["Riga", 0, -1, 0b100100],
+  ["Shanghai", -5, -10, 0b010001],
+  ["Shanghai", 4, -7, 0b010100],
+  ["Shanghai", -2, -10, 0b100010],
+  ["Shenzhen", -9, 0, 0b100100],
+  ["Shenzhen", -3, -7, 0b001010],
+  ["Taipei", -1, -1, 0b000011],
+  ["Yangon", 0, 1, 0b100001],
+  ["Yangon", 12, 6, 0b001001],
+  ["Yangon", 14, 4, 0b001010],
+] as const)(
+  "%s keeps the tidal channel at %i,%i and its surveyed faces",
+  (id, q, r, mask) => {
+    const map = geography(id);
+    const cell = { q, r };
+    expect(map.terrainAt(cell)).toBe("river");
+    expect(map.passageOnlyAt?.(cell)).toBe(true);
+    expect(map.waterMaskAt?.(cell)).toBe(mask);
+    for (const [edge, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+      if (!(mask & (1 << edge))) continue;
+      const next = { q: q + dq, r: r + dr };
+      expect((map.waterMaskAt?.(next) ?? 0) & (1 << ((edge + 3) % 6))).not.toBe(
+        0,
+      );
+    }
+  },
+);
 
 it.each([
   [
@@ -234,6 +341,35 @@ test("Tegucigalpa's mountain opening contains the Choluteca without an inland oc
   const map = geography("Tegucigalpa");
   expect(regionalHexes(5).map(map.terrainAt)).not.toContain("ocean");
   expect(map.urbanRiverAt({ q: 0, r: 0 })).toBe(true);
+});
+
+test("Sacramento's lower tidal Delta reaches the Bay through river, not offshore plots", () => {
+  const map = geography("Sacramento");
+  const path = [
+    { q: -11, r: 7 },
+    { q: -10, r: 7 },
+    { q: -9, r: 7 },
+    { q: -8, r: 6 },
+    { q: -8, r: 7 },
+  ];
+  expect(path.map(map.terrainAt)).toEqual([
+    "ocean",
+    "river",
+    "river",
+    "river",
+    "river",
+  ]);
+  expect(path.slice(1).every(map.passageOnlyAt!)).toBe(true);
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    const edge = HEX_NEIGHBORS.findIndex(
+      ([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r,
+    );
+    expect(edge).toBeGreaterThanOrEqual(0);
+    expect(map.waterMaskAt!(a)! & (1 << edge)).not.toBe(0);
+    expect(map.waterMaskAt!(b)! & (1 << ((edge + 3) % 6))).not.toBe(0);
+  }
 });
 
 test("physical water edges are reciprocal through the Sacramento and American channels", () => {
@@ -696,7 +832,9 @@ test("Kuwait's inland desert stays dry across the 30-degree bucket edge", () => 
   ).toEqual([false, false, false, false, false, false]);
   expect(terrainAt({ q: 0, r: -7 })).not.toBe("ocean");
   expect(terrainAt({ q: 0, r: -9 })).not.toBe("ocean");
+  // The Khor al-Zubair inlet remains marine on both sides of the bucket edge.
   expect(terrainAt({ q: 4, r: -8 })).toBe("ocean");
+  expect(terrainAt({ q: 4, r: -6 })).toBe("ocean");
 });
 
 test("Colombo keeps the mapped coastal outlet and a developed city", () => {
@@ -938,6 +1076,24 @@ it.each([
   },
 );
 
+it.each(["Porto", "Georgetown"])(
+  "%s opens with a developed river city and no tidal power site",
+  (id) => {
+    const board = openingBoard(id);
+    expect(board.find(({ tile }) => tile.city)).toMatchObject({
+      developed: true,
+      tile: { q: 0, r: 0, terrain: "river", passageOnly: true },
+    });
+    for (const fuel of ["Hydro", "Offshore Wind"] as const) {
+      expect(
+        regionalProjectSites(board, { name: fuel, fuel }).some(
+          ({ q, r }) => q === 0 && r === 0,
+        ),
+      ).toBe(false);
+    }
+  },
+);
+
 test("Guayaquil's upper Guayas estuary is visibly continuous past Isla Santay", () => {
   const sample = geography("Guayaquil");
   expect(sample.terrainAt({ q: 0, r: 0 })).toBe("ocean");
@@ -1092,6 +1248,11 @@ test("a shifted shared lattice preserves the Lagos lagoon outlet and Cần Giờ
   expect(saigon({ q: 0, r: 2 })).toMatchObject({
     terrain: "river",
     mask: 3,
+    passageOnly: true,
+  });
+  expect(saigon({ q: -1, r: 4 })).toMatchObject({
+    terrain: "river",
+    mask: 0b001001,
     passageOnly: true,
   });
   expect(saigon({ q: 1, r: 5 })).toMatchObject({ terrain: "ocean" });

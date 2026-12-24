@@ -897,6 +897,29 @@ describe("weather hazards in the fleet", () => {
     expect(onCancelRetrofit).toHaveBeenCalledWith(gas.id);
   });
 
+  it("returns focus to the row when cancelling a retrofit removes its button", async () => {
+    const state = gameWithSolar();
+    const gas = state.facilities.find((f) => f.fuel === "Natural Gas")!;
+    (gas as { upgradeInProgress?: object }).upgradeInProgress = {
+      upgrade: "renewal",
+      cost: 1e6,
+      startsMinute: state.date.minute,
+      completesMinute: state.date.minute + MINUTES_PER_MONTH,
+    };
+    const { onCancelRetrofit } = renderFacilities(state, gas.id);
+
+    await user.click(
+      screen.getByRole("button", { name: `Cancel retrofit of ${gas.name}` }),
+    );
+
+    expect(onCancelRetrofit).toHaveBeenCalledWith(gas.id);
+    expect(
+      rows().find((row) =>
+        row.getAttribute("aria-label")?.startsWith(`Inspect ${gas.name}`),
+      ),
+    ).toHaveFocus();
+  });
+
   it("leads a hail-damaged row with the outage instead of a generic limit chip", async () => {
     const state = gameWithSolar();
     hailOn(state, 0.72, 9);
@@ -1004,7 +1027,8 @@ describe("the interties view", () => {
       within(north).getByRole("button", { name: /Review purchase/ }),
     );
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("$13.5M");
+    expect(dialog).toHaveTextContent("$57.3M now");
+    expect(dialog).toHaveTextContent("$11.5M now + ");
     expect(dialog).toHaveTextContent("Loan option");
     expect(dialog).not.toHaveTextContent("Payments start now");
   });
@@ -1372,18 +1396,25 @@ it.each([false, true])(
         />
       </Provider>,
     );
-    await user.click(
-      screen.getByRole("button", { name: `Inspect ${target.id}` }),
-    );
-    const acquire = screen.getByRole("button", { name: /^Acquire \(\$/ });
+    const label = `Inspect ${target.id}`;
+    const tile = screen.getByLabelText(label, { selector: "button" });
+    expect(tile).toHaveAccessibleName(label);
+    expect(tile).toBeVisible();
+    await user.click(tile);
+    const acquire = within(screen.getByRole("dialog")).getByRole("button", {
+      name: /^Acquire \(\$/,
+    });
     expect(acquire).toBeEnabled();
-    expect(game.transmission!.lines).toEqual([]);
+    expect(game.transmission!.lines.map((line) => line.corridorId)).toEqual([
+      "vt-champlain-regional",
+    ]);
     await user.click(acquire);
-    expect(
-      screen.getByRole("dialog", { name: "Acquire Ridge Electric?" }),
-    ).toBeVisible();
+    const review = screen.getByRole("dialog", {
+      name: "Acquire Ridge Electric?",
+    });
+    expect(review).toBeVisible();
     expect(onAcquire).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(within(review).getByRole("button", { name: "Cancel" }));
     expect(
       screen.queryByRole("dialog", { name: "Acquire Ridge Electric?" }),
     ).not.toBeInTheDocument();
@@ -2003,19 +2034,4 @@ it("keeps a running plant's reading and glyph while showing capacity constructio
   expect(row).toHaveTextContent("Upgrading 0% ·");
   expect(row).toHaveTextContent("50%");
   expect(row).not.toHaveTextContent("offline for an upgrade");
-});
-
-it("identifies an off-map dam by name in Fleet", () => {
-  const game = createGame({ scenarioId: 114, seed: 931 });
-  const facility = game.facilities.find(({ fuel }) => fuel === "Hydro")!;
-  delete facility.tileId;
-  delete facility.startingAssetId;
-  facility.hydroSiteId = "kafue-gorge-zmb";
-  facility.minuteCreated = 1;
-  facility.minuteOperational = 1440;
-  renderFacilities(game, null);
-
-  expect(
-    screen.getByRole("button", { name: /^Inspect Hydro, Kafue Gorge/ }),
-  ).toHaveTextContent("Kafue Gorge");
 });

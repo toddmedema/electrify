@@ -404,22 +404,38 @@ service cloud.firestore {
     }
 
     // Only the production publisher can create the immutable release marker.
+    match /scoreSeasons/117-v4 {
+      allow get: if isSignedIn();
+    }
     match /scoreSeasons/116-v3 {
+      allow get: if isSignedIn();
+    }
+    match /scoreSeasons/municipal-utilities-v1 {
       allow get: if isSignedIn();
     }
 
     // Publicly readable: hiding the board from logged-out players inverts the incentive to sign
     // up, since seeing named strangers above you is the reason to bother.
     match /scores/{scoreId} {
-      function supportedFormula(data) {
-        // Older clients still write v2 to its original boards. The new formulas award
-        // whole points, so accepting only integers also excludes infinities and NaN.
-        return data.scoreVersion == 2
-          || (data.scoreVersion == 3
-            && data.scenarioId is int
+      function integerSeasonOpen(data) {
+        return data.scenarioId is int
+          && ((data.scoreVersion == 3
             && (data.scenarioId in [108, 111]
               || (data.scenarioId == 116
-                && exists(/databases/$(database)/documents/scoreSeasons/116-v3)))
+                && exists(/databases/$(database)/documents/scoreSeasons/116-v3))
+              || (data.scenarioId in [100, 101, 102, 103, 104, 105, 106, 107,
+                110, 113, 114, 115, 117, 126]
+                && exists(/databases/$(database)/documents/scoreSeasons/municipal-utilities-v1))))
+            || (data.scoreVersion == 4 && data.scenarioId == 117
+              && exists(/databases/$(database)/documents/scoreSeasons/117-v4))
+            || (data.scoreVersion == 4 && data.scenarioId == 108
+              && exists(/databases/$(database)/documents/scoreSeasons/municipal-utilities-v1)));
+      }
+      function supportedFormula(data) {
+        // Retain archived v2 rows and existing integer seasons. New season writes
+        // are admitted only after the release publisher confirms the live build.
+        return data.scoreVersion == 2
+          || (integerSeasonOpen(data)
             && data.score is int
             && data.scoreBreakdown["service"] is int
             && data.scoreBreakdown["financial"] is int

@@ -8,7 +8,8 @@ import * as Economy from "../../data/Economy";
 import * as FuelPrices from "../../data/FuelPrices";
 import { createGame } from "../../testing/Simulator";
 import { TICKS_PER_MONTH } from "../../Constants";
-import { tickState } from "../../reducers/Game";
+import gameReducer, { renewFacility, tickState } from "../../reducers/Game";
+import { retrofitCost } from "../../helpers/Retrofit";
 import { parseSave, serializeSave } from "../../SaveGame";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
@@ -200,7 +201,7 @@ it.each([false, true])(
       const onError = jest.fn();
       await mapDispatchToProps(dispatch as never).load(parsed!.game, onError);
       expect(onError.mock.calls).toEqual(
-        forged ? [[expect.stringContaining("trade history")]] : [],
+        forged ? [[expect.stringContaining("agreement history")]] : [],
       );
       expect(dispatch.mock.calls).toEqual(forged ? [] : [[loaded()]]);
       expect(parseSave(wire) === null).toBe(forged);
@@ -208,6 +209,52 @@ it.each([false, true])(
       economy.mockRestore();
       fuel.mockRestore();
       weather.mockRestore();
+    }
+  },
+);
+
+it.each([false, true])(
+  "finishes renewal price validation after loading (forged payment: %s)",
+  async (forged) => {
+    const game = createGame({ scenarioId: 102, seed: 4242 });
+    const plant = game.facilities.find((f) => f.peakW === 200000000)!;
+    const quotedCost = retrofitCost(plant, game)!;
+    currentTick(game)!.cash = quotedCost;
+    const paid = gameReducer(
+      game,
+      renewFacility({ facilityId: plant.id, quotedCost }),
+    );
+    const wire = JSON.parse(JSON.stringify(serializeSave(paid)));
+    if (forged) {
+      // Keep the project, receipt and posted O&M in agreement. Only the dated quote can expose this edit.
+      const work = wire.game.facilities.find(
+        (f: { id: number }) => f.id === plant.id,
+      ).upgradeInProgress;
+      work.cost += 1e6;
+      const tick = currentTick(wire.game)!;
+      tick.expensesRenewal = work.cost;
+      tick.expensesOM += 1e6;
+      wire.game.worldEvents.occurrences.find((event: { key: string }) =>
+        event.key.startsWith("retrofit:"),
+      ).attributes.cost = work.cost;
+    }
+    const unloaded = jest.spyOn(Economy, "hasEconomy").mockReturnValue(false);
+    const parsed = parseSave(wire);
+    expect(parsed).not.toBeNull();
+    unloaded.mockRestore();
+    const data = jest
+      .spyOn(simulationData, "loadSimulationData")
+      .mockResolvedValue(undefined);
+    try {
+      const dispatch = jest.fn();
+      const onError = jest.fn();
+      await mapDispatchToProps(dispatch as never).load(parsed!.game, onError);
+      expect(onError.mock.calls).toEqual(
+        forged ? [[expect.stringContaining("retrofit payment")]] : [],
+      );
+      expect(dispatch.mock.calls).toEqual(forged ? [] : [[loaded()]]);
+    } finally {
+      data.mockRestore();
     }
   },
 );

@@ -3,6 +3,7 @@ import { createGame } from "../../testing/Simulator";
 import { citySizeLabel } from "./TerritoryTileFacts";
 import {
   territoryTileLabel,
+  compactTownLabels,
   tilePurchaseBenefitLabel,
   territoryPeerColors,
 } from "./TerritoryMapLayout";
@@ -31,4 +32,20 @@ it("labels each city by size and connects mixed service accounts with one custom
   expect(
     tilePurchaseBenefitLabel({ benefit: "industrial", customers: 400 }),
   ).toBe("400 customers");
+});
+
+it("keeps crowded towns selectable and reveals their names on selection or zoom", () => {
+  const city = regionalMapViews(
+    createGame({ scenarioId: 116, seed: 188 }),
+  ).find(({ tile }) => tile.city)!.tile;
+  const towns = [0, 1, 2].map((q) => ({
+    tile: { ...city, id: `frontier:${q}:0` as const, q, r: 0 },
+    utilityId: q ? `mun-${q}` : "home",
+  }));
+  const labels = (scale: number, selected?: typeof city.id) =>
+    compactTownLabels(towns, scale, selected);
+  expect(labels(0.25)).toContain(towns[1].tile.id);
+  expect(labels(0.25, towns[1].tile.id)).not.toContain(towns[1].tile.id);
+  expect(labels(2).size).toBe(0);
+  expect(labels(0.25)).not.toContain(towns[0].tile.id);
 });

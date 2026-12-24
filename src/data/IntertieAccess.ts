@@ -1,4 +1,8 @@
-import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { getCostTableDeflator } from "./Economy";
+import {
+  utilityMarketFor,
+  legacyAgreementMarketFor,
+} from "../helpers/UtilityMarket";
 import { getScenario } from "./Scenarios";
 import type {
   FrozenStartingIntertieAccessType,
@@ -240,7 +244,9 @@ export const SCENARIO_INTERTIE_ACCESS: readonly ScenarioIntertieAccess[] = [
 ];
 export function accessContextForGame(
   game: Pick<GameType, "scenarioId" | "location" | "customScenario"> &
-    Partial<Pick<GameType, "multiplayer" | "utilityExpansion">>,
+    Partial<
+      Pick<GameType, "multiplayer" | "utilityExpansion" | "regionalContracts">
+    >,
 ): IntertieAccessContext {
   const custom = game.customScenario;
   return {
@@ -367,14 +373,26 @@ export function effectiveMarket(
     : market;
 }
 
+/** Price the physical project in order-year dollars, preserving capacity,
+ * embodied carbon and the separately indexed O&M base. */
+export function corridorCapitalCost(cost: number, year: number) {
+  return cost * getCostTableDeflator(year);
+}
+
 /** Corridors that can be ordered this year: their path exists and has not been cut off. */
 export function corridorsForGame(
   game: Pick<GameType, "scenarioId" | "location" | "customScenario"> &
-    Partial<Pick<GameType, "multiplayer" | "utilityExpansion">> & {
+    Partial<
+      Pick<GameType, "multiplayer" | "utilityExpansion" | "regionalContracts">
+    > & {
       date: Pick<GameType["date"], "year">;
     },
 ) {
-  if (utilityMarketFor(game)) return [];
+  if (legacyAgreementMarketFor(game)) return [];
+  const quote = (project: TransmissionProjectType) => ({
+    ...project,
+    buildCost: corridorCapitalCost(project.buildCost, game.date.year),
+  });
   if (game.multiplayer) {
     const starting =
       getScenario(game.scenarioId, game.customScenario)?.startingInterties ||
@@ -384,12 +402,12 @@ export function corridorsForGame(
       ...corridorsForLocation(game.location)
         .filter((c) => starting.includes(c.id))
         .map((c) => effectiveCorridor(c.id, accessContextForGame(game))!),
-    ];
+    ].map(quote);
   }
   return corridorsForLocation(game.location)
     .filter(
       ({ id, buildCost }) =>
         buildCost > 0 && corridorOpenInYear(id, game.date.year),
     )
-    .map((c) => effectiveCorridor(c.id, accessContextForGame(game))!);
+    .map((c) => quote(effectiveCorridor(c.id, accessContextForGame(game))!));
 }

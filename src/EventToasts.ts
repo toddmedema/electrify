@@ -225,6 +225,7 @@ export function startEventToasts(store: AppStore): () => void {
         routine: !toast.paused,
         group: toast.paused ? EVENT_PAUSE_GROUP : `event:${toast.eventId}`,
         actionLabel: hasMapTarget ? "Show on map" : "View event",
+        actionPlacement: "view",
         action: () => {
           if (store.getState().ui.evidenceRunId !== state.ui.evidenceRunId)
             return;

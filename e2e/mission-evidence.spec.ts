@@ -174,6 +174,10 @@ async function expectWideHeaderRow(page: Page, alert: string, risk?: string) {
     }
     await expectGoalBelowTime(term, "Acquire utilities (0/3)");
     await expectHeaderGoal(page);
+    const time = term.locator(".missionTime");
+    expect(await time.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
     const grid = (await status.boundingBox())!;
     for (const reading of [now, gauge, future]) {
       await expect(reading).toBeInViewport({ ratio: 1 });

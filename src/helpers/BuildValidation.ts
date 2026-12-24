@@ -1,14 +1,19 @@
 import {
   COAL_REPOWER_UPGRADES,
   FacilityShoppingType,
+  FacilityOperatingType,
+  GameType,
   GasCycleType,
   FacilityUpgradeType,
   RetrofitFacilityAction,
   isCoalRepower,
 } from "../Types";
+import { hasEconomy } from "../data/Economy";
 import { DESIGN_MIN_TEMP_BOUNDS_C } from "../data/Hazards";
 import { RepowerContext, validCoalRepowerSchedule } from "./CoalRepower";
 import { maxLoanAmount } from "./Financials";
+import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
+import { retrofitCost } from "./Retrofit";
 
 const MAXIMUM_CONSTRUCTION_KGCO2E: Readonly<Record<string, number>> = {
   constructionKgco2ePerW: 20,
@@ -91,15 +96,75 @@ export function validGasCycle(fuel: unknown, raw: unknown): boolean {
   return fuel === "Natural Gas" && GAS_CYCLES.includes(raw as GasCycleType);
 }
 
+/** Finishes the price check a renewal read before the price index loaded had to skip. */
+export function validRenewalPrices(game: GameType): boolean {
+  return game.facilities.every(
+    (facility) =>
+      facility.upgradeInProgress?.upgrade !== "renewal" ||
+      validUpgradeInProgress(
+        facility.upgradeInProgress,
+        facility as unknown as Record<string, unknown>,
+        game,
+      ),
+  );
+}
+
 /** A saved retrofit in progress: a known upgrade, a non-negative price and an ordered window. */
 export function validUpgradeInProgress(
   raw: unknown,
   facility: Record<string, unknown>,
-  game: RepowerContext,
+  game: RepowerContext & Pick<GameType, "seed">,
 ): boolean {
   if (raw === undefined) return true;
   if (!raw || typeof raw !== "object") return false;
   const upgrade = raw as Record<string, unknown>;
+  if (upgrade.upgrade === "renewal") {
+    const previous =
+      (facility.renewal as { minute?: number } | undefined)?.minute ??
+      facility.minuteOperational;
+    const valid =
+      Object.keys(upgrade).every((key) =>
+        ["upgrade", "cost", "startsMinute", "completesMinute"].includes(key),
+      ) &&
+      nonNegative(upgrade.cost) &&
+      upgrade.cost > 0 &&
+      nonNegative(upgrade.startsMinute) &&
+      Number.isSafeInteger(upgrade.startsMinute) &&
+      upgrade.completesMinute === upgrade.startsMinute + MINUTES_PER_MONTH &&
+      upgrade.startsMinute <= game.date.minute &&
+      game.date.minute < (upgrade.completesMinute as number) &&
+      typeof previous === "number" &&
+      Number.isFinite(previous) &&
+      nonNegative(facility.lifespanYears) &&
+      facility.lifespanYears > 0 &&
+      upgrade.startsMinute - previous >
+        (facility.lifespanYears * 12 * MINUTES_PER_MONTH) / 2 &&
+      facility.yearsToBuildLeft === 0 &&
+      facility.expansionInProgress === undefined;
+    if (!valid) return false;
+    // Continue and import read a save before the price index downloads, when
+    // there is nothing to re-quote against. Its receipts must still match.
+    if (!hasEconomy()) return true;
+    // A current-format restore must not turn a forged project price into a
+    // cash refund. Re-price the original start, ignoring only the pending work.
+    try {
+      const source = {
+        ...facility,
+        upgradeInProgress: undefined,
+      } as unknown as FacilityOperatingType;
+      return (
+        retrofitCost(source, {
+          ...game,
+          date: getDateFromMinute(
+            upgrade.startsMinute as number,
+            game.startingYear,
+          ),
+        }) === upgrade.cost
+      );
+    } catch {
+      return false;
+    }
+  }
   const kind = upgrade.upgrade as FacilityUpgradeType;
   if (
     !FACILITY_UPGRADES.includes(kind) ||

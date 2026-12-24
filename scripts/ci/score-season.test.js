@@ -5,6 +5,50 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { test } = require("node:test");
 
+test("municipal seasons advance only affected scenario boards and retain unstamped starts", () => {
+  const {
+    initialScoreVersionForScenario,
+    scoreVersionForScenario,
+    scoreVersionFromStart,
+    scoreSeasonReleaseMarker,
+  } = require("../../src/helpers/ScoreSeason");
+  const affected = [
+    100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 113, 114, 115, 117, 126,
+  ];
+  assert.equal(
+    scoreVersionForScenario(115),
+    3,
+    "Delhi Summer starts the approved season",
+  );
+  for (let id = 0; id <= 127; id++) {
+    const initial = initialScoreVersionForScenario(id);
+    const expected =
+      id === 117
+        ? 4
+        : affected.includes(id)
+          ? initial + 1
+          : id === 116
+            ? 3
+            : initial;
+    assert.equal(scoreVersionForScenario(id), expected, `scenario ${id}`);
+    assert.equal(scoreVersionFromStart(id, undefined), initial);
+    assert.equal(scoreVersionFromStart(id, initial), initial);
+    assert.equal(scoreVersionFromStart(id, expected), expected);
+    assert.equal(scoreVersionFromStart(id, expected + 1), undefined);
+    assert.equal(
+      scoreSeasonReleaseMarker(id, expected),
+      id === 117
+        ? "117-v4"
+        : affected.includes(id)
+          ? "municipal-utilities-v1"
+          : id === 116
+            ? "116-v3"
+            : undefined,
+    );
+    if (affected.includes(id))
+      assert.equal(scoreSeasonReleaseMarker(id, initial), undefined);
+  }
+});
 test("advancing one leaderboard season preserves run identities and completed results", () => {
   // Use the real dependency graphs, with a private selector and generated manifest.
   const source = path.resolve(__dirname, "../..");
@@ -37,16 +81,19 @@ test("advancing one leaderboard season preserves run identities and completed re
       fs.cpSync(path.join(source, name), file(name), { recursive: true });
     const selector = file("src/helpers/ScoreSeason.js");
     const active = fs.readFileSync(selector, "utf8");
-    fs.writeFileSync(selector, active.replace("116: 3", ""));
-    const check = (version) =>
+    fs.writeFileSync(
+      selector,
+      active.replace(/const newerSeasons = [^;]+;/, "const newerSeasons = {};"),
+    );
+    const check = (version, delhi, heatwave) =>
       run(
         "-e",
-        `require("node:assert/strict").equal(require("./src/helpers/ScoreSeason").scoreVersionForScenario(116), ${version})`,
+        `require("node:assert/strict").equal(require("./src/helpers/ScoreSeason").scoreVersionForScenario(116), ${version}); require("node:assert/strict").equal(require("./src/helpers/ScoreSeason").scoreVersionForScenario(115), ${delhi}); require("node:assert/strict").equal(require("./src/helpers/ScoreSeason").scoreVersionForScenario(108), ${heatwave})`,
       );
-    check(2);
+    check(2, 2, 3);
     const before = manifest();
     fs.writeFileSync(selector, active);
-    check(3);
+    check(3, 3, 4);
     const after = manifest();
     assert.equal(after.compatibilityId, before.compatibilityId);
     assert.equal(
@@ -66,7 +113,7 @@ test("advancing one leaderboard season preserves run identities and completed re
       for (const result of [score, {...score, scoreVersion: 2}, {...score, scoreVersion: 3}])
         assert.deepEqual(parseSavedRunResult(result), result);
       assert.equal(parseSavedRunResult({...score, scoreVersion: 4}), null);
-      assert.equal(parseSavedRunResult({...score, scenarioId: 101, scoreVersion: 3}), null);
+      assert.equal(parseSavedRunResult({...score, scenarioId: 101, scoreVersion: 4}), null);
     `,
     );
     fs.appendFileSync(

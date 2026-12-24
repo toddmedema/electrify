@@ -9,6 +9,7 @@ import { getScenarioLocation } from "../../helpers/Locations";
 import { navigate } from "../../reducers/Card";
 import { initGame, loaded, delta } from "../../reducers/Game";
 import { isResumedGame } from "../../SaveGame";
+import { validRenewalPrices } from "../../helpers/BuildValidation";
 import { validUtilityExpansion } from "../../helpers/ExpansionValidation";
 import { validPowerAgreements } from "../../helpers/PowerAgreements";
 import { validTerritoryPurchasePrices } from "../../helpers/TerritoryValidation";
@@ -138,7 +139,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         // price checks before opening the save or allowing the first elapsed tick.
         if (resumed && !validPowerAgreements(game))
           throw new Error(
-            "This save's trade history does not match its terms. Your saved progress has been preserved.",
+            "This save's agreement history does not match its terms. Your saved progress has been preserved.",
           );
         if (resumed && !validTerritoryPurchasePrices(game))
           throw new Error(
@@ -147,6 +148,10 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
         if (resumed && game.utilityExpansion && !validUtilityExpansion(game))
           throw new Error(
             "This save's acquisition history does not match its terms. Your saved progress has been preserved.",
+          );
+        if (resumed && !validRenewalPrices(game))
+          throw new Error(
+            "This save's retrofit payment does not match its terms. Your saved progress has been preserved.",
           );
         if (!resumed) {
           // A new game uses the scenario's authored opening fleet.

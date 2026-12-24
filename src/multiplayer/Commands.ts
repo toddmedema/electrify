@@ -78,7 +78,7 @@ const dispatchPosition =
 /** Co-op players can only build links to each other. */
 const peerLine: Validator = (game, payload) => {
   if (game.multiplayer?.territorial)
-    return { error: "Trade opens automatically when your grids meet." };
+    return { error: "Agreements open automatically when your grids meet." };
   const target = payload as IntertieOrder | null;
   if (
     !target ||
@@ -225,8 +225,13 @@ const GAME_COMMAND_VALIDATORS = {
   },
   buildFacility,
   sellFacility: (game, payload) =>
-    game.facilities.some((f) => f.id === payload && coalRepowerInProgress(f))
-      ? { error: "Cancel the conversion before selling this plant" }
+    game.facilities.some(
+      (f) =>
+        f.id === payload &&
+        (coalRepowerInProgress(f) ||
+          f.upgradeInProgress?.upgrade === "renewal"),
+    )
+      ? { error: "Cancel the work before selling this plant" }
       : facility(game, payload),
   togglePauseFacility: facility,
   reprioritizeFacility: dispatchPosition((game) => game.facilities.length),

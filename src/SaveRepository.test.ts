@@ -232,9 +232,9 @@ describe("SaveRepository", () => {
   });
 
   it.each([
-    [108, 3],
+    [108, 4],
     [111, 3],
-    [101, 2],
+    [101, 3],
   ])(
     "keeps scenario %i's score identity through a completed save",
     async (scenarioId, scoreVersion) => {
@@ -243,6 +243,7 @@ describe("SaveRepository", () => {
         difficulty: "Employee",
         seed: 12345,
       });
+      game.scoreVersionAtStart = scoreVersion;
       const victory = scoredMonthEnd(game, {
         outcome: "completed",
         atTerm: true,
@@ -403,14 +404,18 @@ describe("SaveRepository", () => {
     expect((await repository.read("first")).save.game.seed).toBe(31337);
   });
 
-  it("keeps a schema 45 device save intact when rejecting the pre-retrofit format", async () => {
+  it("keeps a prior-schema device save intact when rejecting its unsupported format", async () => {
     await create();
     await mutateStoredPayload((payload) => {
-      payload.save = { ...(payload.save as object), schemaVersion: 45 };
+      payload.save = {
+        ...(payload.save as object),
+        schemaVersion: SAVE_SCHEMA_VERSION - 1,
+      };
     });
     const original = await repository.readRaw("first");
     await expect(repository.read("first")).rejects.toMatchObject({
-      code: "invalid",
+      code: "unsupported",
+      message: expect.stringContaining("older, unsupported"),
     });
     expect(await repository.readRaw("first")).toEqual(original);
   });

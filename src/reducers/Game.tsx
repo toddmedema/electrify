@@ -1,4 +1,4 @@
-import { reviewedRenewal, renewalTerms } from "../helpers/FacilityRenewal";
+import { openingMunicipalities } from "../helpers/RegionalMap";
 import { purchaseRegionalConnection } from "../helpers/RegionalConnections";
 import { expandFacility, cancelFacilityExpansion } from "./GameActions";
 import {
@@ -7,7 +7,6 @@ import {
   multiplayerClaimQuote,
   multiplayerClaimReceipt,
 } from "../helpers/MultiplayerTerritory";
-import { currencyForLocation } from "../helpers/Currency";
 import {
   LEGACY_CAMPAIGN_ID,
   LEGACY_GENERATIONS,
@@ -16,6 +15,7 @@ import {
 } from "../data/LegacyCampaign";
 import { initializeLegacyCampaign } from "../helpers/LegacyCampaign";
 import { utilityMarketFor } from "../helpers/UtilityMarket";
+import { canUseRegionalContracts } from "../helpers/RegionalPowerContracts";
 import {
   acquireUtility,
   acceptPowerAgreement,
@@ -80,7 +80,6 @@ import {
 } from "../helpers/Financials";
 import { getPrimeRate } from "../data/Economy";
 import { CUSTOMER_MARKET_MULTIPLIER } from "../helpers/Customers";
-import { formatMoneyConcise } from "../helpers/Format";
 import { newSeed } from "../helpers/Math";
 import { getTerrainModifiers } from "../helpers/TerrainModifiers";
 import { fleetCapacity } from "../helpers/Debrief";
@@ -177,7 +176,7 @@ import {
   applyTradingRule,
 } from "../engine/Interties";
 import {
-  recordRetrofitTransaction,
+  applyRenewFacility,
   applyRetrofitFacility,
   applyCancelRetrofit,
 } from "../engine/Upgrades";
@@ -357,6 +356,8 @@ export const gameSlice = createSlice({
       delete state.objectiveProgress;
       delete state.tutorialIntertieStress;
       delete state.utilityExpansion;
+      delete state.municipalUtilities;
+      delete state.regionalContracts;
       delete state.policies;
       delete state.policyPause;
       const a = action.payload;
@@ -490,6 +491,8 @@ export const gameSlice = createSlice({
       state.transmission = intertiesEnabledForScenario(scenario, a.location)
         ? emptyTransmissionState()
         : undefined;
+      if (!a.territorialStart && canUseRegionalContracts(state))
+        state.regionalContracts = true;
       state.timeline = generateNewTimeline(
         state,
         startingCash,
@@ -661,9 +664,14 @@ export const gameSlice = createSlice({
 
       if (state.transmission) {
         state.transmission.lines = (
-          a.startingInterties ??
-          scenario.startingInterties ??
-          []
+          a.startingInterties ?? [
+            ...new Set([
+              ...(scenario.startingInterties ?? []),
+              ...(scenario.startingAgreements
+                ? [scenario.startingAgreements.corridorId]
+                : []),
+            ]),
+          ]
         ).map((corridorId, index) => {
           const quote = effectiveCorridor(
             corridorId,
@@ -691,7 +699,11 @@ export const gameSlice = createSlice({
 
       const market = utilityMarketFor(state);
       const mapVersion = soloMapVersion(state);
-      if (mapVersion !== undefined) state.regionalMapVersion = mapVersion;
+      if (mapVersion !== undefined) {
+        state.regionalMapVersion = mapVersion;
+        if (!market && !a.territorialStart && !scenario.tutorialSteps)
+          state.municipalUtilities = openingMunicipalities(state);
+      }
       if (isSoloRegionalGame(state)) state.regionalHydroSitingVersion = 1;
       if (market) {
         state.utilityExpansion = {
@@ -819,8 +831,10 @@ export const gameSlice = createSlice({
       if (
         LEGACY_GENERATIONS[nextIndex].startYear >= 1962 &&
         !state.transmission
-      )
+      ) {
         state.transmission = emptyTransmissionState();
+        if (canUseRegionalContracts(state)) state.regionalContracts = true;
+      }
       initializeGameObjectiveProgress(state);
       delete state.runIdentity;
       delete state.challenge;
@@ -883,39 +897,7 @@ export const gameSlice = createSlice({
       applyReprioritizeFacility(state, action.payload);
     },
     renewFacility: (state, action: PayloadAction<RenewFacilityAction>) => {
-      const reviewed = reviewedRenewal(state, action.payload);
-      const now = getTimeFromTimeline(state.date.minute, state.timeline);
-      if (!reviewed || !now) return;
-      const { facility, cost } = reviewed;
-      const minute = state.date.minute;
-      const { renewal, valueGain } = renewalTerms(facility, minute, cost);
-      facility.renewal = renewal;
-      now.cash -= cost;
-      now.netWorth += valueGain - cost;
-      now.expensesOM += cost;
-      facility.lifetimeExpenses += cost;
-      recordRetrofitTransaction(state, facility.id, "renewal", cost);
-      const price = formatMoneyConcise(
-        cost,
-        currencyForLocation(state.location, state.startingYear),
-      );
-      logGameEvent(
-        state,
-        "BUILD",
-        `Retrofitted ${facility.name} for ${price}. Age reset to zero.`,
-        {
-          importance: "NOTABLE",
-          actionTarget: { card: "FACILITIES", view: "FLEET" },
-        },
-      );
-      recordMeaningfulDecision(state, {
-        lever: `renewal:${facility.id}`,
-        label: `Retrofit ${facility.name}`,
-        kind: "asset",
-        before: "aged",
-        after: "renewed",
-      });
-      state.timeline = reforecastSupply(state, { simulated: true });
+      applyRenewFacility(state, action.payload);
     },
     retrofitFacility: (
       state,
@@ -1123,20 +1105,24 @@ export const gameSlice = createSlice({
         )
           return;
         tick.cash -= quote.price;
-        territorial.claims.push(multiplayerClaimReceipt(state, quote));
+        territorial.claims.push(
+          ...quote.purchases.map((step) =>
+            multiplayerClaimReceipt(state, step),
+          ),
+        );
         refreshInterestRate(state, tick.cash);
         state.timeline = reforecastSupply(state, { simulated: true });
-        logGameEvent(state, "BUILD", "Claimed land tile");
+        logGameEvent(state, "BUILD", "Started grid connection");
         return;
       }
-      // A solo company extends its regional grid one priced tile at a time.
+      // A solo company extends its regional grid along the reviewed route.
       if (!purchaseRegionalConnection(state, action.payload)) return;
       refreshInterestRate(
         state,
         getTimeFromTimeline(state.date.minute, state.timeline)!.cash,
       );
       state.timeline = reforecastSupply(state, { simulated: true });
-      logGameEvent(state, "BUILD", "Connected map tile");
+      logGameEvent(state, "BUILD", "Started grid connection");
     });
     builder.addCase(acquireUtility, (state, action) => {
       applyAcquireUtility(state, action.payload);

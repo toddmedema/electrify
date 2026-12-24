@@ -275,6 +275,81 @@ test("v3 starts authorized scenario seasons without changing the v2 rows", async
     }
   }
 });
+test("municipal score seasons open exactly the affected boards and preserve archived scores", async () => {
+  const db = environment.authenticatedContext("alice").firestore();
+  const marker = doc(db, "scoreSeasons", "municipal-utilities-v1");
+  const candidates = [
+    100, 101, 102, 103, 104, 105, 106, 107, 108, 110, 113, 114, 115, 117, 126,
+  ];
+  const score = (scenarioId, scoreVersion) => ({
+    uid: "alice",
+    scenarioId,
+    scoreVersion,
+    difficulty: "CEO",
+    outcome: "completed",
+    score: 95,
+    scoreBreakdown: { service: 80, financial: 20, environmental: -5 },
+  });
+  const row = (id, version) =>
+    doc(db, "scores", "municipal-" + id + "-" + version);
+  for (const id of candidates) {
+    const previous = id === 108 ? 3 : 2;
+    await assertSucceeds(setDoc(row(id, previous), score(id, previous)));
+    await assertFails(setDoc(row(id, previous + 1), score(id, previous + 1)));
+  }
+  await assertFails(setDoc(marker, { open: true }));
+  await environment.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(
+      doc(admin.firestore(), "scoreSeasons", "municipal-utilities-v1"),
+      { open: true },
+    );
+  });
+  await assertFails(deleteDoc(marker));
+  await assertFails(setDoc(marker, { open: false }));
+  assert.equal((await getDoc(marker)).exists(), true);
+  for (const id of candidates) {
+    const previous = id === 108 ? 3 : 2;
+    await assertSucceeds(
+      setDoc(row(id, previous + 1), score(id, previous + 1)),
+    );
+    assert.deepEqual(
+      (await getDoc(row(id, previous))).data(),
+      score(id, previous),
+    );
+  }
+  const legacy = doc(db, "scoreSeasons", "117-v4");
+  await assertFails(setDoc(legacy, { open: true }));
+  await assertFails(setDoc(row(117, 4), score(117, 4)));
+  await environment.withSecurityRulesDisabled(async (admin) => {
+    await setDoc(doc(admin.firestore(), "scoreSeasons", "117-v4"), {
+      open: true,
+    });
+  });
+  await assertSucceeds(setDoc(row(117, 4), score(117, 4)));
+  assert.deepEqual((await getDoc(row(117, 3))).data(), score(117, 3));
+  for (const [id, version] of [
+    [117, 5],
+    [0, 3],
+    [109, 3],
+    [112, 3],
+    [118, 3],
+    [125, 3],
+    [111, 4],
+    [116, 3],
+    [116, 4],
+    [108, 5],
+    [101, 4],
+  ])
+    await assertFails(setDoc(row(id, version), score(id, version)));
+  for (const patch of [
+    { outcome: "fired" },
+    { score: 1.5 },
+    { scoreBreakdown: { service: 80, financial: 20 } },
+  ])
+    await assertFails(
+      setDoc(doc(collection(db, "scores")), { ...score(115, 3), ...patch }),
+    );
+});
 test("unconfigured collections reject reads and writes", async () => {
   for (const context of [
     environment.authenticatedContext("alice"),

@@ -78,9 +78,9 @@ test("starts a Bengaluru map by searching for Bangalore @phone @minimum-phone", 
   );
 });
 
-test("builds a named off-map hydro project and saves its dam identity @minimum-phone", async ({
+test("builds a named hydro project and saves its dam identity @minimum-phone", async ({
   page,
-}) => {
+}, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await startRegionalGame(page);
   const build = await openBuild(page);
@@ -89,26 +89,19 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     .getByRole("button", { name: /^(Choose sites for|Select site for) Hydro$/ })
     .click();
   const project = page.getByRole("dialog", {
-    name: "20MW Hydro",
+    name: "20MW Hydro + Connection",
     exact: true,
   });
-  const offMap = project.getByRole("button", {
-    name: "Off-map hydro sites",
-    exact: true,
-  });
-  await expect(offMap).toHaveAttribute("aria-expanded", "false");
-  await offMap.click();
-  const unionValley = project.getByRole("button", {
-    name: "Union Valley 40MW max",
-    exact: true,
-  });
-  await unionValley.scrollIntoViewIfNeeded();
-  await expect
-    .poll(() =>
-      project.locator(".projectCandidateScroll").evaluate((el) => el.scrollTop),
-    )
-    .toBeGreaterThan(0);
-  await unionValley.click();
+  const before = (await readSavedGame(page))!;
+  loadSimData(before.location);
+  const unionValley = regionalMapViews(before).find(
+    (view) => view.tile.hydroSiteId === "union-valley-us",
+  )!.tile;
+  const route = regionalConnectionQuotes(before).get(unionValley.id)!;
+  await selectTerritoryMapTile(page, unionValley, regionalMap(page));
+  await expect(project.locator(".projectSiteEstimate")).toContainText(
+    "to connect " + route.purchases.length + " tile",
+  );
   await expect(
     project.getByRole("columnheader", { name: "Cash", exact: true }),
   ).toBeInViewport({ ratio: 1 });
@@ -125,11 +118,19 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
     project.getByRole("button", { name: "Choose another site", exact: true }),
   ).toHaveCount(0);
   await expect(
-    project.getByRole("heading", { name: "20MW Hydro" }),
+    project.getByRole("heading", { name: "20MW Hydro + Connection" }),
   ).toBeFocused();
   await expect(
     project.getByRole("table", { name: "Cash and loan comparison" }),
   ).toBeVisible();
+  if (process.env.REVIEW_SCREENSHOT_DIR) {
+    await page.mouse.move(0, 0);
+    await expect(project.getByText(/Estimating this choice/)).toBeHidden();
+  }
+  await reviewScreenshot(project, {
+    path: info.outputPath("dam-price.png"),
+    animations: "disabled",
+  });
   await project.getByRole("button", { name: "Cash", exact: true }).click();
   await expect(project).toHaveCount(0);
   await waitForSavedGame(
@@ -139,10 +140,28 @@ test("builds a named off-map hydro project and saves its dam identity @minimum-p
         (facility) =>
           facility.hydroSiteId === "union-valley-us" &&
           facility.peakW === 20e6 &&
-          facility.tileId === undefined,
+          facility.tileId === unionValley.id,
       ),
-    "the saved off-map plant uses Union Valley without claiming a map tile",
+    "the saved plant occupies Union Valley",
   );
+  const views = regionalMapViews((await readSavedGame(page))!);
+  for (const { tileId } of route.purchases) {
+    const { tile } = views.find((v) => v.tile.id === tileId)!;
+    const target = await panToTerritoryMapTile(page, tile, regionalMap(page));
+    await expect(target).toHaveAttribute("data-owner", "you");
+  }
+  if (process.env.REVIEW_SCREENSHOT_DIR) {
+    await expect(
+      page.getByText(/Connection and Hydro construction started/),
+    ).toBeHidden();
+    await regionalMap(page).locator(".territoryMapViewport").hover();
+    await page.mouse.wheel(0, 1500);
+    await page.mouse.move(0, 0);
+    await reviewScreenshot(page, {
+      path: info.outputPath("dam-route.png"),
+      animations: "disabled",
+    });
+  }
 });
 
 test("the facility card balances its actions and aligns expanded sections", async ({
@@ -316,8 +335,10 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   const layers = map.getByRole("button", { name: "Map layers" });
   await expect(layers).toBeInViewport();
   const before = (await readSavedGame(page))!;
+  // A neighbor of the grid keeps the city near enough to focus afterward.
   const connectionSite = regionalMapViews(before).find(
-    ({ tile, connectable, owned }) => connectable && !owned && !tile.city,
+    ({ tile, route, owned }) =>
+      route?.tileIds.length === 1 && !owned && !tile.city,
   )!.tile;
   await selectTerritoryMapTile(page, connectionSite, map);
   const surface = page.locator(".tileWorkspaceSurface");
@@ -367,7 +388,7 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
   await expect(stacked ? city : layers).toBeFocused();
 
   if (page.viewportSize()!.width >= 1000) {
-    const plant = map.locator("[data-map-facility]").first();
+    const plant = map.locator('[data-map-facility][data-owned="true"]').first();
     const plantName = (await plant.getAttribute("aria-label"))!
       .replace(/^Inspect /, "")
       .replace(/ on map$/, "");
@@ -450,7 +471,9 @@ test("regional map starts with two connected sites and keeps Fleet and intertie 
       exact: true,
     }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Close Trade", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Close Agreements", exact: true })
+    .click();
   await expect(map).toBeVisible();
   await expect(map.locator(`[data-map-target="${plotId}"]`)).toHaveAttribute(
     "data-map-facility",
@@ -542,21 +565,42 @@ test("a Los Angeles City site keeps the land charge out of the project summary",
     .innerText();
   await expect(page.locator(".buildPayment")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // A busy runner may return from press after the payment has disappeared.
+  const captured = await page.evaluateHandle(() => {
+    let sample: {
+      text: string | null;
+      duration: unknown;
+      end: unknown;
+    } | null = null;
+    const capture = (event: AnimationEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.matches(".buildPayment"))
+        return;
+      document.removeEventListener("animationstart", capture);
+      const effect = target.getAnimations()[0]?.effect;
+      if (!(effect instanceof KeyframeEffect)) return;
+      const frames = effect.getKeyframes();
+      sample = {
+        text: target.textContent,
+        duration: effect.getTiming().duration,
+        end: frames[frames.length - 1].transform,
+      };
+    };
+    document.addEventListener("animationstart", capture);
+    return () => sample;
+  });
   await project
     .getByRole("button", { name: "Cash", exact: true })
     .press("Enter");
+  await expect
+    .poll(() => captured.evaluate((read) => read()))
+    .toEqual({
+      text: "−" + due,
+      duration: 1700,
+      end: "translateY(35px)",
+    });
+  await captured.dispose();
   const payment = page.locator(".buildPayment");
-  await expect(payment).toHaveText("−" + due);
-  const drop = await payment.evaluate((element) => {
-    const effect = element.getAnimations()[0]?.effect;
-    if (!(effect instanceof KeyframeEffect)) return null;
-    const frames = effect.getKeyframes();
-    return {
-      duration: effect.getTiming().duration,
-      end: frames[frames.length - 1].transform,
-    };
-  });
-  expect(drop).toEqual({ duration: 1700, end: "translateY(35px)" });
   await expect(payment).toHaveCount(0);
   await waitForSavedGame(
     page,
@@ -583,7 +627,7 @@ test("Build offers adjacent regional land with the connection price included", a
     .click();
   const project = page.getByRole("dialog", { name: "1MW Solar" });
   const tile = regionalMap(page)
-    .locator('[data-project-site="connection"]')
+    .getByRole("button", { name: /Connection included · 1 tile ·/ })
     .first();
   await expect(tile).toHaveAccessibleName(
     /Total project cost.*Connection included/,
@@ -680,6 +724,18 @@ test("the regional Build dock selects a real site and saves the chosen construct
     toast.x >= bounds.x + bounds.width || toast.y >= bounds.y + bounds.height,
   ).toBe(true);
   await expect(approval).toBeVisible();
+  const viewEvents = approval.getByRole("button", { name: "View events" });
+  await expect(viewEvents.locator('svg[aria-hidden="true"]')).toBeVisible();
+  await expect(viewEvents).toHaveAccessibleDescription(
+    /Construction started: solar plant/,
+  );
+  await expect(approval.getByText("View events", { exact: true })).toHaveCount(
+    0,
+  );
+  await reviewScreenshot(approval, {
+    path: info.outputPath("construction-receipt-eye.png"),
+    animations: "disabled",
+  });
   if (info.project.use.hasTouch) {
     // The phone notification has no close button; swipe the message as a player would.
     const message = approval.getByText(/Construction started: solar plant/);
@@ -756,10 +812,6 @@ test("tapping a construction completion centers and highlights the facility with
   });
   await startRegionalGame(page, 108);
   const map = regionalMap(page);
-  const target = map.getByRole("button", {
-    name: "Inspect Natural Gas CC on map",
-    exact: true,
-  });
   // Resume a saved game just before commissioning instead of waiting out years of construction.
   await editSavedGame(page, ({ game }) => {
     const plant = game.facilities.find(
@@ -775,7 +827,7 @@ test("tapping a construction completion centers and highlights the facility with
   await expect(completion).toHaveCount(0);
   const header = page.locator("#appbar:visible");
   await expect(header).toBeVisible();
-  await selectRegionalMapFacility(map, "Natural Gas CC");
+  const target = await selectRegionalMapFacility(map, "Natural Gas CC");
   const inspector = page.getByRole("dialog", {
     name: "Natural Gas CC",
     exact: true,
@@ -967,7 +1019,7 @@ test("a new custom grid starts on the 3D map for the selected city", async ({
   await expect.poll(() => vacantSites(map).count()).toBeGreaterThanOrEqual(2);
 });
 
-test("map layers align with the desktop dock and clear the flush phone dock", async ({
+test("map layers align with the desktop dock and clear the floating phone dock", async ({
   page,
 }) => {
   await startRegionalGame(page);
@@ -986,12 +1038,14 @@ test("map layers align with the desktop dock and clear the flush phone dock", as
   ]);
   expect(right(mapBox!) - right(layersBox!)).toBeCloseTo(width < 600 ? 8 : 16);
   if (width < 700) {
-    expect(dockBox!.x).toBeCloseTo(mapBox!.x);
-    expect(right(dockBox!)).toBeCloseTo(right(mapBox!));
-    expect(dockBox!.y).toBeCloseTo(bottom(mapBox!));
+    // A centered capsule inside the map, not a full-width bar below it.
+    expect(dockBox!.x).toBeGreaterThan(mapBox!.x);
+    expect(dockBox!.x - mapBox!.x).toBeCloseTo(
+      right(mapBox!) - right(dockBox!),
+      0,
+    );
+    expect(bottom(dockBox!)).toBeLessThan(bottom(mapBox!));
     expect(dockBox!.y - bottom(layersBox!)).toBeGreaterThanOrEqual(8);
-    await expect(dock).toHaveCSS("border-top-width", "0px");
-    await expect(dock).toHaveCSS("box-shadow", "none");
   } else if (width >= 900) {
     expect(bottom(layersBox!)).toBeCloseTo(bottom(dockBox!));
     expect(layersBox!.x - right(dockBox!)).toBeGreaterThanOrEqual(8);

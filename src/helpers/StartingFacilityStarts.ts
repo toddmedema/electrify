@@ -23,3 +23,21 @@ export function startingFacilityStarts(
           : ASSUMED_STARTS_PER_YEAR);
   return Math.round(ageYears * annualStarts);
 }
+
+/** A plant that is already online opens at full output; storage and new construction open idle. */
+export function openingOutput(
+  g: Pick<
+    FacilityShoppingType,
+    "peakW" | "peakWh" | "minimumStableOutput" | "tracksStarts"
+  >,
+  online: boolean,
+) {
+  const generator = g.peakWh === undefined;
+  const running = online && generator;
+  return {
+    currentW: running ? g.peakW : 0,
+    committed:
+      g.minimumStableOutput !== undefined && generator ? running : undefined,
+    generatingLastRealTick: g.tracksStarts && running,
+  };
+}

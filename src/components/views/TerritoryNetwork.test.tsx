@@ -76,6 +76,9 @@ import { createWorld } from "../../multiplayer/World";
 import * as multiplayerTerritory from "../../helpers/MultiplayerTerritory";
 
 let mockProjectLoadFailure = false;
+// The mocked map draws only the first ring of connections, which keeps role
+// queries fast. A test that inspects a farther site names it here.
+const mockFarSites = new Set<TerritoryTileId>();
 function setControllerInput() {
   document.documentElement.dataset.controllerInput = "true";
 }
@@ -84,6 +87,7 @@ afterEach(() => {
   delete document.documentElement.dataset.controllerInput;
   registerMultiplayerRuntime(undefined);
   mockProjectLoadFailure = false;
+  mockFarSites.clear();
   jest.restoreAllMocks();
 });
 
@@ -182,14 +186,12 @@ jest.mock("./TerritoryHexMap", () => {
         <button className="territoryMapLayerToggle" aria-label="Map layers" />
         {props.views
           .filter(
-            ({ tile, owned, connectable }) =>
+            ({ tile, owned, route }) =>
               owned ||
               tile.city ||
-              connectable ||
               !!tile.hydroSiteId ||
-              tile.terrain === "river" ||
-              tile.terrain === "lake" ||
-              tile.terrain === "ocean" ||
+              route?.tileIds.length === 1 ||
+              mockFarSites.has(tile.id) ||
               mockTerritoryMapTileKey(tile) === props.selected,
           )
           .map(({ tile }) => {
@@ -346,6 +348,13 @@ function show(
   };
 }
 // Check the target's accessible role and name without scanning every map button.
+const labelledButton = (container: HTMLElement, name: string | RegExp) => {
+  const button = within(container).getByLabelText(name, { selector: "button" });
+  expect(button).toHaveRole("button");
+  expect(button).toHaveAccessibleName(name);
+  expect(isInaccessible(button)).toBe(false);
+  return button;
+};
 const inspectButton = (id: TerritoryTileId) => {
   const button = screen.getByTestId(`tile-${id}`);
   expect(button).toHaveRole("button");
@@ -374,8 +383,8 @@ function buildSites(game: GameType) {
 const freeTile = (game: GameType) => buildSites(game)[0];
 /** Land beside the company's grid that it has not connected yet. */
 const connectableTiles = (game: GameType) =>
-  regionalMapViews(game).flatMap(({ tile, connectable }) =>
-    connectable && !tile.city ? [tile] : [],
+  regionalMapViews(game).flatMap(({ tile, route }) =>
+    route?.tileIds.length === 1 && !tile.city ? [tile] : [],
   );
 /** Connectable building land (rivers carry wires but aren't building sites). */
 const connectableHills = (game: GameType) =>
@@ -498,7 +507,7 @@ it("keeps connection purchases out of a reviewed tutorial's menu and inspector",
   );
   const views = guidedMapViews(regionalMapViews(game));
   const view = views.find(
-    ({ tile, connectable }) => connectable && !tile.city,
+    ({ tile, route }) => route?.tileIds.length === 1 && !tile.city,
   )!;
   const tile = screen.getByRole("button", { name: `Inspect ${view.tile.id}` });
 
@@ -578,7 +587,8 @@ it("focuses every explicit activation, including another tile with the same head
   setControllerInput();
   const game = ready();
   const sites = regionalMapViews(game).filter(
-    ({ tile, connectable, facility }) => connectable && !tile.city && !facility,
+    ({ tile, route, facility }) =>
+      route?.tileIds.length === 1 && !tile.city && !facility,
   );
   const first = sites.find(({ tile }) =>
     sites.some(
@@ -842,13 +852,17 @@ it("shows a town's plant capacity without a vacant site limit", () => {
   expect(surface()).not.toHaveTextContent("Site limit");
 });
 
-it("starts construction on exactly the inspected tile and keeps building locked", () => {
+it("starts construction along the inspected route and keeps building locked", () => {
   setControllerInput();
   const game = ready();
   // Rivers and single lakes carry wires but are not building sites.
-  const tile = connectableTiles(game).find(
-    ({ terrain }) => terrain !== "river" && terrain !== "lake",
-  )!;
+  const tile = regionalMapViews(game).find(
+    ({ tile, route }) =>
+      route?.tileIds.length === 3 &&
+      tile.terrain !== "river" &&
+      tile.terrain !== "lake",
+  )!.tile;
+  mockFarSites.add(tile.id);
   const quote = regionalConnectionQuote(game, tile.id)!;
   const before = currentTick(game)!.cash;
   const { store } = show(game);
@@ -870,7 +884,46 @@ it("starts construction on exactly the inspected tile and keeps building locked"
   expect(
     within(surface()).getByRole("button", { name: "Close tile" }),
   ).toHaveFocus();
-  expect(store.getState().game.regionalConnections).toHaveLength(1);
+  expect(store.getState().game.regionalConnections).toEqual(
+    quote.purchases.map((step) => ({ ...step, minute: game.date.minute })),
+  );
+});
+
+it("says how many tiles a one-click Connect buys", () => {
+  const game = ready();
+  const view = regionalMapViews(game).find(
+    ({ tile, route }) => route?.tileIds.length === 3 && !tile.city,
+  )!;
+  mockFarSites.add(view.tile.id);
+  show(game);
+  fireEvent.contextMenu(
+    screen.getByRole("button", { name: `Inspect ${view.tile.id}` }),
+  );
+  expect(
+    screen.getByRole("menuitem", { name: /^Connect \(/ }),
+  ).toHaveTextContent("3 tiles");
+});
+
+it("states no wait for a route bought with the starting grid", () => {
+  loadSimData("SF");
+  const game = createWorld(
+    LEGACY_DAM_TEST_SPEC,
+    coopSeats(4),
+    "starting-route",
+    "opening",
+  ).grids[0];
+  expect(game.multiplayer?.buildingStartingGrid).toBe(true);
+  const view = multiplayerTerritory
+    .multiplayerTerritoryViews(game)
+    .find(
+      ({ tile, route }) =>
+        route?.tileIds.length === 2 && tile.terrain === "plains",
+    )!;
+  mockFarSites.add(view.tile.id);
+  show(game);
+  inspect(view.tile.id);
+  expect(surface()).toHaveTextContent("2 tiles");
+  expect(surface()).not.toHaveTextContent("Instant to connect");
 });
 
 it("keeps unaffordable tiles inspectable without spending", () => {
@@ -1036,7 +1089,7 @@ it.each([undefined, 1280])(
       activity: jest.fn(),
       leave: async () => undefined,
     });
-    await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
+    await openProjectPlanner(buildNavigation());
     await openProjectPlanner(
       screen.getByLabelText(
         width ? "Choose sites for Wind" : "Select site for Wind",
@@ -1048,7 +1101,7 @@ it.each([undefined, 1280])(
     await act(async () => {
       await Promise.resolve();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Build" }));
+    fireEvent.click(buildNavigation());
     requestProject();
     inspect(other.id);
     fireEvent.keyDown(surface(), { key: "Escape" });
@@ -1193,32 +1246,37 @@ it("focuses the rail for each inspection without stealing focus on Build reopen"
   inspectSite();
 });
 
+// Locate the toolbar controls before computing accessible names. A role
+// search would compute the name of every technology and map button.
+function buildNavigation() {
+  const build = screen.getByText("Build", { selector: "#buildNav" });
+  expect(build).toHaveRole("button");
+  expect(build).toHaveAccessibleName("Build");
+  expect(isInaccessible(build)).toBe(false);
+  return build;
+}
+
 it("pins the rail across project dismissal and lets a keyboard player unpin it", async () => {
   show(ready(), 1280);
-  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pin = within(catalogue()).getByRole("button", { name: "Pin Build" });
+  const build = buildNavigation();
+  await openProjectPlanner(build);
+  const pin = labelledButton(catalogue(), "Pin Build");
   pin.focus();
   await userEvent.keyboard("{Enter}");
   expect(pin).toHaveAttribute("aria-pressed", "true");
   expect(localStorage.getItem("buildRailPinned")).toBe("true");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(labelledButton(catalogue(), "Close Build"));
   const rail = screen.getByRole("complementary", { name: "Build facilities" });
   expect(rail).toBeVisible();
   expect(within(rail).queryByRole("button", { name: /pin/i })).toBeNull();
-  await openProjectPlanner(screen.getByRole("button", { name: "Build" }));
-  const pinned = within(catalogue()).getByRole("button", {
-    name: "Pin Build",
-    pressed: true,
-  });
+  await openProjectPlanner(build);
+  const pinned = labelledButton(catalogue(), "Pin Build");
+  expect(pinned).toHaveAttribute("aria-pressed", "true");
   pinned.focus();
   await userEvent.keyboard("{Enter}");
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(labelledButton(catalogue(), "Close Build"));
   expect(rail).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Build" })).toHaveFocus();
+  expect(buildNavigation()).toHaveFocus();
   expect(localStorage.getItem("buildRailPinned")).toBe("false");
 });
 
@@ -1228,16 +1286,11 @@ it("uses the contextual desktop rail for Build and owned empty tiles, preselecti
   const rail = () =>
     screen.queryByRole("complementary", { name: "Build facilities" });
   expect(rail()).toBeNull();
-  const build = screen.getByText("Build", { selector: "button" });
-  expect(build).toHaveRole("button");
-  expect(build).toHaveAccessibleName("Build");
-  expect(isInaccessible(build)).toBe(false);
+  const build = buildNavigation();
   await openProjectPlanner(build);
   expect(catalogue()).toBeVisible();
   expect(rail()).toBeVisible();
-  fireEvent.click(
-    within(catalogue()).getByRole("button", { name: "Close Build" }),
-  );
+  fireEvent.click(labelledButton(catalogue(), "Close Build"));
   expect(rail()).toBeNull();
   const id = freeTile(game).id;
   inspect(id);
@@ -1245,9 +1298,7 @@ it("uses the contextual desktop rail for Build and owned empty tiles, preselecti
   expect(
     within(inspector).queryByRole("tab", { name: "Generators" }),
   ).not.toBeInTheDocument();
-  const wind = within(rail()!).getByRole("button", {
-    name: "Choose sites for Wind",
-  });
+  const wind = labelledButton(rail()!, "Choose sites for Wind");
   await openProjectPlanner(wind);
   expect(wind).toHaveAttribute("aria-pressed", "true");
   expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
@@ -1365,12 +1416,14 @@ function pendingRailBuild() {
 
 async function acceptRailPurchase(unpin: boolean) {
   const { store, rail, site, commands, finishBuild } = pendingRailBuild();
-  const build = screen.getByRole("button", { name: "Build" });
+  const build = buildNavigation();
   await openProjectPlanner(
     within(rail).getByRole("button", { name: "Choose sites for Wind" }),
   );
   inspect(site.id);
-  await userEvent.click(screen.getByRole("button", { name: "Loan" }));
+  await userEvent.click(
+    within(surface()).getByRole("button", { name: "Loan" }),
+  );
   expect(commands).toHaveLength(1);
   if (unpin) {
     await userEvent.click(
@@ -1407,15 +1460,13 @@ it("keeps a candidate and canonical quote when generator upgrades change, then l
   );
   inspect(site.id);
   const option = within(surface()).getByRole("checkbox", { name: /trackers/i });
-  const selected = screen.getByRole("button", {
-    name: `Inspect ${site.id}`,
-  });
+  const selected = inspectButton(site.id);
   expect(selected).toHaveAttribute("aria-pressed", "true");
   expect(option).not.toBeChecked();
   fireEvent.click(option);
   expect(option).toBeChecked();
   expect(selected).toHaveAttribute("aria-pressed", "true");
-  const cash = screen.getByRole("button", { name: "Cash" });
+  const cash = within(surface()).getByRole("button", { name: "Cash" });
   expect(cash).toBeEnabled();
   fireEvent.click(cash);
   expect(option).toBeDisabled();
@@ -1757,15 +1808,13 @@ const buildRail = () =>
 
 function setGeneratorCapacity(tick: number) {
   fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
-  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+  const slider = buildRail().getByRole("slider", {
+    name: "Generator capacity",
+  });
+  fireEvent.change(slider, {
     target: { value: String(tick) },
   });
-  fireEvent.keyDown(
-    screen.getByRole("slider", { name: "Generator capacity" }),
-    {
-      key: "Escape",
-    },
-  );
+  fireEvent.keyDown(slider, { key: "Escape" });
 }
 
 it("sizes an oversized Hydro project to the largest site and restores the previous generator tick", async () => {
@@ -1805,11 +1854,10 @@ it("sizes an oversized Hydro project to the largest site and restores the previo
       name: `${formatWatts(cap)} Hydro`,
     }),
   ).toBeVisible();
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
-  );
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: "Racine 50MW max" }),
+  inspect(
+    regionalMapViews(game).find(
+      (view) => view.tile.hydroSiteId === "racine-us",
+    )!.tile.id,
   );
   expect(within(surface()).getByRole("button", { name: "Cash" })).toBeEnabled();
   fireEvent.click(
@@ -1834,6 +1882,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
   ).grids[0];
   const water = "frontier:-1:-1";
   const other = "frontier:-3:-3";
+  mockFarSites.add(other);
   const readViews = multiplayerTerritory.multiplayerTerritoryViews;
   const inherited = readViews(game).find(({ tile }) => tile.id === water)!;
   expect(inherited).toMatchObject({
@@ -1873,7 +1922,7 @@ it("switches a Hydro review directly to owned water with an inherited dam", asyn
   ).toBeEnabled();
 });
 
-it("switches between a surveyed hydro site and an off-map dam at the project size", async () => {
+it("switches between two named dams at the project size", async () => {
   const game = createGame({ scenarioId: 103, seed: 123 });
   currentTick(game)!.cash = 1e9;
   const views = regionalMapViews(game);
@@ -1884,11 +1933,12 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     (view) => view.tile.terrain === "river" && !view.tile.hydroSiteId,
   )!.tile;
   localStorage.setItem("buildRailPinned", "true");
+  mockFarSites.add(conemaugh.id);
+  mockFarSites.add(river.id);
   show(game, 1280);
+  const rail = screen.getByRole("complementary", { name: "Build facilities" });
   setGeneratorCapacity(wToSliderTick(20e6));
-  await openProjectPlanner(
-    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
-  );
+  await openProjectPlanner(labelledButton(rail, "Choose sites for Hydro"));
   inspect(conemaugh.id);
   const surveyed = within(surface());
   expect(surveyed.getByText("Online date")).toBeVisible();
@@ -1901,23 +1951,19 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
   const retained = within(surface());
   expect(retained.getByRole("button", { name: "Cash" })).toBeEnabled();
   fireEvent.click(retained.getByRole("button", { name: "Cancel" }));
-  await openProjectPlanner(
-    buildRail().getByRole("button", { name: "Choose sites for Hydro" }),
-  );
-  fireEvent.click(
-    within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
-  );
-  const offMapSites = within(
-    within(surface()).getByRole("list", { name: "Off-map hydro sites" }),
-  );
-  fireEvent.click(offMapSites.getByRole("button", { name: "Racine 50MW max" }));
+  await openProjectPlanner(labelledButton(rail, "Choose sites for Hydro"));
+  inspect(views.find((view) => view.tile.hydroSiteId === "racine-us")!.tile.id);
   const racine = within(surface());
   expect(racine.getByText("Online date")).toBeVisible();
-  expect(racine.getByRole("heading", { name: "20MW Hydro" })).toHaveFocus();
+  expect(
+    racine.getByRole("heading", { name: "20MW Hydro + Connection" }),
+  ).toHaveFocus();
   expect(conemaughButton).toHaveAttribute("aria-pressed", "false");
   setGeneratorCapacity(wToSliderTick(30e6));
   const resized = within(surface());
-  expect(resized.getByRole("heading", { name: "30MW Hydro" })).toBeVisible();
+  expect(
+    resized.getByRole("heading", { name: "30MW Hydro + Connection" }),
+  ).toBeVisible();
   expect(resized.getByText("Online date")).toBeVisible();
   inspect(conemaugh.id);
   expect(
@@ -1930,19 +1976,21 @@ it("switches between a surveyed hydro site and an off-map dam at the project siz
     screen.queryByRole("button", { name: /^(Cash|Loan)$/ }),
   ).not.toBeInTheDocument();
 
-  fireEvent.click(buildRail().getByRole("button", { name: /Generators:/ }));
+  fireEvent.click(labelledButton(rail, /Generators:/));
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
   fireEvent.keyDown(slider, { key: "End" });
   await act(async () => Promise.resolve());
   expect(slider).toHaveValue(String(wToSliderTick(20e6)));
   const capped = within(surface());
-  expect(capped.getByRole("heading", { name: "20MW Hydro" })).toBeVisible();
+  expect(
+    capped.getByRole("heading", { name: "20MW Hydro + Connection" }),
+  ).toBeVisible();
   expect(inspectButton(conemaugh.id)).toHaveAttribute("aria-pressed", "true");
   expect(capped.getByRole("button", { name: "Cash" })).toBeEnabled();
 });
 
 it.each([360, 390])(
-  "uses only Select site to reach a named off-map dam from the %i px catalogue",
+  "uses only Select site to reach a named dam from the %i px catalogue",
   async (width) => {
     const game = createGame({ scenarioId: 103, seed: 123 });
     currentTick(game)!.cash = 1e9;
@@ -1957,11 +2005,10 @@ it.each([360, 390])(
     });
     expect(selectSite).toBeEnabled();
     fireEvent.click(selectSite);
-    fireEvent.click(
-      within(surface()).getByRole("button", { name: "Off-map hydro sites" }),
-    );
-    fireEvent.click(
-      within(surface()).getByRole("button", { name: "Racine 50MW max" }),
+    inspect(
+      regionalMapViews(game).find(
+        (view) => view.tile.hydroSiteId === "racine-us",
+      )!.tile.id,
     );
     expect(
       within(surface()).getByRole("button", { name: "Cash" }),
@@ -1976,6 +2023,7 @@ it("offers only Offshore Wind when building from an ocean tile", async () => {
     name: "Offshore Wind",
     fuel: "Offshore Wind",
   })[0];
+  mockFarSites.add(site.id);
   show(game);
   inspect(site.id);
   await openProjectPlanner(

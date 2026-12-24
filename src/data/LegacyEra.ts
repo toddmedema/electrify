@@ -17,34 +17,12 @@ export function isLegacyEraGame(game: LegacyContext): boolean {
   return isLegacyCampaignScenarioId(game.scenarioId) && !game.customScenario;
 }
 
-export function getLegacyBuildBounds(
-  game: LegacyContext & {
-    campaign?: Pick<NonNullable<GameType["campaign"]>, "peakMW">;
-  },
-): { minW: number; defaultW: number; maxW: number } | undefined {
+/** Technology limits only. The catalogue also checks the selected site. */
+export function getLegacyBuildBounds(game: LegacyContext) {
   if (!isLegacyEraGame(game)) return undefined;
-  if (game.date.year < 1902)
-    return { minW: 50000, defaultW: 100000, maxW: 500000 };
-  if (game.date.year < 1942)
-    return { minW: 50000, defaultW: 500000, maxW: 5000000 };
-  const minW = 1000000;
-  // Match the ordinary slider ceiling; the individual technology/site still owns its cap.
-  const maxW = 8000000000;
-  const peakMW = game.campaign?.peakMW;
-  const targetW =
-    peakMW !== undefined && Number.isFinite(peakMW) && peakMW > 0
-      ? Math.max(minW, Math.min(maxW, peakMW * 1000000))
-      : game.date.year < 1982
-        ? 1000000
-        : 5000000;
-  let magnitudeW = minW;
-  while (magnitudeW * 10 < targetW) magnitudeW *= 10;
-  const defaultW = Math.min(
-    maxW,
-    [1, 2, 5, 10].find((leading) => leading * magnitudeW >= targetW)! *
-      magnitudeW,
-  );
-  return { minW, defaultW, maxW };
+  if (game.date.year < 1902) return { minW: 50000, maxW: 500000 };
+  if (game.date.year < 1942) return { minW: 50000, maxW: 5000000 };
+  return { minW: 1000000, maxW: 8000000000 };
 }
 
 /**
@@ -127,7 +105,9 @@ export function legacyFuelPrices(
   });
 }
 
-/** One shared, physical inventory survives all CEO generations. Values are fictional sites. */
+/** Fictional dams on distinct surveyed freshwater hexes in the SF watershed.
+ * One physical inventory survives every CEO generation. Coordinates are compressed to the
+ * playable map, not documented historical dam locations. */
 export const LEGACY_HYDRO_INVENTORY_KEY = "legacy-sierra";
 export const LEGACY_HYDRO_SITES = [
   {
@@ -135,32 +115,32 @@ export const LEGACY_HYDRO_SITES = [
     name: "First Falls",
     maxPeakW: 750000,
     availableFromYear: 1895,
-    lat: 38.65,
-    lon: -121.15,
+    lat: 38.4759,
+    lon: -121.4523,
   },
   {
     id: "legacy-sierra-upper-river",
     name: "Upper River",
     maxPeakW: 5000000,
     availableFromYear: 1902,
-    lat: 38.8,
-    lon: -120.9,
+    lat: 38.6316,
+    lon: -121.2247,
   },
   {
     id: "legacy-sierra-valley-reservoir",
     name: "Valley Reservoir",
     maxPeakW: 30000000,
     availableFromYear: 1922,
-    lat: 38.9,
-    lon: -120.7,
+    lat: 38.7874,
+    lon: -121.111,
   },
   {
     id: "legacy-sierra-regional-reservoir",
     name: "Regional Reservoir",
     maxPeakW: 150000000,
     availableFromYear: 1942,
-    lat: 39,
-    lon: -120.5,
+    lat: 39.1768,
+    lon: -121.3954,
   },
 ] as const;
 

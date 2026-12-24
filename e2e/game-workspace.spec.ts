@@ -807,6 +807,8 @@ async function expectWorkspaceDock(page: Page) {
     });
     expect(map).toEqual(stage);
     expect(dock.height).toBeGreaterThanOrEqual(44);
+    // The dock floats over the map on every screen; it never sits below the stage as a bar.
+    expect(dock.y).toBeLessThan(stage.y + stage.height - 1);
     expect(dock.y + dock.height).toBeLessThanOrEqual(height + 1);
     expect(dock.x).toBeGreaterThanOrEqual(0);
     expect(dock.x + dock.width).toBeLessThanOrEqual(width + 1);
@@ -854,9 +856,9 @@ test.describe(() => {
       await expect(control).toBeInViewport({ ratio: 1 });
     }
     if (page.viewportSize()!.width < 600) {
-      // Read one frame so a forecast arriving between measurements can't
-      // combine a compact grid with a second-row calendar.
-      const { grid, calendar, scenario, stacked } = await page
+      // The mission row sits below the grid readout whether or not the forecast worker
+      // has delivered a notice yet. Read one frame so the measurements agree.
+      const { grid, calendar, scenario } = await page
         .locator("#appbar")
         .evaluate((bar) => {
           const rect = (selector: string) =>
@@ -865,27 +867,18 @@ test.describe(() => {
             grid: rect(".gridStatusButton"),
             calendar: rect("#eventsNav"),
             scenario: rect("#scenarioNav"),
-            stacked: !!bar.querySelector(".missionRiskButton"),
           };
         });
       expect(scenario.x).toBeGreaterThanOrEqual(calendar.right);
       for (const box of [calendar, scenario]) {
-        if (stacked) {
-          expect(box.y).toBeGreaterThanOrEqual(grid.bottom);
-          expect(box.y + box.height / 2).toBeCloseTo(
-            calendar.y + calendar.height / 2,
-            0,
-          );
-        } else {
-          expect(box.x).toBeGreaterThanOrEqual(grid.right);
-          expect(box.y + box.height / 2).toBeCloseTo(
-            grid.y + grid.height / 2,
-            0,
-          );
-        }
+        expect(box.y).toBeGreaterThanOrEqual(grid.bottom);
+        expect(box.y + box.height / 2).toBeCloseTo(
+          calendar.y + calendar.height / 2,
+          0,
+        );
       }
     }
-    const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
+    const labels = ["Fleet", "Build", "Agreements", "Programs", "Insights"];
     await expect(dock.getByRole("button")).toHaveCount(labels.length);
     for (const label of labels) {
       const action = dock.getByRole("button", { name: label, exact: true });
@@ -1000,7 +993,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   await startGame(page, "light");
   const dock = page.locator("#navfooter");
   const status = page.locator(".gridHealth");
-  const labels = ["Fleet", "Build", "Trade", "Programs", "Insights"];
+  const labels = ["Fleet", "Build", "Agreements", "Programs", "Insights"];
   await expect(dock.getByRole("button")).toHaveCount(labels.length);
   for (const name of labels) {
     const action = dock.getByRole("button", { name, exact: true });
@@ -1107,7 +1100,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
   }
   if (page.viewportSize()!.width < 700) {
     // Holding owns the slide preview; a quick swipe still scrolls the compact rail.
-    const actions = ["Build", "Trade", "Programs", "Insights"];
+    const actions = ["Build", "Agreements", "Programs", "Insights"];
     for (const label of actions) {
       const action = dock.getByRole("button", { name: label, exact: true });
       await expect(action).toContainText(label);
@@ -1161,7 +1154,7 @@ test("dock labels support pointer, keyboard and touch without accidental tool ac
     ["buildNav", "Build"],
     ["programsNav", "Programs"],
     ["insightsNav", "Insights"],
-    ["agreementsNav", "Trade"],
+    ["agreementsNav", "Agreements"],
   ]) {
     const box = (await page.locator(`#${id}`).boundingBox())!;
     await session.send("Input.dispatchTouchEvent", {
@@ -1979,6 +1972,10 @@ for (const width of [360]) {
     expect(commitBox!.y + commitBox!.height).toBeLessThanOrEqual(
       dockBox!.y + 1,
     );
+    // The sheet already stops above the dock, so its footer must not reserve dock room again.
+    expect(
+      panel!.y + panel!.height - (commitBox!.y + commitBox!.height),
+    ).toBeLessThanOrEqual(24);
     expect(
       await commit.evaluate((element) => {
         const box = element.getBoundingClientRect();

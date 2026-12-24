@@ -5,6 +5,7 @@ import {
   sliderTickToW,
   wToSliderTick,
   wToSliderTickCeil,
+  forecastOrderTick,
   buildSizeOptions,
   expansionSizeOptions,
   largestAffordableBuildSize,
@@ -13,6 +14,23 @@ import { FacilityOperatingType } from "../Types";
 import { purchaseTerms } from "./Financials";
 
 describe("size slider", () => {
+  it("uses the smallest legal step covering forecast demand, capped by technology", () => {
+    const order = (peakMW: number, minW = 1e6, maxW = 8e9) =>
+      sliderTickToW(
+        forecastOrderTick(
+          { campaign: { peakMW }, timeline: [] },
+          { minW, maxW },
+        ),
+      );
+    expect(order(0.02, 50000, 500000)).toBe(50000);
+    expect(order(0.072, 50000, 500000)).toBe(80000);
+    expect(order(7, 50000, 5000000)).toBe(5000000);
+    expect(order(1.2)).toBe(2000000);
+    expect(order(2.1)).toBe(3000000);
+    expect(order(7)).toBe(7000000);
+    expect(order(8001)).toBe(8000000000);
+    expect(order(NaN)).toBe(1000000);
+  });
   it("includes exact caps and respects the minimum size", () => {
     expect(buildSizeOptions(0, 34, 4.5e6)).toEqual([1e6, 2e6, 3e6, 4e6, 4.5e6]);
     expect(buildSizeOptions(4, 37, 4e6)).toEqual([]);

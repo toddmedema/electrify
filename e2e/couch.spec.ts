@@ -31,6 +31,7 @@ import { panToTerritoryMapTile } from "./layout";
 import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
 import {
   claimToPeerBorder,
+  solarConnectionPlot,
   solarConnectionTarget,
   territorialMap,
 } from "./territorial-multiplayer";
@@ -1224,7 +1225,7 @@ test(
     await input("nextPane");
     await input("nextPane");
     await expect(
-      seat.getByRole("region", { name: "Trade", exact: true }),
+      seat.getByRole("region", { name: "Agreements", exact: true }),
     ).toBeVisible();
     await input("nextPane");
     const programs = seat.getByRole("region", {
@@ -1708,17 +1709,14 @@ for (const purchase of [
     context,
     page,
   }, info) => {
-    test.skip(
-      info.project.name !== purchase.project,
-      "One palette per purchase size",
-    );
-    await checkCouchPurchases(
-      context,
-      page,
-      info,
-      purchase.megawatts,
-      purchase.seed,
-    );
+    await checkCouchPurchases(context, page, info, purchase, "resume");
+  });
+
+  test(`TV couch companies can review another purchase beside a live forecast after Settings (${purchase.megawatts} MW)`, async ({
+    context,
+    page,
+  }, info) => {
+    await checkCouchPurchases(context, page, info, purchase, "review");
   });
 }
 
@@ -1726,9 +1724,14 @@ async function checkCouchPurchases(
   context: BrowserContext,
   page: Page,
   info: TestInfo,
-  megawatts: number,
-  seed?: number,
+  {
+    megawatts,
+    seed,
+    project,
+  }: { megawatts: number; seed: number; project: string },
+  journey: "resume" | "review",
 ) {
+  test.skip(info.project.name !== project, "One palette per purchase size");
   const couch = await createCouchFixture(context, page, {
     nativeBindings: true,
     // Separate pages need the same emulated motion preference as the shell.
@@ -1737,13 +1740,15 @@ async function checkCouchPurchases(
   await startCouch(page, couch, { seed });
   const p1 = couch.seats.get("local-p1")!.page;
   const p2 = couch.seats.get("local-p2")!.page;
-  for (const seat of [p1, p2]) {
-    await expect(seat.locator("#appbar:visible")).toBeVisible();
-    await expect(seat.locator(".gameStage")).toHaveAttribute(
-      "data-layout",
-      "map",
-    );
-  }
+  await Promise.all(
+    [p1, p2].map(async (seat) => {
+      await expect(seat.locator("#appbar:visible")).toBeVisible();
+      await expect(seat.locator(".gameStage")).toHaveAttribute(
+        "data-layout",
+        "map",
+      );
+    }),
+  );
   await expect(page.locator(".appFrameBody")).toBeHidden();
   await expect(speedControls(page)).toHaveCount(0);
   await expect(
@@ -1854,7 +1859,9 @@ async function checkCouchPurchases(
       wideDrag: true,
     });
     await expect(edge).toBeAttached();
-    await expect(p2.locator('[data-project-site="connection"]')).toHaveCount(0);
+    // Far tiles are sites too now, so check that the neighbor picked below is unmounted.
+    const plot = solarConnectionPlot(game, megawatts * 1e6);
+    await expect(p2.locator(`[data-map-target="${plot.id}"]`)).toHaveCount(0);
   }
   const adjacent = await solarConnectionTarget(p2, game, megawatts * 1e6);
   const adjacentId = await adjacent.getAttribute("data-map-target");
@@ -1944,6 +1951,18 @@ async function checkCouchPurchases(
       })
       .getByRole("img", { name: /^(RT|R2)$/ }),
   ).toBeVisible();
+  // Both journeys reach the shared menu with the same paid sites. Resume
+  // directly from here so a second Build review cannot consume its deadline.
+  if (journey === "resume")
+    return saveAndResumePurchases(
+      page,
+      couch,
+      gameMenu,
+      p1,
+      p2,
+      originalCounts,
+    );
+
   await couch.input({ "202": ["down"] });
   await expect(
     gameMenu.getByRole("button", { name: "Manual", exact: true }),
@@ -2033,6 +2052,16 @@ async function checkCouchPurchases(
   await expect(
     gameMenu.getByRole("button", { name: "Return to game", exact: true }),
   ).toBeFocused();
+}
+
+async function saveAndResumePurchases(
+  page: Page,
+  couch: CouchFixture<Page>,
+  gameMenu: Locator,
+  p1: Page,
+  p2: Page,
+  originalCounts: number[],
+) {
   const quit = gameMenu.getByRole("button", { name: "Main menu", exact: true });
   await couch.input({ "202": ["up"] });
   await expect(quit).toBeFocused();
@@ -2195,10 +2224,10 @@ test("TV couch tile connections open trade instantly during grid setup", async (
   const minute = (await readP1()).date.minute;
   await claimToPeerBorder(p1, "local-p2", readP1);
   for (const seat of [p1, p2]) {
-    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+    await seat.getByRole("button", { name: "Agreements", exact: true }).click();
     await expect(seat.getByText("Connected", { exact: true })).toBeVisible();
     await expect(
-      seat.getByRole("region", { name: "Co-op trade rules" }),
+      seat.getByRole("region", { name: "Co-op agreement rules" }),
     ).toBeVisible();
     await expect(
       seat.getByRole("button", { name: "Ready?", exact: true }),
@@ -2228,10 +2257,10 @@ test("TV couch trade opens when tile construction finishes", async ({
     .toBe(2);
   await claimToPeerBorder(p1, "local-p2", readP1);
   for (const seat of [p1, p2])
-    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+    await seat.getByRole("button", { name: "Agreements", exact: true }).click();
   for (const seat of [p1, p2]) {
     await expect(
-      seat.getByText("Trade starts when both tile connections are complete."),
+      seat.getByText("Power can flow once both tile connections are complete."),
     ).toBeVisible();
     await speedControls(seat)
       .getByRole("button", { name: "ultra speed", exact: true })
@@ -2239,7 +2268,7 @@ test("TV couch trade opens when tile construction finishes", async ({
   }
   for (const seat of [p1, p2])
     await expect(
-      seat.getByRole("region", { name: "Co-op trade rules" }),
+      seat.getByRole("region", { name: "Co-op agreement rules" }),
     ).toBeVisible();
   await couch.input({ "202": ["menu"] });
   await page
@@ -2611,12 +2640,12 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
   ]);
   expect(p1Color).not.toBe(p2Color);
 
-  // Peer colors are static. Pause both maps before opening Trade so live
+  // Peer colors are static. Pause both maps before opening Agreements so live
   // simulation and rendering don't compete with the two pointer clicks.
   await couch.input({ "202": ["pause"] });
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   for (const seat of [p1, p2])
-    await seat.getByRole("button", { name: "Trade", exact: true }).click();
+    await seat.getByRole("button", { name: "Agreements", exact: true }).click();
   const peerInP1 = p1
     .locator('[data-peer-id="local-p2"]')
     .getByText("Bolt", { exact: true });

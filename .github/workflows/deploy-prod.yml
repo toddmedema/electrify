@@ -73,10 +73,10 @@ jobs:
       - name: Install mailing-list function dependencies
         run: npm ci --prefix firebase/functions
 
-      - name: Verify Valley release permissions
+      - name: Verify score season release permissions
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/hosting/open-valley.js --preflight
+        run: node scripts/hosting/open-score-seasons.js --preflight
 
       - name: Build multiplayer checkpoint validator
         run: node scripts/build-coop-checkpoint-validator.js
@@ -123,7 +123,7 @@ jobs:
       - name: Verify deployed SEO pages and hosting
         run: python3 scripts/seo-check.py https://electrifygame.com --hosting
 
-      - name: Open the Across the Valley season on the verified live build
+      - name: Open score seasons on the verified live build
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/hosting/open-valley.js
+        run: node scripts/hosting/open-score-seasons.js

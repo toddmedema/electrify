@@ -6,10 +6,12 @@ import TerritoryNetwork from "./TerritoryNetwork";
 import TerritorialAgreements from "./TerritorialAgreements";
 import FleetAgreements from "./FleetAgreements";
 import PowerAgreements from "../base/PowerAgreements";
+import { agreementMarketFor } from "../../helpers/RegionalPowerContracts";
 import {
   assetSeller,
   hasUtilityMarket,
-  utilityMarketFor,
+  legacyAgreementMarketFor,
+  acquisitionMarketFor,
 } from "../../helpers/UtilityMarket";
 import { isFirstTutorialGame } from "../../data/Scenarios";
 import {
@@ -41,9 +43,6 @@ import FacilityContextMenu, { FacilityMenuTarget } from "./FacilityContextMenu";
 import { facilityGroupMoves } from "./FacilitySelection";
 import { TickThrottle } from "../../helpers/RenderThrottle";
 import { currentGenerationW } from "../../helpers/GameSelectors";
-import { isSoloRegionalGame } from "../../helpers/SoloMapVersion";
-import { isOffMapRegionalHydro } from "../../helpers/RegionalMap";
-import { getHydroSite } from "../../data/HydroSites";
 import {
   AcquireUtilityAction,
   FacilityOperatingType,
@@ -233,17 +232,10 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       "facilityActions",
     )
   );
-  const offMapDam = isOffMapRegionalHydro(
-    isSoloRegionalGame(game),
-    facility,
-    game.startingMonth,
-  )
-    ? getHydroSite(facility.hydroSiteId ?? "")?.name
-    : undefined;
   const underConstruction = facility.yearsToBuildLeft > 0;
   // Names the company an acquired plant came from.
   const sellerName = assetSeller(
-    utilityMarketFor(game),
+    acquisitionMarketFor(game),
     facility.startingAssetId,
   )?.name;
   const waitingForGrid = facility.yearsToBuildLeft === AWAITING_TILE_CONNECTION;
@@ -258,6 +250,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   const upgrading = !!installing && isUpgradingAt(facility, game.date.minute);
   const project = coalRepowerInProgress(facility);
   const repowering = upgrading && !!project;
+  const renewing = upgrading && installing?.upgrade === "renewal";
   const partialUpgrade =
     upgrading && retrofitOutputMultiplier(facility, game.date.minute) > 0;
   const offlineForWork = underConstruction || (upgrading && !partialUpgrade);
@@ -354,11 +347,15 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   const repowerPercent = Math.floor(builtFraction * 100);
   const activityLabel = waitingForGrid
     ? "waiting for grid connection"
-    : repowering
-      ? `construction of ${COAL_REPOWER_OPTIONS[project.upgrade].name}, ${repowerPercent}% complete`
-      : partialUpgrade
-        ? "installing winterization, 90% capacity available"
-        : undefined;
+    : renewing
+      ? facility.paused
+        ? "retrofitting, operation paused"
+        : "retrofitting, 50% of normal capacity available"
+      : repowering
+        ? `construction of ${COAL_REPOWER_OPTIONS[project.upgrade].name}, ${repowerPercent}% complete`
+        : partialUpgrade
+          ? "installing winterization, 90% capacity available"
+          : undefined;
   let reading: React.ReactNode = "";
   let detail: React.ReactNode = null;
   if (waitingForGrid) {
@@ -375,16 +372,30 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       : `Upgrading ${Math.round(builtFraction * 100)}%`;
     detail = (
       <>
-        <span className="facilityStatusLong">
+        <span
+          className={
+            renewing
+              ? "facilityStatusLong facilityStatusRenewal"
+              : "facilityStatusLong"
+          }
+        >
           {repowering
             ? `Repowering ${repowerPercent}%`
-            : partialUpgrade
-              ? `Winterizing ${Math.round(builtFraction * 100)}% · 90% capacity available`
-              : resilienceName(installing!.upgrade)}
+            : renewing
+              ? facility.paused
+                ? "Retrofitting · paused"
+                : "Retrofitting · 50% capacity"
+              : partialUpgrade
+                ? `Winterizing ${Math.round(builtFraction * 100)}% · 90% capacity available`
+                : resilienceName(installing!.upgrade)}
           , {formatDays(daysLeft)} left
         </span>
         <span className="facilityStatusShort">
-          {repowering ? `Repowering ${repowerPercent}%` : `${daysLeft}d left`}
+          {repowering
+            ? `Repowering ${repowerPercent}%`
+            : renewing
+              ? `${facility.paused ? "Paused" : "Retrofit"} · ${daysLeft}d`
+              : `${daysLeft}d left`}
         </span>
       </>
     );
@@ -544,7 +555,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
               aria-describedby={repowering ? repowerProgressId : undefined}
               aria-label={
                 `Inspect ${facility.name}` +
-                (offMapDam ? `, ${offMapDam}` : "") +
                 (sellerName ? `, ${sellerName}` : "") +
                 (hazardStatus && !underConstruction
                   ? `, ${hazardStatusText(hazardStatus).spoken}`
@@ -564,11 +574,6 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                   name={
                     <>
                       <span className="facilityName">{facility.name}</span>
-                      {offMapDam && (
-                        <span className="facilityTerritoryLabel">
-                          {offMapDam}
-                        </span>
-                      )}
                       {sellerName && (
                         <span className="facilityTerritoryLabel">
                           {sellerName}
@@ -649,7 +654,8 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                 props.onCancelRetrofit &&
                 ((id) => {
                   props.onCancelRetrofit?.(id);
-                  if (repowering) disclosure.current?.focus();
+                  // The cancel button leaves with its project; the row stays.
+                  disclosure.current?.focus();
                 })
               }
             />
@@ -1257,6 +1263,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     const selectionEnabled = this.mouseEnabled();
     const facilitiesCount = game.facilities.length;
     const utilityMarket = hasUtilityMarket(game);
+    const powerContracts = !!agreementMarketFor(game);
+    const showInterties = !legacyAgreementMarketFor(game);
     const territorial = !!game.multiplayer?.territorial;
     const territoryView =
       this.props.territoryView ??
@@ -1327,7 +1335,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           {!territorial && territoryView === "AGREEMENTS" && (
             <div className="scrollable territoryWorkspace" ref={this.tradeBody}>
               <div className="territoryAgreements">
-                {!utilityMarket &&
+                {showInterties &&
                   (intertiesAvailable ? (
                     <section>
                       <TradingControls
@@ -1346,8 +1354,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                       Interties are unavailable for this grid.
                     </Typography>
                   ))}
-                {utilityMarket && <PowerAgreements game={game} />}
-                {!utilityMarket && intertiesAvailable && (
+                {powerContracts && <PowerAgreements game={game} />}
+                {showInterties && intertiesAvailable && (
                   <TransmissionPanel
                     game={game}
                     projectsOnly
@@ -1498,7 +1506,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     Choose Build to add a generator or storage.
                   </Typography>
                 )}
-                {utilityMarket && game.transmission && (
+                {powerContracts && game.transmission && (
                   <FleetAgreements
                     game={game}
                     sensors={this.dragSensors}
@@ -1518,7 +1526,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     })
                   }
                 >
-                  {!utilityMarket &&
+                  {showInterties &&
                     intertiesAvailable &&
                     !!game.transmission?.lines.length && (
                       <RemovalCollapse

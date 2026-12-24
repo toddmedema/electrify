@@ -123,6 +123,27 @@
       transform: translateY(-50%);
     }
   }
+  // Leave the entire hex available for inspection when its name would overlap.
+  &[data-town-marker] {
+    z-index: 1;
+    strong {
+      bottom: 50%;
+      transform: translate(-50%, 50%);
+      border: 2px solid var(--bg-raised);
+      background: var(--territory-owner-color);
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      padding: 0;
+      pointer-events: none;
+      > span {
+        display: none;
+      }
+    }
+  }
+  &[aria-pressed="true"] {
+    z-index: 3;
+  }
   &:hover strong,
   &[aria-pressed="true"] strong {
     background: var(--bg-raised);

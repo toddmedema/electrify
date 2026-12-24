@@ -8,10 +8,14 @@ import { getHydroSite } from "../data/HydroSites";
 import { MAX_REGIONAL_CONNECTIONS } from "./RegionalConnections";
 import { tileConnectionDuration } from "./TerritoryConnections";
 import { territoryHexDistance } from "./TerritoryTiles";
+import { HEX_NEIGHBORS } from "./HexNeighbors";
 import { TICK_MINUTES } from "../Constants";
 import type { GameType, TerritoryTileId } from "../Types";
 import { hasEconomy } from "../data/Economy";
-import { ordinaryTileConnectionPrice } from "./Territories";
+import {
+  ordinaryTileConnectionPrice,
+  previousConnectionPrice,
+} from "./Territories";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -41,6 +45,7 @@ function validRegionalConnectionStructure(game: GameType): boolean {
     return false;
   const duration = tileConnectionDuration(game.difficulty);
   const seen = new Set<string>();
+  const pending = new Map<string, number>();
   // The map reads the receipts to project ownership and construction schedules.
   for (const receipt of receipts) {
     if (
@@ -61,6 +66,23 @@ function validRegionalConnectionStructure(game: GameType): boolean {
         (receipt.minute as number) + duration
     )
       return false;
+    if (receipt.connectionMinute > receipt.minute + duration) {
+      const position = regionalTileCoordinates(receipt.tileId);
+      if (
+        !position ||
+        !HEX_NEIGHBORS.some(([dq, dr]) => {
+          const previous = pending.get(
+            `frontier:${position.q + dq}:${position.r + dr}`,
+          );
+          return (
+            previous === receipt.connectionMinute ||
+            previous === receipt.connectionMinute - duration
+          );
+        })
+      )
+        return false;
+    }
+    pending.set(receipt.tileId, receipt.connectionMinute);
     seen.add(receipt.tileId);
   }
   const tiles = new Map(
@@ -89,7 +111,7 @@ function validRegionalConnectionPrices(game: GameType): boolean {
     const tile = tiles.get(tileId);
     return (
       !!tile &&
-      close(
+      (close(
         price,
         ordinaryTileConnectionPrice(
           game,
@@ -97,7 +119,18 @@ function validRegionalConnectionPrices(game: GameType): boolean {
           tile.terrain,
           connectionDistance,
         ),
-      )
+      ) ||
+        // Receipts written before historical pricing used the general price.
+        ((game.scoreVersionAtStart ?? 2) < 4 &&
+          close(
+            price,
+            previousConnectionPrice(
+              game,
+              minute,
+              tile.terrain,
+              connectionDistance,
+            ),
+          )))
     );
   });
 }

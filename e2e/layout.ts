@@ -352,16 +352,17 @@ export async function selectTerritoryMapTile(
   return target;
 }
 
-/** Open a generated regional facility through the map, including sites outside the opening camera. */
+/** Open a facility from the player’s regional fleet, including sites outside the opening camera. */
 export async function selectRegionalMapFacility(map: Locator, name: string) {
   const page = map.page();
   const game = (await readSavedGame(page))!;
   const site = regionalMapViews(game).find(
-    ({ facility }) => facility?.name === name,
+    ({ operatingFacility }) => operatingFacility?.name === name,
   );
-  if (!site) throw new Error(`No regional map site for ${name}`);
+  if (!site) throw new Error(`No player-owned regional map site for ${name}`);
   const target = await selectTerritoryMapTile(page, site.tile, map);
   await expect(target).toHaveAccessibleName(`Inspect ${name} on map`);
+  return target;
 }
 
 /** Open the map catalogue through its public entry point at the current effective width.
@@ -533,6 +534,16 @@ export async function openPane(
   return true;
 }
 
+export async function exposeValleyShortage(page: Page) {
+  // Spot purchases cover Valley's future shortage at this seed.
+  const fleet = await openFleet(page);
+  const buying = fleet.getByRole("combobox", { name: "Market buying" });
+  await buying.click();
+  await page.getByRole("option", { name: "None", exact: true }).click();
+  await expect(buying).toContainText("None");
+  await returnToTerritoryMap(page);
+}
+
 export async function openCustomSetup(page: Page) {
   await page.addInitScript(() => {
     window.localStorage.clear();
@@ -551,14 +562,14 @@ export async function openCustomSetup(page: Page) {
   ).toBeVisible();
 }
 
-/** Open Trade's construction section without leaving another catalog in the foreground. */
+/** Open Agreements's construction section without leaving another catalog in the foreground. */
 export async function openAvailableInterties(page: Page) {
   const build = page.getByRole("region", { name: "Build", exact: true });
   if (await build.isVisible())
     await build
       .getByRole("button", { name: "Close Build", exact: true })
       .click();
-  const trade = page.getByRole("region", { name: "Trade", exact: true });
+  const trade = page.getByRole("region", { name: "Agreements", exact: true });
   const dockTrade = page.locator("#agreementsNav");
   await waitForPaneOrNav(trade, dockTrade);
   if (

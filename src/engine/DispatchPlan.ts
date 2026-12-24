@@ -1,5 +1,6 @@
 import { pooledPeerExportEmissions } from "../helpers/PeerExportEmissions";
 import { dispatchAgreementSources } from "../helpers/Expansion";
+import { retrofitOutputMultiplier } from "../helpers/Hazards";
 import { storyOutputMultiplier } from "../helpers/Story";
 import { FUELS } from "../Constants";
 import {
@@ -68,7 +69,9 @@ export function planStorageCharging(
     ) {
       indexOfLastUnchargedBattery = i;
       const requestedW = Math.min(
-        g.peakW * storyOutputMultiplier(g, tickStoryEffects, minute),
+        g.peakW *
+          retrofitOutputMultiplier(g, minute) *
+          storyOutputMultiplier(g, tickStoryEffects, minute),
         ((g.peakWh - g.currentWh) * ticksPerHour) / g.roundTripEfficiency,
       );
       chargeRequests.set(g.id, requestedW);
@@ -154,7 +157,7 @@ export function preparePeerPlan(
     temperatureC: now.temperatureC,
     solarIrradianceWM2: now.solarIrradianceWM2,
     emissionsAt: (exportedW) => {
-      if (state.utilityExpansion) {
+      if (state.utilityExpansion && !state.municipalUtilities) {
         return pooledPeerExportEmissions(
           exportedW,
           exportSurplusW,

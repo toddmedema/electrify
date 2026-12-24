@@ -15,6 +15,7 @@ import { legacyMarketReferenceRate } from "../helpers/LegacyCampaign";
 import { currentTick } from "../helpers/GameSelectors";
 import { getScenario } from "../data/Scenarios";
 import { gameObjectiveResults } from "../helpers/ObjectiveRules";
+import { legacyTermScore, totalScore } from "../helpers/Scoring";
 import { scoredMonthEnd } from "../helpers/MonthEndResult";
 import {
   buildFacility,
@@ -58,21 +59,47 @@ const thermalPlan: ScheduledSimActionType[] = [
   {
     month: 0,
     type: "build",
-    build: { name: "Coal", peakW: 100000, financed: true },
+    build: { name: "Coal", peakW: 50000, financed: true },
   },
   {
-    month: 120,
+    month: 80,
     type: "build",
     build: { name: "Coal", peakW: 50000, financed: true },
   },
 ];
 
+test("one small build covers the first wave on Manager but leaves later blackouts", () => {
+  const result = runSimulation({
+    scenarioId: LEGACY_CAMPAIGN_ID,
+    difficulty: "Manager",
+    seed: 611,
+    months: 240,
+    scheduledActions: [thermalPlan[0]],
+  });
+  expect(result.builds).toHaveLength(1);
+  const shortage = (month: (typeof result.months)[number]) =>
+    month.supplyWh < month.demandWh * 0.99;
+  expect(result.months.slice(24, 96).some(shortage)).toBe(false);
+  expect(result.months.slice(96, 168).some(shortage)).toBe(true);
+});
+
+const steamFinish: ScheduledSimActionType = {
+  month: 150,
+  type: "build",
+  build: { name: "Coal", peakW: 200000, financed: true },
+};
 const hydroPlan: ScheduledSimActionType[] = [
-  ...thermalPlan,
+  thermalPlan[0],
+  // Carry enough reserve until the first dam comes online.
+  {
+    month: 80,
+    type: "build",
+    build: { name: "Coal", peakW: 100000, financed: true },
+  },
   {
     month: 157,
     type: "build",
-    build: { name: "Hydro", peakW: 100000, financed: true },
+    build: { name: "Hydro", peakW: 200000, financed: true },
   },
 ];
 
@@ -80,7 +107,7 @@ test.each(
   DIFFICULTY_IDS.flatMap((difficulty) => [
     {
       name: "incremental steam",
-      actions: thermalPlan,
+      actions: [...thermalPlan, steamFinish],
       hydro: false,
       difficulty,
     },
@@ -146,10 +173,10 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       }),
     );
     const builds = new Map<number, InitialBuildType>([
-      [0, { name: "Coal", peakW: 100000, financed: true }],
-      [120, { name: "Coal", peakW: 50000, financed: true }],
+      [0, { name: "Coal", peakW: 50000, financed: true }],
+      [80, { name: "Coal", peakW: 100000, financed: true }],
       [157, { name: "Hydro", peakW: 750000, financed: true }],
-      [240, { name: "Coal", peakW: 200000, financed: true }],
+      [240, { name: "Coal", peakW: 500000, financed: true }],
       [504, { name: "Hydro", peakW: 2000000, financed: false }],
       [720, { name: "Oil", peakW: 1000000, financed: false }],
       [936, { name: "Geothermal", peakW: 2000000, financed: false }],
@@ -159,28 +186,25 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
     ]);
     if (steamFirst) {
       builds.delete(157);
+      builds.set(150, { name: "Coal", peakW: 200000, financed: true });
       builds.set(241, { name: "Hydro", peakW: 750000, financed: true });
     }
-    if (difficulty === "VP")
-      builds.set(2052, {
-        name: "Battery",
-        peakWh: 300000000,
-        financed: true,
-      });
-    if (difficulty === "CEO") {
+    const needsOilReserve = difficulty === "VP" || difficulty === "CEO";
+    if (needsOilReserve) {
       builds.set(816, {
         name: "Natural Gas Peaker",
         peakW: 1000000,
         financed: true,
       });
-      builds.set(936, { name: "Geothermal", peakW: 1000000, financed: false });
+      // Keep working cash after paying for the two dam routes.
+      builds.set(936, { name: "Geothermal", peakW: 1000000, financed: true });
       builds.set(1296, { name: "Oil", peakW: 3000000, financed: false });
-      builds.set(1440, { name: "Geothermal", peakW: 6000000, financed: true });
-      builds.set(1680, { name: "Geothermal", peakW: 10000000, financed: true });
-      builds.set(1800, { name: "Geothermal", peakW: 20000000, financed: true });
+      builds.set(1440, { name: "Geothermal", peakW: 10000000, financed: true });
+      builds.set(1680, { name: "Geothermal", peakW: 20000000, financed: true });
+      builds.set(1800, { name: "Geothermal", peakW: 30000000, financed: true });
       builds.set(1920, {
         name: "Enhanced Geothermal",
-        peakW: 20000000,
+        peakW: 30000000,
         financed: true,
       });
       // Commission the second future project before demand rises again in 2052.
@@ -197,7 +221,7 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       builds.set(2076, {
         name: "Enhanced Geothermal",
         peakW: 10000000,
-        financed: false,
+        financed: true,
       });
     }
     const savedHandovers: boolean[] = [];
@@ -250,7 +274,7 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
           throw new Error(
             `Rejected ${build.name} purchase at month ${month}: cash ${cashBefore}, cost ${quote.buildCost}, financed ${build.financed}`,
           );
-        if (difficulty === "CEO" && build.name === "Oil") {
+        if (needsOilReserve && build.name === "Oil") {
           // A new oil plant starts first in dispatch. Keep this reserve behind
           // inherited hydro and geothermal instead of burning it as baseload.
           game = officialCommand(
@@ -285,7 +309,7 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
           )
           .filter(
             (facility) =>
-              difficulty !== "CEO" ||
+              !needsOilReserve ||
               facility.fuel !== "Oil" ||
               facility.minuteCreated < 1296 * MINUTES_PER_MONTH,
           ))
@@ -363,6 +387,14 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       ranked: true,
       scenarioId: LEGACY_CAMPAIGN_ID,
     });
+    const scores = game.campaign!.completedTerms.map(({ generationIndex }) =>
+      totalScore(legacyTermScore(generationIndex, game.monthlyHistory)),
+    );
+
+    expect(
+      scores.filter((score) => score !== 0 && Math.abs(score) <= 100).length,
+    ).toBeGreaterThanOrEqual(7);
+    expect(result?.score).toBe(scores.reduce((sum, score) => sum + score, 0));
     expect(result?.score).toBeGreaterThanOrEqual(0);
     expect(savedHandovers).toEqual(Array(8).fill(true));
     expect(parseSave(serializeSave(game))).not.toBeNull();

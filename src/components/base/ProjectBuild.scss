@@ -74,31 +74,6 @@
   color: var(--font-color-secondary);
   font-size: 13px;
 }
-.projectRegionalHydroSites {
-  margin-top: 8px;
-
-  ul {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  button {
-    min-height: 44px;
-    text-align: left;
-  }
-
-  li button {
-    width: 100%;
-    justify-content: space-between;
-    gap: 8px;
-    border-bottom: 1px solid var(--border-subtle);
-
-    span:last-child {
-      white-space: nowrap;
-    }
-  }
-}
 .projectCandidateActions {
   display: flex;
   gap: 8px;
@@ -173,6 +148,16 @@
         100% - var(--game-dock-clearance, 80px) - var(--project-map-clearance)
       )
     );
+  }
+  // A phone's stage runs behind the floating dock, so share out only the map above it.
+  .gameWorkspace[data-compact-dock="true"]
+    .tileWorkspaceSurface.tileWorkspaceProject {
+    // Sit 4px above the dock, leaving the most map for the next site.
+    bottom: calc(var(--game-dock-clearance) - 4px);
+    --project-panel-share: calc((100% - var(--game-dock-clearance)) * 0.55);
+    &:has(.projectCandidateActions) {
+      --project-panel-share: calc((100% - var(--game-dock-clearance)) * 0.68);
+    }
   }
   .tileWorkspaceProject .projectCandidateScroll {
     padding-block-end: 8px;

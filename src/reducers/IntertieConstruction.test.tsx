@@ -1,3 +1,5 @@
+import { getCostTableDeflator } from "../data/Economy";
+import { corridorsForGame } from "../data/IntertieAccess";
 import cloneDeep from "lodash.clonedeep";
 import { getTimeFromTimeline } from "../helpers/DateTime";
 import { currentTick } from "../helpers/GameSelectors";
@@ -38,16 +40,22 @@ describe("building interties", () => {
         buildTransmissionLine({ corridorId: CORRIDOR, financed }),
       );
       const line = built.transmission!.lines[0];
+      const catalogue = corridorsForGame({
+        ...game,
+        date: { year: 2023 },
+      }).find((c) => c.id === CORRIDOR)!;
+      expect(catalogue.buildCost).toBe(67.5e6);
+      const cost = 67.5e6 * getCostTableDeflator(2020);
       expect(line).toMatchObject({
         capacityW: 225e6,
-        buildCost: 67.5e6,
+        buildCost: cost,
         yearsToBuildLeft: 1.45,
         financed,
       });
       expect(line.annualOperatingCost).toBeCloseTo(1219694.69, 2);
       expect(line.constructionKgco2eTotal).toBeGreaterThan(0);
       expect(currentTick(game)!.cash - currentTick(built)!.cash).toBeCloseTo(
-        financed ? 13.5e6 : 67.5e6,
+        financed ? cost * 0.2 : cost,
       );
       const checkpoint = cloneDeep(serializeSave(built));
       expect(parseSave(checkpoint)?.game.transmission!.lines).toEqual([line]);

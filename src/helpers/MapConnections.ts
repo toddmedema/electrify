@@ -65,6 +65,6 @@ export function unavailableMapConnectionReason(
         regionalConnectionTerrain(tile) &&
         (mode !== "regional" || regionalTileCoordinates(tile.id));
   return ordinary
-    ? "Connect an adjacent tile first."
+    ? "No connection route is available."
     : "This tile cannot be connected.";
 }

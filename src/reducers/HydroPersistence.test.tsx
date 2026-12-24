@@ -1,9 +1,6 @@
-import { buildFacilityWithDuration } from "../testing/BuildFacilityWithDuration";
+import * as connections from "../helpers/TerritoryConnections";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
-import {
-  isOffMapRegionalHydro,
-  regionalMapViews,
-} from "../helpers/RegionalMap";
+import { regionalMapViews } from "../helpers/RegionalMap";
 import { regionalConnectionQuotes } from "../helpers/RegionalConnections";
 import { projectReview, projectSiteQuote } from "../helpers/ProjectBuild";
 import { currentTick } from "../helpers/GameSelectors";
@@ -19,6 +16,23 @@ import { parseSave, serializeSave } from "../SaveGame";
 import { GameType, ScenarioFacilityType } from "../Types";
 import gameReducer, { buildFacility, sellFacility, tickState } from "./Game";
 import { acquireTile, acquireUtility } from "./GameActions";
+// Keep the real receipt sequence and commissioning gate while fitting a
+// multi-tile build into a handful of ticks in the sale and save fixtures.
+function shortConnections() {
+  jest
+    .spyOn(connections, "tileConnectionDuration")
+    .mockReturnValue(TICK_MINUTES);
+}
+afterEach(() => jest.restoreAllMocks());
+function commission(game: GameType, dam: GameType["facilities"][number]) {
+  dam.yearsToBuildLeft = YEARS_PER_TICK / 2;
+  const ready =
+    connections.facilityBuildConnectionMinute(game, dam) ?? game.date.minute;
+  do {
+    tickState(game);
+  } while (game.date.minute < ready);
+}
+
 const options = { scenarioId: 103, seed: 123 };
 function dispatch(state: GameType, action: Parameters<typeof gameReducer>[1]) {
   return cloneDeep(gameReducer(state, action));
@@ -148,14 +162,6 @@ it.each([1, 7])(
       );
     const site = placed(game);
     expect(site).toBeDefined();
-    expect(isOffMapRegionalHydro(true, dam, game.startingMonth)).toBe(false);
-    for (const minuteOperational of [undefined, opening + 1]) {
-      const project = { ...dam, minuteOperational };
-      expect(isOffMapRegionalHydro(true, project, game.startingMonth)).toBe(
-        true,
-      );
-      expect(placed({ ...game, facilities: [project] })).toBeUndefined();
-    }
     const sold = dispatch(game, sellFacility(dam.id));
     expect(sold.retiredRegionalDams).toEqual([
       { siteId: dam.hydroSiteId, tileId: site!.tile.id },
@@ -167,7 +173,67 @@ it.each([1, 7])(
   },
 );
 
-it("releases an off-map Hydro site after cancellation or sale of the commissioned dam", () => {
+it.each(["paid", "commissioned"])(
+  "rejects schema 49 before assigning a plot to a %s untiled dam",
+  (phase) => {
+    shortConnections();
+    const starting = createGame({ scenarioId: 100, seed: 931 });
+    currentTick(starting)!.cash = 1e12;
+    const tileId = "frontier:-2:3";
+    const quote = regionalConnectionQuotes(starting).get(tileId)!;
+    const connected = dispatch(
+      starting,
+      acquireTile({ tileId, quoteKey: quote.quoteKey }),
+    );
+    const hydroSiteId = "edward-c-hyatt-us";
+    const plot = regionalMapViews(connected).find(
+      ({ tile }) => tile.hydroSiteId === hydroSiteId,
+    )!.tile.id;
+    const built = dispatch(
+      connected,
+      buildFacility({
+        facility: { name: "Hydro", fuel: "Hydro", peakW: 10e6, hydroSiteId },
+        tileId: plot,
+        financed: false,
+      }),
+    );
+    const dam = built.facilities.find((f) => f.hydroSiteId === hydroSiteId)!;
+    if (phase === "commissioned") {
+      commission(built, dam);
+    }
+    expect(built.commissionedHydroSiteIds.includes(hydroSiteId)).toBe(
+      phase === "commissioned",
+    );
+    const save = JSON.parse(JSON.stringify(serializeSave(built)));
+    const reopened = parseSave(save)!.game;
+    expect(reopened.regionalConnections).toEqual(built.regionalConnections);
+    expect(reopened.regionalConnections).toEqual(
+      expect.arrayContaining(connected.regionalConnections!),
+    );
+    expect(
+      regionalMapViews(reopened).find(({ tile }) => tile.id === plot)
+        ?.operatingFacility,
+    ).toMatchObject({ id: dam.id, hydroSiteId, tileId: plot });
+    const forgedOpening = cloneDeep(save);
+    forgedOpening.game.facilities.find(
+      (f: { id: number }) => f.id === dam.id,
+    ).minuteOperational = 0;
+    expect(parseSave(forgedOpening) === null).toBe(true);
+    // This site was supplied from outside the map in schema 49.
+    save.schemaVersion = 49;
+    delete save.game.facilities.find((f: { id: number }) => f.id === dam.id)
+      .tileId;
+    expect(parseSave(save) === null).toBe(true);
+    const backdated = cloneDeep(save);
+    backdated.game.facilities.find(
+      (f: { id: number }) => f.id === dam.id,
+    ).minuteOperational = 0;
+    expect(parseSave(backdated) === null).toBe(true);
+  },
+);
+
+it("releases a mapped Hydro site after cancellation or sale of the commissioned dam", () => {
+  shortConnections();
   const starting = createGame({ scenarioId: 100, seed: 931 });
   currentTick(starting)!.cash = 1e12;
   const facility = {
@@ -176,36 +242,41 @@ it("releases an off-map Hydro site after cancellation or sale of the commissione
     peakW: 10e6,
     hydroSiteId: "edward-c-hyatt-us",
   } as const;
-  const order = buildFacility({ facility, financed: false });
+  const tileId = regionalMapViews(starting).find(
+    (view) => view.tile.hydroSiteId === facility.hydroSiteId,
+  )!.tile.id;
+  const order = buildFacility({ facility, financed: false, tileId });
   const built = dispatch(starting, order);
   const project = built.facilities.find(
     ({ hydroSiteId }) => hydroSiteId === facility.hydroSiteId,
   )!;
   expect(project).toBeDefined();
-  expect(project.tileId).toBeUndefined();
-  expect(isOffMapRegionalHydro(true, project)).toBe(true);
-  expect(getBuildFacilityQuote(built, facility)).toBeUndefined();
+  expect(project.tileId).toBe(tileId);
+  expect(
+    getBuildFacilityQuote(built, facility, undefined, tileId),
+  ).toBeUndefined();
 
   const cancelled = dispatch(cloneDeep(built), sellFacility(project.id));
-  expect(getBuildFacilityQuote(cancelled, facility)?.hydroSiteId).toBe(
-    facility.hydroSiteId,
-  );
+  expect(
+    getBuildFacilityQuote(cancelled, facility, undefined, tileId)?.hydroSiteId,
+  ).toBe(facility.hydroSiteId);
 
-  project.yearsToBuildLeft = YEARS_PER_TICK / 2;
-  tickState(built);
+  commission(built, project);
   const reopened = parseSave(JSON.parse(JSON.stringify(serializeSave(built))))!;
   expect(reopened.game.commissionedHydroSiteIds).toContain(
     facility.hydroSiteId,
   );
   expect(
-    isOffMapRegionalHydro(
-      true,
-      reopened.game.facilities.find(({ id }) => id === project.id)!,
-    ),
-  ).toBe(true);
+    reopened.game.facilities.find(({ id }) => id === project.id)?.tileId,
+  ).toBe(tileId);
   const retired = dispatch(reopened.game, sellFacility(project.id));
-  expect(retired.retiredRegionalDams).toBeUndefined();
-  expect(getBuildFacilityQuote(retired, facility)).toMatchObject(facility);
+  expect(retired.retiredRegionalDams).toContainEqual({
+    siteId: facility.hydroSiteId,
+    tileId,
+  });
+  expect(
+    getBuildFacilityQuote(retired, facility, undefined, tileId),
+  ).toMatchObject(facility);
   const replacement = dispatch(retired, order);
   expect(replacement.facilities).toContainEqual(
     expect.objectContaining({
@@ -219,8 +290,14 @@ it("releases an off-map Hydro site after cancellation or sale of the commissione
 });
 
 it("round trips historical and reserved claims through real save validation after sale", () => {
+  shortConnections();
   let state = createGame(options);
-  state = buildFacilityWithDuration(state, quote(state), 0);
+  currentTick(state)!.cash = 1e12;
+  state = dispatch(
+    state,
+    buildFacility({ facility: quote(state), financed: false }),
+  );
+  commission(state, state.facilities[0]);
   const id = state.facilities[0].hydroSiteId!;
   state = dispatch(state, sellFacility(state.facilities[0].id));
   state = dispatch(
@@ -306,17 +383,6 @@ it("restores a sold dam's chosen river tile when its save is reopened", () => {
 
 it("reopens a paid river connection after the commissioned dam is sold", () => {
   let state = createGame({ scenarioId: 114, seed: 123 });
-  // Extend the grid from Lusaka to the Kafue.
-  const route = [
-    "frontier:-2:2",
-    "frontier:-3:2",
-    "frontier:-4:2",
-    "frontier:-4:3",
-  ] as const;
-  for (const tileId of route) {
-    const quote = regionalConnectionQuotes(state).get(tileId)!;
-    state = dispatch(state, acquireTile({ tileId, quoteKey: quote.quoteKey }));
-  }
   const views = regionalMapViews(state);
   const quotes = regionalConnectionQuotes(state, views);
   const river = views.find(
@@ -327,8 +393,10 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
   )?.tile;
   if (!river) throw new Error("Expected a connectable Hydro river site");
   const dry = views.find(
-    ({ tile }) => tile.terrain !== "river" && quotes.has(tile.id),
-  )!.tile;
+    ({ tile }) =>
+      tile.terrain === "hills" && quotes.get(tile.id)?.purchases.length === 1,
+  )?.tile;
+  if (!dry) throw new Error("Expected a connectable dry parcel");
   for (const { id } of [river, dry]) {
     const quote = quotes.get(id)!;
     const cash = currentTick(state)!.cash;
@@ -339,7 +407,6 @@ it("reopens a paid river connection after the commissioned dam is sold", () => {
     expect(currentTick(state)!.cash).toBeCloseTo(cash - quote.price, 2);
   }
   expect(state.regionalConnections?.map(({ tileId }) => tileId)).toEqual([
-    ...route,
     river.id,
     dry.id,
   ]);
@@ -535,4 +602,137 @@ it("keeps authored order and exact integer watts while reserving explicit starts
   expect(game.facilities[0].peakW).toBe(1000001);
   expect(game.facilities[2].hydroSiteId).toBe(site.id);
   expect(game.commissionedHydroSiteIds).toHaveLength(2);
+});
+
+function wildfireHydro() {
+  const game = createGame({
+    scenarioId: 111,
+    seed: 12345,
+    difficulty: "Intern",
+  });
+  currentTick(game)!.cash = 1e12;
+  return game;
+}
+
+it("buys the full Isabella route and keeps the land after cancellation and reload", () => {
+  const game = wildfireHydro();
+  const hydroSiteId = "isabella-hydro-project-us";
+  const tileId = regionalMapViews(game).find(
+    ({ tile }) => tile.hydroSiteId === hydroSiteId,
+  )!.tile.id;
+  const project = {
+    name: "Hydro",
+    fuel: "Hydro",
+    peakW: 1e6,
+    hydroSiteId,
+  } as const;
+  const site = projectSiteQuote(game, project, tileId);
+  if (!site.facility) throw new Error("Missing dam");
+  expect(site.connection?.purchases.length ?? 0).toBeGreaterThan(1);
+  if (!site.connection) throw new Error("Missing route");
+  const review = projectReview(game, site, true);
+  const action = buildFacility({
+    tileId,
+    financed: true,
+    facility: site.facility,
+    connectionQuoteKey: site.connection.quoteKey,
+    reviewKey: review.buildKey,
+  });
+  const short = cloneDeep(game);
+  currentTick(short)!.cash = review.required - 1;
+  expect(gameReducer(short, action)).toBe(short);
+  const built = dispatch(game, action);
+  expect(currentTick(built)!.cash).toBeCloseTo(
+    currentTick(game)!.cash - review.required,
+    2,
+  );
+  expect(built.regionalConnections).toEqual(
+    site.connection.purchases.map((step) => ({
+      ...step,
+      minute: game.date.minute,
+    })),
+  );
+  const dam = built.facilities.find((f) => f.tileId === tileId)!;
+  const cancelled = dispatch(built, sellFacility(dam.id));
+  expect(currentTick(cancelled)!.cash).toBeCloseTo(
+    currentTick(game)!.cash - site.connection.price,
+    2,
+  );
+  for (const state of [built, cancelled]) {
+    const reopened = parseSave(
+      JSON.parse(JSON.stringify(serializeSave(state))),
+    )!.game;
+    const views = regionalMapViews(reopened);
+    for (const step of site.connection.purchases) {
+      expect(views.find((v) => v.tile.id === step.tileId)).toMatchObject({
+        owned: true,
+        ownerKey: "you",
+      });
+    }
+  }
+});
+
+it("keeps paid land through construction, cancellation and sale at all 15 LA dams", () => {
+  shortConnections();
+  const game = wildfireHydro();
+  const { tileId, quoteKey } =
+    regionalConnectionQuotes(game).get("frontier:3:-2")!;
+  const connected = dispatch(game, acquireTile({ tileId, quoteKey }));
+  expect(connected.regionalConnections).toHaveLength(1);
+  const opening = regionalMapViews(connected);
+  const dams = opening.filter(({ tile }) => tile.hydroSiteId);
+  expect(dams).toHaveLength(15);
+  const offers = regionalConnectionQuotes(connected, opening);
+  for (const { tile } of dams) {
+    const facility = {
+      name: "Hydro",
+      fuel: "Hydro",
+      peakW: 1e6,
+      hydroSiteId: tile.hydroSiteId,
+    } as const;
+    const built = dispatch(
+      connected,
+      buildFacility({ tileId: tile.id, facility, financed: false }),
+    );
+    const dam = built.facilities.find((f) => f.tileId === tile.id)!;
+    expect(dam.hydroSiteId).toBe(tile.hydroSiteId);
+    const route = offers.get(tile.id)!;
+    const receipts = [
+      ...connected.regionalConnections!,
+      ...route.purchases.map((step) => ({
+        ...step,
+        minute: connected.date.minute,
+      })),
+    ];
+    const check = (state: GameType) => {
+      expect(state.regionalConnections).toEqual(receipts);
+      const views = regionalMapViews(state);
+      for (const receipt of receipts) {
+        expect(views.find((v) => v.tile.id === receipt.tileId)).toMatchObject({
+          owned: true,
+          ownerKey: "you",
+        });
+      }
+    };
+    check(built);
+    const cancelled = dispatch(cloneDeep(built), sellFacility(dam.id));
+    check(cancelled);
+    expect(
+      getBuildFacilityQuote(cancelled, facility, undefined, tile.id),
+    ).toMatchObject(facility);
+    commission(built, dam);
+    const reopened = parseSave(
+      JSON.parse(JSON.stringify(serializeSave(built))),
+    )!.game;
+    expect(reopened.commissionedHydroSiteIds).toContain(tile.hydroSiteId);
+    check(reopened);
+    const sold = dispatch(reopened, sellFacility(dam.id));
+    check(sold);
+    expect(sold.retiredRegionalDams).toEqual([
+      { tileId: tile.id, siteId: tile.hydroSiteId },
+    ]);
+    expect(
+      getBuildFacilityQuote(sold, facility, undefined, tile.id),
+    ).toMatchObject(facility);
+  }
 });

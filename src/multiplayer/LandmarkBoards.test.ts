@@ -87,3 +87,40 @@ it.each([
     }
   },
 );
+
+it("reveals a shared landmark without replacing the reserved parcel", () => {
+  loadSimData("Dubai");
+  try {
+    const spec = newMatchSpec(
+      {
+        ...COOP_TEST_SPEC,
+        customScenario: {
+          ...COOP_TEST_SPEC.customScenario!,
+          locationId: "Dubai",
+          location: getSimLocation("Dubai")!,
+          startingYear: 2005,
+          seed: 1,
+        },
+      },
+      2,
+      simCities(),
+    );
+    const grid = createWorld(spec, coopSeats(2), "landmark", "epoch").grids[0];
+    const later = { ...grid, date: { ...grid.date, year: 2007 } };
+    const site = multiplayerTerritoryTiles(later).find(
+      (tile) => tile.landmarkCity === "Abu Dhabi",
+    )!;
+    expect(site.landmark).toBe("protected");
+    const before = multiplayerTerritoryTile(grid, site.id)!;
+    expect(
+      multiplayerTerritoryTiles(grid).some((t) => t.landmarkCity === "Dubai"),
+    ).toBe(true);
+    expect(before.landmarkCity).toBeUndefined();
+    expect(before.landmark).toBe("protected");
+    expect(multiplayerTerritoryTile(later, site.id)?.landmarkCity).toBe(
+      "Abu Dhabi",
+    );
+  } finally {
+    loadSimData("SF");
+  }
+});

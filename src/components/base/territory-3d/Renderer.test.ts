@@ -2054,6 +2054,40 @@ it.each([
   },
 );
 
+it.each([
+  ["SwiftShader", "high", false],
+  ["llvmpipe (LLVM 15.0.0, 256 bits)", "high", false],
+  ["ANGLE Metal Renderer", "high", true],
+  // Privacy settings can withhold the renderer name. Keep smoothing then.
+  [null, "high", true],
+  ["ANGLE Metal Renderer", "standard", false],
+] as const)(
+  "multisamples the map on %s at %s quality: %s",
+  (backend, quality, antialias) => {
+    const loseContext = jest.fn();
+    const extensions: Record<string, object | null> = {
+      WEBGL_debug_renderer_info: backend && { UNMASKED_RENDERER_WEBGL: 0x9246 },
+      WEBGL_lose_context: { loseContext },
+    };
+    const gl = Object.assign(mockContext(), {
+      getExtension: (name: string) => extensions[name] ?? null,
+      getParameter: () => backend,
+    });
+    // The renderer may ask a spare canvas before creating the map's context.
+    const getContext = jest
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation(() => gl as never);
+    const canvas = document.createElement("canvas") as MapCanvas;
+    const renderer = new MapRenderer(canvas, jest.fn(), quality);
+    // A canvas keeps the attributes of its first request.
+    const map = (getContext.mock.instances as unknown[]).indexOf(canvas);
+    expect(getContext.mock.calls[map][1]).toMatchObject({ antialias });
+    // High releases its spare context. Standard never creates one.
+    expect(loseContext).toHaveBeenCalledTimes(quality === "high" ? 1 : 0);
+    renderer.dispose();
+  },
+);
+
 it.each([false, true])(
   "routes land, ocean and mixed batches as the scene changes with optional shader rejection %s",
   (rejectLand) => {

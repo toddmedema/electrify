@@ -99,9 +99,14 @@ export default function TerritoryTileMenu({
     tileActions.push({
       label: `Connect (${formatPurchasePrice(quote.price)})`,
       detail:
-        quote.price > availableCash
-          ? `${formatMoneyConcise(quote.price - availableCash)} more cash needed.`
-          : undefined,
+        [
+          // One click buys the whole route.
+          quote.purchases.length > 1 && `${quote.purchases.length} tiles`,
+          quote.price > availableCash &&
+            `${formatMoneyConcise(quote.price - availableCash)} more cash needed.`,
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined,
       icon: <ConceptIcon concept="buy" fontSize="small" decorative />,
       disabled: busy || pendingIds.size > 0 || quote.price > availableCash,
       onSelect: () => void purchase(quote.tileId, quote.quoteKey),

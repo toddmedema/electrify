@@ -46,8 +46,12 @@ import {
 } from "../../Types";
 import { LEGACY_SCENARIOS } from "../../data/LegacyCampaign";
 import {
-  multiplayerAdjacentClaimQuotes,
+  multiplayerClaimQuote,
+  multiplayerClaimQuotes,
+  multiplayerClaimReceipt,
   multiplayerHydroAvailability,
+  multiplayerTerritoryTiles,
+  validClaimStep,
   withMultiplayerProjectClaims,
 } from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
@@ -69,7 +73,7 @@ const buildOption = (name: string) =>
 
 function coopHydro(game: ReturnType<typeof coopSites>) {
   return multiplayerHydroAvailability(
-    withMultiplayerProjectClaims(game, multiplayerAdjacentClaimQuotes(game)),
+    withMultiplayerProjectClaims(game, multiplayerClaimQuotes(game)),
     1e6,
   );
 }
@@ -205,11 +209,50 @@ it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
 it("keeps the Biomass limit separate from the available Hydro sites", () => {
   const game = coopSites();
   expect(multiplayerHydroAvailability(game, 1e6).remaining).toHaveLength(0);
+  const { remaining } = coopHydro(game);
   expect(
-    coopHydro(game)
-      .remaining.map(({ maxPeakW }) => maxPeakW)
-      .sort((a, b) => a - b),
-  ).toEqual([30e6, 40e6]);
+    remaining.map(({ maxPeakW }) => maxPeakW).sort((a, b) => a - b),
+  ).toEqual([
+    10e6, 10e6, 20e6, 30e6, 40e6, 70e6, 70e6, 200e6, 200e6, 200e6, 300e6, 300e6,
+  ]);
+  // The two 300 MW offers are distinct mapped dams. Each must be reachable
+  // and unlockable by its own paid route, without claiming the rest of the map.
+  const large = remaining.filter(({ maxPeakW }) => maxPeakW === 300e6);
+  expect(large.map(({ id }) => id).sort()).toEqual([
+    "colgate-us",
+    "collierville-powerhouse-us",
+  ]);
+  const board = multiplayerTerritoryTiles(game);
+  for (const [id, tileId, price] of [
+    ["colgate-us", "frontier:1:-5", 5.8e6],
+    ["collierville-powerhouse-us", "frontier:0:3", 6.5e6],
+  ] as const) {
+    expect(board.filter((tile) => tile.hydroSiteId === id)).toEqual([
+      expect.objectContaining({
+        id: tileId,
+        terrain: "lake",
+        siteKind: "hydro",
+        maxPeakW: 300e6,
+      }),
+    ]);
+    const route = multiplayerClaimQuote(game, tileId)!;
+    expect(route.price).toBe(price);
+    expect(route.purchases.reduce((sum, step) => sum + step.price, 0)).toBe(
+      price,
+    );
+    let claimed = game;
+    for (const step of route.purchases) {
+      expect(
+        validClaimStep(claimed, multiplayerClaimReceipt(claimed, step)),
+      ).toBe(true);
+      claimed = withMultiplayerProjectClaims(claimed, [step]);
+    }
+    expect(
+      multiplayerHydroAvailability(claimed, 1e6).remaining.map(
+        (site) => site.id,
+      ),
+    ).toEqual([id]);
+  }
   const onPickSite = jest.fn();
   render(
     <BuildGenerators
@@ -320,6 +363,8 @@ it("buys a sub-megawatt generator through the campaign's ordinary size and loan 
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("min", "-14");
   expect(slider).toHaveAttribute("max", "-5");
+  // The first step covering this seed’s forecast peak is 60 kW.
+  expect(slider).toHaveAttribute("aria-valuetext", "60kW");
   fireEvent.change(slider, { target: { value: "-14" } });
   expect(slider).toHaveAttribute("aria-valuetext", "50kW");
   fireEvent.click(
@@ -353,7 +398,7 @@ it("buys the early 750 kW hydro site without expanding the steam size range", ()
   );
   const slider = screen.getByRole("slider");
   expect(slider).toHaveAttribute("max", "-5");
-  expect(slider).toHaveAttribute("aria-valuetext", "100kW");
+  expect(slider).toHaveAttribute("aria-valuetext", "60kW");
   fireEvent.click(
     screen.getByRole("button", { name: "Review purchase of Hydro" }),
   );
@@ -1934,6 +1979,22 @@ it("opens at the fleet average and remembers the player's chosen generator size"
   expect(screen.getByRole("slider")).toHaveAccessibleName(/30MW/);
 });
 
+it.each([1902, 1942])(
+  "sizes a %i order from expected demand even with a smaller inherited fleet",
+  (year) => {
+    const game = createGame({ scenarioId: 117, seed: 611 });
+    game.date = getDateFromMinute((year - 1882) * 12 * MINUTES_PER_MONTH, 1882);
+    game.campaign!.peakMW = 1.2;
+    render(
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2MW");
+  },
+);
 it("opens late campaign construction near inherited demand and remembers later size choices", () => {
   const game = createGame({ scenarioId: 117, seed: 611 });
   const offset = (1962 - 1882) * 12 * MINUTES_PER_MONTH;
@@ -2351,4 +2412,34 @@ it("inspects one month across every Build chart and keeps its day profile when r
   fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowRight" });
   expect(day()).toHaveTextContent("Nov day");
   expect(bars()).toEqual(november);
+});
+
+it("refreshes the opening order after a CEO handover on a mounted catalog", () => {
+  const first = createGame({ scenarioId: 117, seed: 611 });
+  const minute = 20 * 12 * MINUTES_PER_MONTH;
+  const next = {
+    ...first,
+    scenarioId: 118,
+    date: getDateFromMinute(minute, 1882),
+    timeline: first.timeline.map((t) => ({ ...t, minute: t.minute + minute })),
+    campaign: {
+      ...first.campaign!,
+      generationIndex: 1,
+      termStartMonth: 240,
+      peakMW: 1.2,
+    },
+  };
+  const memory = new Map<string, unknown>();
+  const catalog = (game: typeof first) => (
+    <GameToolMemoryContext.Provider value={memory}>
+      <BuildGenerators
+        game={game}
+        onBack={jest.fn()}
+        onBuildGenerator={jest.fn()}
+      />
+    </GameToolMemoryContext.Provider>
+  );
+  const { rerender } = render(catalog(first));
+  rerender(catalog(next));
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2MW");
 });

@@ -29,7 +29,7 @@ A local account reference supplies the map label from its published observation 
 
 The seed and facility IDs place ordinary plants on distinct sites. Local dams and offshore wind use water. A starting dam outside the window is represented in its general direction near the edge.
 
-New projects follow one terrain rule on every map, from `requiredTerrain` in `src/helpers/TechnologySiting.ts`. Conventional hydro needs a named site, offshore wind the ocean, and conventional geothermal and pumped hydro hills or mountains: the model's pumped hydro is closed-loop storage, which needs elevation separation rather than a waterway. Enhanced geothermal and every other technology use ordinary land. A map never offers ordinary land to a technology that needs a resource, so a window without that resource offers no site for it. On solo regional maps, a resource tile is offered whether or not it is connected: its link to the home city is drawn when the plant is built, with no separate connection charge. Ordinary technologies can use connected land or start construction on adjacent buildable land with a paid connection. The Build review includes both costs, and the facility comes online when both jobs are complete. On a solo regional map, a named Hydro site can use a vacant surveyed freshwater hex near its projected coordinates. The closest dam gets a contested hex. Dams beyond the board or between samples are available as regional projects and supply the grid from off the map. Land, waterways, and paid connections keep their surveyed layout as those offers change. Some opening plants still use schematic plots. Chernobyl's four historical reactor units share a compact site north of Kyiv in the regional schematic. Links trace representative connections to the home city. Facility commissioning, dispatch, construction and maintenance use the live game.
+New projects follow one terrain rule on every map, from `requiredTerrain` in `src/helpers/TechnologySiting.ts`. Conventional hydro needs a named site, offshore wind the ocean, and conventional geothermal and pumped hydro hills or mountains: the model's pumped hydro is closed-loop storage, which needs elevation separation rather than a waterway. Enhanced geothermal and every other technology use ordinary land. A map never offers ordinary land to a technology that needs a resource, so a window without that resource offers no site for it. On solo regional maps, conventional Hydro and ordinary land projects can include a paid route to a distant plot. The Build review includes all connection charges and the time to finish the line before the plant comes online. Other resource projects keep their existing links. On solo maps each dam has a dedicated freshwater tile. Nearby dams get first choice of surveyed water. Distant sites use available water in their direction or a schematic reservoir when water is scarce. Some opening plants still use schematic plots. Chernobyl's four historical reactor units share a compact site north of Kyiv in the regional schematic. Links trace representative connections to the home city. Facility commissioning, dispatch, construction and maintenance use the live game.
 
 ## Bengaluru
 
@@ -44,19 +44,85 @@ Karnataka Power Transmission Corporation from 2000, and Bangalore Electricity Su
 
 ## Connecting more land
 
-Every single-player map extends the player's grid the same way, Across the Valley and the tutorials included. Land the schematic already wires to the home city is company property. Vacant ordinary land beside that property, or beside a tower still going up, can be connected. Select it and choose **Connect**. The inspector shows the price and lead time before work starts. Rural rivers and single-hex lakes carry a connection but take no plant, so land across a river can be reached; other lakes and the sea cannot be connected, because dams and offshore wind already use their own sites. A reservoir is never drawn over land the company has connected, and a project ordered without a chosen site leaves connected land for one the player picks.
+Every single-player map extends the player's grid the same way, Across the Valley and the tutorials included. Land the schematic already wires to the home city is company property. Select a reachable tile and choose **Connect**. The inspector shows the price and lead time for the shortest legal route from company property, including towers under construction. Rivers, single-hex lakes and named dam sites can carry the line. Each purchased tile immediately belongs to the company and stays in its borders after cancellation or sale.
 
-The board grows with the company. Whenever land the company owns, connects, acquires or builds on comes within five rings of the edge, rings are appended so that five spare rings surround the farthest such tile, up to the 18-ring limit (1,027 hexes). `grownBoardRadius` in `src/helpers/BoardGrowth.ts` states the rule once for single-player games, tutorials, custom and mod scenarios and co-op. Growth is derived from the saved receipts, acquisitions and fleet. Rings are appended after every plant, town and site is placed, so growth never moves or re-terrains an existing tile. A lesson's compact view stays in place while it runs; the board beneath it grows like any other. Named dams are surveyed only on the board the fleet needs before any land or company is bought. Rings appended for purchases never hold one, so buying land neither moves a dam nor takes it off the off-map list. The physical water samples reach ring 19, so rings 13 to 18 show real coasts, lakes and rivers; land there is drawn as plains because the terrain atlas ends at ring 12. A small island's board can run out of land within the limit; spare land is then filled in from the open water nearest home rather than growing past ring 18.
+The board grows with the company. Whenever land the company owns, connects, acquires or builds on comes within five rings of the edge, rings are appended so that five spare rings surround the farthest such tile, up to the 18-ring limit (1,027 hexes). `grownBoardRadius` in `src/helpers/BoardGrowth.ts` states the rule once for single-player games, tutorials, custom and mod scenarios and co-op. Growth is derived from the saved receipts, acquisitions and fleet. Rings are appended after every plant, town and site is placed, so growth never moves or re-terrains an existing tile. A lesson's compact view stays in place while it runs; the board beneath it grows like any other. Named dams have fixed sites within the 18-ring limit. Legacy reserves all four fictional dams from the start. The board expands to include each as its construction year unlocks. The physical water samples reach ring 19, so rings 13 to 18 show real coasts, lakes and rivers; land there is drawn as plains because the terrain atlas ends at ring 12. A small island's board can run out of land within the limit; spare land is then filled in from the open water nearest home rather than growing past ring 18.
 
-A connection's price is a fixed hookup of $2.4 million plus $600,000 per hex of distance from the home city (2005 dollars, indexed to the game's date), scaled by the destination's terrain: 1.00 on plains, 2.25 in forest, 1.40 on hills and 1.75 on mountains. It is paid when work starts. The work takes the difficulty's lead time (1 month on Intern up to 6 on CEO) and finishes no sooner than a neighboring tile it depends on. The tile then becomes a connected build site. The purchase counts as an asset in net worth. A plant on a bought tile does not wire the tiles around it. Build can include the connection fee and start both jobs at once. On a shared multiplayer board, the host settles the claim and construction together. The claim connects the tile immediately. [Territories](territories.md) gives the sources for the hookup, line and terrain figures.
+A connection's price is a fixed hookup of $2.4 million plus $600,000 per hex of distance from the home city (2005 dollars, indexed to the game's date), scaled by the destination's terrain: 1.00 on plains, 2.25 in forest, 1.40 on hills and 1.75 on mountains. The [Legacy campaign](legacy-campaign.md) adjusts early prices for smaller grids. Each new tile adds a charge and one construction interval (1 month on Intern up to 6 on CEO). The order pays for the entire route up front. A pending upstream tower can delay the first segment. The land counts toward net worth. On shared multiplayer boards the host settles the claims and construction together. Starting grids connect immediately. [Territories](territories.md) gives the sources for the hookup, line and terrain figures.
 
 Receipts live in `regionalConnections` on the saved game and exist only after the first purchase. See [saves](saves.md).
 
 ## Neighboring utilities
 
-A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Trade lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. On a board with too little land, a town or plant fills in the nearest free hex. The home city's wired urban area stops at a competitor's town and plants.
+### Municipal utilities
+
+New solo regional games show real population centers as the board grows, through ring 18.
+Towns inside the opening grid become ordinary city parcels. They have no separate label or purchase offer.
+The game records those parcels at startup so expanding the grid never absorbs a seller for free.
+Select a neighboring town to see its customers and peak demand. Zoom in or select a compact marker
+to read its name. A town has its own distribution network even where the built-up areas touch.
+Extend the grid to its border to bid. Where mapped open water separates the networks, the
+purchase includes the cable and the town becomes available when it appears on the board.
+
+The buyer takes on customers, operating plants, network upkeep and debt. Municipal fleets
+are modeled from the regional capacity mix, era, seed and customer count (900 W of desired
+nameplate per account, with local technology limits and one or two representative plants).
+They are not claims about real utilities' equipment. No firm supply contracts transfer.
+A town's dispatchable plants arrive running; authored sellers' plants restart from zero.
+Plants occupy stable available land within three tiles of their town. Where space is scarce,
+the fleet is smaller or absent; the original grid and its opening plots
+stay intact. The same acquisition, book-value and loan rules apply to authored utility fleets.
+The population estimates describe modern settlements even in historical games. Each network
+uses a regional household-size proxy of 2.5 to 5 residents per account, informed by
+[UN DESA household size estimates](https://www.un.org/development/desa/pd/sites/www.un.org.development.desa.pd/files/files/documents/2020/Jan/un_2019_household_size_and_composition.pdf).
+In opening-year game dollars, the model assigns $1,600 of network equity, $800 of debt, a $20 fee
+and $160 of annual network upkeep per account. The purchase price includes the plant fleet's
+depreciated book value. These are game assumptions.
+
+Older games keep their original sites and paid routes. Tutorials, co-op, Wildfire Emergency
+and scenarios with authored markets keep their existing boards.
+
+### Authored markets
+
+A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Agreements lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. On a board with too little land, a town or plant fills in the nearest free hex. The home city's wired urban area stops at a competitor's town and plants.
 
 Competitor tiles can't be connected. They stay the competitor's until the company buys the utility: connected land beside any of its tiles lets **Acquire** confirm. The purchase moves the town, plants and customers to the company, and those tiles join its border. The deal's terms come from the scenario's data; see [Across the Valley](across-the-valley.md). No engine code names a scenario.
+
+### Agreements
+
+In new solo regional games, an existing, operating intertie makes three modeled agreements
+available. The contract reserves at most 35% of the smaller of that corridor's rating and its
+neighboring supply allocation; weather-adjusted physical delivery remains finite. The quoted
+maximum is 95% of that reserved block. These are commercial game assumptions rather than
+historical contracts. They rely on the same regional price trajectories, hourly/seasonal supply
+shapes, line derates and import emissions used by spot power.
+
+- **Seasonal surplus:** 80% of spot when signed, indexed to inflation. Delivery follows the
+  neighbor's seasonal and hourly availability, and adds no firm reserve.
+- **Firm supply:** 125% of the signing spot price, indexed to inflation. A 10% monthly minimum
+  pays for reserved access; unused accessible headroom can contribute to reserve. An outage or regional scarcity can still
+  reduce physical delivery.
+- **Long-term supply:** 95% of signing spot, indexed to inflation and discounted by term.
+  At least three years; pays for 70% of available energy each month even when less is used.
+  Firm and long-term contracted lines cannot be paused while committed.
+
+Long-term imports serve demand before dispatchable plants; seasonal and firm agreements fill
+residual shortfalls before optional spot purchases. One product may occupy the corridor at a
+time, and contracts and spot imports share the same physical line and regional market budget.
+Terms end by the end of the run. Saves with an existing transmission network and no regional contract marker
+keep their original catalog. When a Legacy campaign first opens transmission in 1962, it
+starts with regional agreements even if you resumed a save from before that opening.
+Across the Valley and Mission 7 use the same offers and spot controls.
+Wildfire Emergency applies the same outage limits to agreements and spot imports. Co-op keeps its peer trading rules.
+
+A scenario can set `startingAgreements` without declaring competitors. Set `corridorId` to
+the opening intertie and list the inherited purchases in `purchases`. The line starts in
+service. These purchases share its capacity with spot power and one new agreement.
+Each purchase has a unique ID, name, nominal watts, deliverability and price per MWh in
+opening-year dollars. Set `indexedPrice: true` to apply only inflation to that rate. Otherwise
+the inherited price is a ceiling subject to the term discount and spot price. Set `endYear`
+for a January expiry, or use `reductionYear` and `reducedNominalW` for a partial step down.
+The original dates stay in effect when the player acquires a utility.
 
 ## Tutorials
 
@@ -164,12 +230,14 @@ The solo sampler emits compact terrain and reciprocal face masks in
 in their common coordinates and use `public/data/physical-shared-water-v6.json` outside it.
 
 The San Francisco row simplifies the [surveyed Sacramento–San Joaquin confluence](https://www.water.ca.gov/Programs/All-Programs/National-Hydrography-Dataset-Stewardship)
-to a single tidal channel into the bay. The two main branches meet at one hex. At this
+to a single tidal channel through the Suisun and Carquinez approaches into open water. The two main branches meet at one hex. At this
 scale, short sloughs and overlapping fragments give way to the longer mapped reach
 so separate rivers don’t share a tile edge. The tidal reach does not offer freshwater
 hydro or offshore wind sites.
+Co-op boards have coarser tiles, so they keep the narrow Carquinez and Delta approaches
+as bay (`SHARED_BAY` in `src/data/PhysicalSoloWater.ts`).
 
-The Sacramento projection restores the same tidal channel near Sherman Island and
+The Sacramento projection extends the same tidal channel to the bay approaches near Sherman Island and
 the Rio Vista reach ([USGS Delta report](https://pubs.usgs.gov/publication/ofr20231087/full)).
 Narrow tidal stretches also keep their surveyed river faces across the Delaware at
 [Fort Mifflin](https://waterdata.usgs.gov/monitoring-location/USGS-01474703/), the lower
@@ -177,6 +245,31 @@ Narrow tidal stretches also keep their surveyed river faces across the Delaware 
 [Guadalquivir navigation channel](https://www.puertodesevilla.com/en/navigable-channel/navigation).
 These are local corrections. Bays, reservoir tiles and real forks remain water; a
 river touching another reach is not enough evidence to erase it or invent a junction.
+
+To audit other cities, decode each catalogue row with `packedWaterRow`. Check ocean
+cells with two or more river faces and follow restricted approaches from the last
+river face toward open water. Compare each candidate's projected coordinates with
+the survey. At 10 km per tile, a sea loch or [marine inlet](https://www.keybiodiversityareas.org/en/site/factsheet/8061)
+can have the same face pattern as a river. Preserve those inlets and the open
+water beyond river mouths. The [tidal layouts](../scripts/refine-tidal-layout.cjs)
+mark individual river cells as passage-only and keep the surveyed faces.
+
+The [regional supplement](../scripts/physical-water-supplement.geojson) records the
+Brisbane, Demerara, Derwent, Douro, Daugava and Tamsui approaches. Other references
+for interpreting the GRWL lines include the [Delaware Estuary report](https://www.delawareestuary.org/wp-content/uploads/2018/01/TREB-2017-complete.pdf#page=34),
+[inner Tay](https://www.dundeemaritime.co.uk/sites/default/files/2021-05/Inner_Tay_Leaflet.pdf#page=2),
+[Thames tide tables](https://pla.co.uk/sites/default/files/2025-12/PLA-Tide-Booklet-2026.pdf#page=11),
+[Guayas delta](https://nhess.copernicus.org/articles/23/3169/2023/nhess-23-3169-2023.html),
+[Pearl River distributaries](https://www.cedd.gov.hk/filemanager/eng/content_255/er106.pdf#page=12),
+[lower Yangtze](https://link.springer.com/article/10.1007/s44218-024-00050-0),
+[Padma system](https://en.banglapedia.org/index.php/Ganges-Padma_River_System),
+[Karnaphuli port](https://en.banglapedia.org/index.php?lang=en&title=Chittagong_Port),
+[Hải Phòng waterways](https://en.haiphong.gov.vn/social-and-natural-conditions/rivers-335493)
+and [Bago River survey](https://openjicareport.jica.go.jp/pdf/12304598_01.pdf#page=142).
+
+Co-op boards with tiles wider than 10 km can't resolve these channels, so they keep
+reading the sea that was there (`CITY_MAP_CHANNELS` in `src/data/PhysicalSoloWater.ts`). Add
+new city-map channels to that list too.
 
 Run `node scripts/generate-solo-physical-water.cjs --refine-layout` to reapply the
 corrections without a full resample. The generated `refined` index lists the locally
@@ -228,3 +321,32 @@ the regional water atlas radius. A city hex needs at least four built-up samples
 20% of the sampled land. Tiles classified as water by the regional map keep their waterways.
 The urban atlas contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover
 consortium. [WorldCover product and attribution](https://doi.org/10.5281/zenodo.7254221)
+
+## Updating municipal locations
+
+The catalog adapts names, coordinates and populations from the 22 December 2026
+[GeoNames cities500 export](https://download.geonames.org/export/dump/cities500.zip)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
+[2024 US Census Gazetteer](https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip)
+helps prioritize incorporated places. Noida and Greater Noida use separate populations from
+[India’s 2011 district census handbook, page 45](https://censusindia.gov.in/nada/index.php/catalog/1212/download/3862/DH_2011_0910_PART_A_DCHB_GAUTAM_BUDDHA_NAGAR.pdf#page=45).
+
+Run one batch at a time from the repository root with the two downloaded archives.
+Batch 1 begins with Delhi, followed by the weather index in order. Batches 1–28 have
+ten locations each and batch 29 has six.
+
+```sh
+python3 scripts/generate-neighbor-cities.py cities500.zip 2024_Gaz_place_national.zip 1
+npx prettier --write public/data/neighbor-cities-v1.json
+npm run test:once -- NeighborCities MunicipalAcquisition
+```
+
+Each row stores the GeoNames ID, name, latitude, longitude, population, axial q and r,
+and a flag for separation by water. Up to eight seats appear in rings 1–6, seven in
+7–12 and six in 13–18. The generator ranks by incorporation and population, allows up
+to 12 km of displacement, avoids landmark lots and usually leaves a free hex between towns.
+The result samples nearby places, including some unincorporated communities and towns
+across national borders. Iqaluit has no qualifying neighbor. Review changed rows for
+aliases, city districts, repeated population estimates, missing close neighbors and
+island access. Existing purchases reference stable IDs, positions and account counts.
+Treat changes to those terms as a save compatibility decision.

@@ -107,6 +107,10 @@ painted, and records the graphics preset, device pixel ratio and drawing-buffer 
 to measure Honolulu with ocean visible. To measure Retina load, set the test project's
 `deviceScaleFactor` to 2 in a local configuration and confirm the hardware GPU in the report.
 
+Software renderers such as SwiftShader and llvmpipe draw High without multisampling. In local
+SwiftShader runs that about halved the CPU time per frame. Hardware GPUs keep it. Hosted CI has
+no GPU, so its browser tests and screenshots show the unsmoothed edges.
+
 ## Production probe, November 17, 2026
 
 Build `2b71f0ed` (`main.960d1ed3.js`) passed all nine phase/lighting/timing journeys

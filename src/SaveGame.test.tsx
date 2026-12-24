@@ -24,9 +24,11 @@ const OPTIONS = { scenarioId: 101, seed: 31337 };
 
 describe("SaveGame", () => {
   let game: GameType;
+  let marketGame: GameType;
 
   beforeAll(() => {
     game = createGame(OPTIONS);
+    marketGame = createGame({ ...OPTIONS, scenarioId: 116 });
   });
 
   it("round trips a detached game without dropping serialized state", () => {
@@ -184,7 +186,7 @@ describe("SaveGame", () => {
   it.each(["0", "1", "180", String(Number.MAX_SAFE_INTEGER)])(
     "accepts canonical agreement closing month %s",
     (month) => {
-      const raw = JSON.parse(JSON.stringify(serializeSave(game)));
+      const raw = JSON.parse(JSON.stringify(serializeSave(marketGame)));
       raw.game.timeline[0].agreementClosingExpenses = { [month]: 12 };
       expect(parseSave(raw)?.game.timeline[0].agreementClosingExpenses).toEqual(
         {
@@ -197,7 +199,7 @@ describe("SaveGame", () => {
   it.each(["bogus", "-1", "1.5", "01", "1e2", "", "9007199254740992"])(
     "rejects invalid agreement closing month %p",
     (month) => {
-      const raw = JSON.parse(JSON.stringify(serializeSave(game)));
+      const raw = JSON.parse(JSON.stringify(serializeSave(marketGame)));
       raw.game.timeline[0].agreementClosingExpenses = { [month]: 12 };
       expect(parseSave(raw)).toBeNull();
     },
@@ -623,6 +625,11 @@ describe("SaveGame", () => {
       corrupt.game.transmission.lines[0][field] = -1;
       expect(parseSave(corrupt)).toBeNull();
     }
+
+    const future = JSON.parse(JSON.stringify(save));
+    future.game.transmission.lines[0].minuteCreated =
+      future.game.date.minute + 1;
+    expect(parseSave(future) === null).toBe(true);
 
     const wrongCapacity = JSON.parse(JSON.stringify(save));
     wrongCapacity.game.transmission.lines[0].capacityW = 1;

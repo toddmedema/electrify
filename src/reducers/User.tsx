@@ -1,7 +1,7 @@
 import {
-  pendingValleyScores,
-  publishValleyScore,
-} from "../helpers/ValleyScores";
+  pendingSeasonScores,
+  publishSeasonScore,
+} from "../helpers/SeasonScores";
 import { measureFirestoreRead } from "../FirestoreReads";
 import { invalidateLeaderboards } from "../Leaderboard";
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
@@ -35,7 +35,10 @@ import {
 } from "../helpers/DisplayName";
 import { isDesktopApp } from "../Desktop";
 import { APP_VERSION } from "../AppVersion";
-import { scoreVersionForScenario } from "../helpers/ScoreSeason";
+import {
+  scoreSeasonReleaseMarker,
+  scoreVersionForScenario,
+} from "../helpers/ScoreSeason";
 import {
   competitiveBest,
   competitiveBestKey,
@@ -200,7 +203,7 @@ export const loadProfile = createAsyncThunk<
     getState().user.uid === uid &&
     !(process.env.REACT_APP_DESKTOP === "true" && isDesktopApp())
   ) {
-    for (const replay of pendingValleyScores(uid))
+    for (const replay of pendingSeasonScores(uid))
       void dispatch(submitHighscore({ ...replay.submission, replay }));
   }
   if (!snapshot.exists()) return {};
@@ -253,15 +256,23 @@ export const logout = createAsyncThunk("user/logout", async () => {
 export const submitHighscore = createAsyncThunk<
   { uid?: string; scenarioId: number; best?: BestScoreType },
   HighscoreSubmissionType & {
-    replay?: ReturnType<typeof pendingValleyScores>[number];
+    replay?: ReturnType<typeof pendingSeasonScores>[number];
   },
   { state: UserSliceStateType }
 >("user/submitHighscore", async (submission, { getState, requestId }) => {
   const { uid, displayName } = getState().user;
+  const desktop = process.env.REACT_APP_DESKTOP === "true" && isDesktopApp();
+  // Only a queued web receipt can post to a superseded season.
+  const marker = scoreSeasonReleaseMarker(
+    submission.scenarioId,
+    submission.scoreVersion,
+  );
   if (
     !uid ||
     submission.outcome !== "completed" ||
-    submission.scoreVersion !== scoreVersionForScenario(submission.scenarioId)
+    (submission.scoreVersion !==
+      scoreVersionForScenario(submission.scenarioId) &&
+      (desktop || !submission.replay || !marker))
   ) {
     return { uid, scenarioId: submission.scenarioId };
   }
@@ -272,14 +283,14 @@ export const submitHighscore = createAsyncThunk<
     difficulty: submission.difficulty,
     date: Date.now(),
   });
-  if (process.env.REACT_APP_DESKTOP === "true" && isDesktopApp()) {
+  if (desktop) {
     const { submitDesktopScore } = await import("../DesktopScores");
     await submitDesktopScore(submission);
     invalidateLeaderboards();
-  } else if (submission.scenarioId === 116 && submission.scoreVersion === 3) {
+  } else if (marker) {
     let accepted;
     try {
-      accepted = await publishValleyScore(
+      accepted = await publishSeasonScore(
         uid,
         submission,
         requestId,
@@ -438,18 +449,18 @@ export const userSlice = createSlice({
       })
       .addCase(submitHighscore.fulfilled, (state, action) => {
         if (state.uid !== action.payload.uid) return;
+        const { best, scenarioId } = action.payload;
+        if (!best) return;
+        const key = `v${best.scoreVersion}:${scenarioId}`;
+        const previous = state.bests?.[key];
         if (
-          action.payload.best &&
-          action.payload.best.score >
-            (competitiveBest(state.bests, action.payload.scenarioId)?.score ??
-              -Infinity)
-        ) {
-          state.bests = {
-            ...state.bests,
-            [competitiveBestKey(action.payload.scenarioId)]:
-              action.payload.best,
-          };
-        }
+          previous &&
+          previous.scoreVersion === best.scoreVersion &&
+          Number.isFinite(previous.score) &&
+          previous.score >= best.score
+        )
+          return;
+        state.bests = { ...state.bests, [key]: best };
       });
   },
 });

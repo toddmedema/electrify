@@ -33,7 +33,7 @@ export const GAME_TOOLS: {
   },
   {
     id: "AGREEMENTS",
-    label: "Trade",
+    label: "Agreements",
     triggerId: "agreementsNav",
     icon: <AppIcon glyph={HandshakeIcon} />,
     keys: ["T"],

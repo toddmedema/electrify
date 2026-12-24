@@ -10,7 +10,11 @@ import {
   closePolicyDecision,
 } from "../../reducers/GameActions";
 import { previewUtilityAcquisition } from "../../engine/Previews";
-import { acquisitionQuote, utilityOffer } from "../../helpers/Expansion";
+import {
+  acquisitionQuote,
+  utilityOffer,
+  includesWaterLink,
+} from "../../helpers/Expansion";
 import {
   formatCount,
   formatNumber,
@@ -20,6 +24,7 @@ import {
 } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
+  acquisitionMarketFor,
   marketCompetitor,
   utilityMarketFor,
 } from "../../helpers/UtilityMarket";
@@ -39,7 +44,7 @@ interface Props {
 const megawatts = (watts: number) =>
   formatNumber(watts / 1e6, { maximumFractionDigits: watts < 10e6 ? 1 : 0 });
 
-/** The first inherited trades to step down, so the buyer sees them without opening the schedule. */
+/** The first inherited agreements to step down, so the buyer sees them without opening the schedule. */
 function firstReductions(
   game: GameType,
   offer: NonNullable<ReturnType<typeof utilityOffer>>,
@@ -136,8 +141,8 @@ export default function AcquisitionReviewDialog({
       : "";
   const unavailable = !quote || !onAcquire;
   const cashMonthly = offer.cashMonthlyDebtService + offer.networkOMPerMonth;
-  // A town utility with no trades or network of its own has nothing to say about either.
-  const seller = marketCompetitor(utilityMarketFor(game), offer.targetId);
+  // A town utility with no agreements or network of its own has nothing to say about either.
+  const seller = marketCompetitor(acquisitionMarketFor(game), offer.targetId);
   const sellsTrades = !!seller?.entitlements.length;
   const sellsNetwork = (seller?.annualNetworkOM ?? 0) > 0;
 
@@ -205,8 +210,19 @@ export default function AcquisitionReviewDialog({
       afterFacts={
         <div className="acquisitionReviewDetails">
           <details className="acquisitionDisclosure" open>
-            <summary>Plants &amp; trade</summary>
+            <summary>Plants &amp; agreements</summary>
             <div>
+              {!offer.facilities.length && !sellsTrades && (
+                <Typography variant="body2">
+                  You’ll supply these customers from your grid. No plants or
+                  supply agreements transfer.
+                </Typography>
+              )}
+              {includesWaterLink(game, targetId) && (
+                <Typography variant="body2">
+                  Cable across the water included.
+                </Typography>
+              )}
               {!!offer.facilities.length && (
                 <>
                   <Typography component="h3" variant="subtitle2">
@@ -228,11 +244,11 @@ export default function AcquisitionReviewDialog({
               {sellsTrades && (
                 <>
                   <Typography component="h3" variant="subtitle2">
-                    Supply trades
+                    Supply agreements
                   </Typography>
                   {!!offer.contracts.length ? (
                     <DecisionImpactPreview
-                      label="Supply trades"
+                      label="Supply agreements"
                       facts={offer.contracts.map((contract) => ({
                         concept: "supply",
                         label: contract.name,
@@ -242,7 +258,7 @@ export default function AcquisitionReviewDialog({
                     />
                   ) : (
                     <Typography variant="body2">
-                      No supply trades transfer.
+                      No supply agreements transfer.
                     </Typography>
                   )}
                   {firstReductions(game, offer).map(({ id, text }) => (
@@ -303,7 +319,7 @@ export default function AcquisitionReviewDialog({
               />
             </div>
           </details>
-          {(sellsTrades || sellsNetwork) && (
+          {(sellsTrades || sellsNetwork) && utilityMarketFor(game) && (
             <details className="acquisitionDisclosure">
               <summary>Supply &amp; operating changes</summary>
               <div>

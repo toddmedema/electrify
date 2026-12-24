@@ -1,3 +1,4 @@
+import { municipalMarket } from "./MunicipalUtilities";
 import type {
   GameType,
   ScenarioType,
@@ -30,6 +31,20 @@ export function utilityMarketFor(
   return game.scenarioId === CUSTOM_SCENARIO_ID
     ? undefined
     : getScenario(game.scenarioId)?.utilityMarket;
+}
+
+/** Published saves without regional agreements retain their original closed market. */
+export function legacyAgreementMarketFor(
+  game: Pick<GameType, "scenarioId" | "customScenario" | "regionalContracts">,
+) {
+  return game.regionalContracts ? undefined : utilityMarketFor(game);
+}
+
+/** Purchasing a distributor does not replace a run's transmission market. */
+export function acquisitionMarketFor(
+  game: Parameters<typeof municipalMarket>[0],
+) {
+  return utilityMarketFor(game) ?? municipalMarket(game);
 }
 
 export const hasUtilityMarket = (
@@ -77,9 +92,13 @@ export function entitlementEndYear(
   market: Pick<UtilityMarketType, "contractEndYear">,
   source: UtilityEntitlementType,
 ) {
-  return source.reducedNominalW === 0 && source.reductionYear !== undefined
-    ? source.reductionYear
-    : market.contractEndYear;
+  return Math.min(
+    market.contractEndYear,
+    source.endYear ?? Infinity,
+    source.reducedNominalW === 0
+      ? (source.reductionYear ?? Infinity)
+      : Infinity,
+  );
 }
 
 export function entitlementCapacityAt(
@@ -138,10 +157,13 @@ export function inheritedUtilityForCorridor(
 
 /** Ownership survives independently of the physical connection's current readings. */
 export function ownedUtilityConnection(
-  game: Pick<GameType, "utilityExpansion" | "scenarioId" | "customScenario">,
+  game: Pick<
+    GameType,
+    "utilityExpansion" | "scenarioId" | "customScenario" | "regionalContracts"
+  >,
   corridorId: string,
 ): boolean {
-  const market = utilityMarketFor(game);
+  const market = legacyAgreementMarketFor(game);
   const target = market?.competitors.find(
     (competitor) => competitor.tieCorridorId === corridorId,
   );
@@ -201,6 +223,7 @@ export function validInheritedUtilityMarket(
   parameters: Record<string, unknown>,
   scenario?: Pick<
     ScenarioType,
+    | "startingAgreements"
     | "utilityMarket"
     | "location"
     | "locationId"
@@ -210,13 +233,32 @@ export function validInheritedUtilityMarket(
   >,
 ): boolean {
   const fixed = base && utilityMarketFixedSetup(base);
+  if (
+    scenario?.startingAgreements &&
+    !sameDefinition(scenario.startingAgreements, base?.startingAgreements)
+  )
+    return false;
   if (!fixed) return scenario?.utilityMarket === undefined;
+  // Published mods store the complete market, including notice copy. Reconstruct the
+  // previous wording from trusted data only, and compare the entire snapshot as usual.
+  const expectedMarket =
+    !scenario?.startingAgreements &&
+    base.startingAgreements &&
+    base.utilityMarket?.notices
+      ? {
+          ...base.utilityMarket,
+          notices: base.utilityMarket.notices.map((notice) => ({
+            ...notice,
+            text: notice.text.replace(/\bagreement\b/g, "trade"),
+          })),
+        }
+      : base.utilityMarket;
   return (
     Object.entries(fixed).every(
       ([key, expected]) => parameters[key] === expected,
     ) &&
     (!scenario ||
-      (sameDefinition(scenario.utilityMarket, base.utilityMarket) &&
+      (sameDefinition(scenario.utilityMarket, expectedMarket) &&
         scenario.intertiesEnabled !== false &&
         scenario.demandShapeExponent === base.demandShapeExponent &&
         scenario.locationId === base.locationId &&

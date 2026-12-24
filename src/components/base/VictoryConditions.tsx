@@ -5,7 +5,7 @@ import * as React from "react";
 import { DifficultyType, ScenarioType } from "../../Types";
 import { Box, Typography } from "@mui/material";
 import { objectiveGoalGroups } from "../../helpers/ObjectivePresentation";
-import { formatLargeMassApprox, KG_PER_MEGATONNE } from "../../helpers/Units";
+import { formatLargeMassApprox } from "../../helpers/Units";
 import ConceptIcon from "./ConceptIcon";
 import ScoreIcon from "./ScoreIcon";
 import { useUnits } from "./UnitsContext";
@@ -41,8 +41,9 @@ export default function VictoryConditions({
   const rules = scoreRuleText(
     scenario.ownership,
     scoredPublicRateTarget(scenario),
-    formatLargeMassApprox(KG_PER_MEGATONNE, units),
+    (kg) => formatLargeMassApprox(kg, units),
     currency,
+    scenario.id,
   );
   const requirementsId = React.useId();
   const optionalId = React.useId();

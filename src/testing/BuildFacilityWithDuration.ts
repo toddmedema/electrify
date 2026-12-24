@@ -1,3 +1,4 @@
+import * as connections from "../helpers/TerritoryConnections";
 import * as catalog from "../data/Facilities";
 import type { FacilityShoppingType, GameType } from "../Types";
 import { getHydroSite, isConventionalHydro } from "../data/HydroSites";
@@ -17,9 +18,14 @@ export function buildFacilityWithDuration(
       const current = resolve(...args);
       return current && { ...current, yearsToBuild };
     });
+  // This fixture sets the total lead time, including any newly purchased line.
+  const duration = jest
+    .spyOn(connections, "tileConnectionDuration")
+    .mockReturnValue(0);
   try {
     return reducer(game, buildFacility({ facility, financed: false }));
   } finally {
+    duration.mockRestore();
     quote.mockRestore();
   }
 }

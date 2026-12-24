@@ -1,4 +1,4 @@
-import { assetSeller, utilityMarketFor } from "./UtilityMarket";
+import { assetSeller, acquisitionMarketFor } from "./UtilityMarket";
 import {
   ActiveWorldEventType,
   DateType,
@@ -187,7 +187,10 @@ function isOperational(facility: FacilityOperatingType): boolean {
  */
 export function replacementValue(
   facility: FacilityOperatingType,
-  game: GameType,
+  game: Pick<
+    GameType,
+    "date" | "startingYear" | "seed" | "scenarioId" | "customScenario"
+  >,
 ): number {
   const additions = facility.completedExpansions ?? [];
   const original = Math.max(
@@ -208,7 +211,7 @@ export function replacementValue(
   // Seller equipment is quoted at the market opening, even for later acquisitions.
   const openingQuote =
     facility.startingAssetId &&
-    assetSeller(utilityMarketFor(game), facility.startingAssetId);
+    assetSeller(acquisitionMarketFor(game), facility.startingAssetId);
   let value = indexed(
     original,
     openingQuote ? 0 : Math.max(0, facility.minuteCreated || 0),
@@ -444,7 +447,10 @@ function upgradeOffered(
   return false;
 }
 
-/** How long a retrofit holds a plant offline: one game month. */
+/** A planned renewal keeps half of the normal output available for one month. */
+export const RENEWAL_OUTPUT_FRACTION = 0.5;
+
+/** Duration of a staged cold-weather installation or equipment renewal. */
 export const RETROFIT_DOWNTIME_MINUTES = MINUTES_PER_MONTH;
 
 /** The retrofit being installed on a facility, if any. */
@@ -471,6 +477,7 @@ export function retrofitOutputMultiplier(
   if (!isUpgradingAt(facility, minute)) return 1;
   const upgrade = facility.upgradeInProgress?.upgrade;
   if (isCoalRepower(upgrade)) return 1;
+  if (upgrade === "renewal") return RENEWAL_OUTPUT_FRACTION;
   return upgrade === "coldWeatherPackage" ? 0.9 : 0;
 }
 

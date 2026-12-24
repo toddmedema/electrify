@@ -1,3 +1,9 @@
+import { authoredScenario } from "../data/Scenarios";
+import {
+  LEGACY_GENERATION_MONTHS,
+  LEGACY_SCENARIOS,
+} from "../data/LegacyCampaign";
+import { summarizeHistory } from "./DateTime";
 import { scoreVersionForScenario } from "./ScoreVersion";
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import {
@@ -168,6 +174,44 @@ export const SCORE_RULES: Record<ScenarioType["ownership"], ScoreRuleType[]> = {
   ],
 };
 
+function scoringRules(
+  ownership: ScenarioType["ownership"],
+  scenarioId?: number,
+): ScoreRuleType[] {
+  const scale = authoredScenario({ scenarioId })?.scoreScale;
+  if (!scale) return SCORE_RULES[ownership];
+  const {
+    supplyGWh: gwh,
+    netWorthDollars: dollars,
+    emissionsTonnes: tonnes,
+  } = scale;
+  const energy = gwh < 1 ? `${gwh * 1000} MWh` : `${gwh} GWh`;
+  return [
+    {
+      ...supplyRule(1),
+      per: gwh * 1e9,
+      text: () => `Earn 1 point per ${energy} supplied.`,
+    },
+    {
+      ...blackoutsRule(-8),
+      per: gwh / 1000,
+      text: () => `Lose 8 points per ${energy} of unmet demand.`,
+    },
+    {
+      category: "financial",
+      points: 1,
+      per: dollars,
+      measure: ({ summary }) => summary.netWorth,
+      text: ({ currency }) =>
+        `Earn 1 point per ${formatMoneyConcise(dollars, currency)} of net worth at the end of this term.`,
+    },
+    {
+      ...emissionsRule(-1),
+      per: tonnes * 1000,
+    },
+  ];
+}
+
 // The rules read as a list lead with what the player is chasing, which isn't the scoring order
 const RULE_TEXT_ORDER: ScoreCategoryType[] = [
   "service",
@@ -179,14 +223,28 @@ const RULE_TEXT_ORDER: ScoreCategoryType[] = [
 export function scoreRuleText(
   ownership: ScenarioType["ownership"],
   dollarsPerkWh: number,
-  perEmissions: string,
+  perEmissions: string | ((kg: number) => string),
   currency: CurrencyType = USD_CURRENCY,
+  scenarioId?: number,
 ): ScoreBreakdownText {
   const text: ScoreBreakdownText = {};
+  const rules = scoringRules(ownership, scenarioId);
   for (const category of RULE_TEXT_ORDER) {
-    text[category] = SCORE_RULES[ownership]
+    text[category] = rules
       .filter((rule) => rule.category === category)
-      .map((rule) => rule.text({ dollarsPerkWh, perEmissions, currency }, rule))
+      .map((rule) =>
+        rule.text(
+          {
+            dollarsPerkWh,
+            perEmissions:
+              typeof perEmissions === "string"
+                ? perEmissions
+                : perEmissions(rule.per),
+            currency,
+          },
+          rule,
+        ),
+      )
       .join(" ");
   }
   return text;
@@ -227,7 +285,7 @@ export function computeScoreBreakdown(
     effectiveRate,
   };
   const breakdown: ScoreBreakdownType = {};
-  for (const rule of SCORE_RULES[scenario.ownership]) {
+  for (const rule of scoringRules(scenario.ownership, scenario.id)) {
     // Round each original contribution before grouping it: grouping must not change totals.
     const points = rule.score
       ? rule.score(inputs)
@@ -235,6 +293,29 @@ export function computeScoreBreakdown(
     breakdown[rule.category] = (breakdown[rule.category] ?? 0) + points;
   }
   return breakdown;
+}
+
+/** Campaign history is newest first. Score even a partial final term by its
+ * calendar dates so a missing month never moves another CEO's results. */
+export function legacyTermScore(index: number, history: MonthlyHistoryType[]) {
+  const scenario = LEGACY_SCENARIOS[index];
+  const summary = summarizeHistory(
+    history,
+    (row) =>
+      row.year >= scenario.startingYear &&
+      row.year < scenario.startingYear + LEGACY_GENERATION_MONTHS / 12,
+  );
+  return computeScoreBreakdown(scenario, summary, 0);
+}
+
+export function legacyCampaignScore(history: MonthlyHistoryType[]) {
+  const total: ScoreBreakdownType = {};
+  LEGACY_SCENARIOS.forEach((_, i) => {
+    const term = legacyTermScore(i, history);
+    for (const category of RULE_TEXT_ORDER)
+      total[category] = (total[category] ?? 0) + (term[category] ?? 0);
+  });
+  return total;
 }
 
 /**

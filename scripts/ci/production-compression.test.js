@@ -110,25 +110,51 @@ for (const profile of [false, true]) {
   });
 }
 
-test("production Hydro data retains every gameplay field and skips per-site research", () => {
+test("production Hydro data retains every gameplay field and skips site and inventory research", () => {
   const config = productionCompression(createConfig("production"));
   const file = require.resolve("../../src/data/HydroSiteCatalogue.json");
   const rule = config.module.rules.find(({ test }) => test?.test(file));
-  assert.ok(rule?.parser?.parse);
+  assert.equal(rule?.type, "javascript/auto");
+  const load = require(rule.loader);
   assert.equal(
     rule.test.test(file.replace("HydroSiteCatalogue", "RegionalTerrain")),
     false,
   );
-  const catalogue = require(file);
-  const shipped = rule.parser.parse(JSON.stringify(catalogue));
-  assert.deepEqual(shipped, {
-    ...catalogue,
-    sites: catalogue.sites.map(({ id, name, maxPeakW, lat, lon }) => ({
+  const catalogue = structuredClone(require(file));
+  // A new inventory field must ship unless explicitly identified as research.
+  Object.values(catalogue.inventories)[0].futureGameplayField = {
+    capacity: 42,
+  };
+  catalogue.sites[0].futureSiteField = true;
+  const module = {};
+  vm.runInNewContext(load(JSON.stringify(catalogue)), { module });
+  const shipped = structuredClone(module.exports);
+  const inventories = {};
+  for (const [id, { researchDisposition, ...gameplay }] of Object.entries(
+    catalogue.inventories,
+  )) {
+    assert.ok(researchDisposition.length > 50, id);
+    assert.equal(
+      Object.hasOwn(shipped.inventories[id], "researchDisposition"),
+      false,
       id,
-      name,
-      maxPeakW,
-      lat,
-      lon,
-    })),
+    );
+    inventories[id] = gameplay;
+  }
+  const { metadata, ...gameplayCatalogue } = catalogue;
+  assert.ok(metadata);
+  assert.deepEqual(shipped, {
+    ...gameplayCatalogue,
+    inventories,
+    sites: catalogue.sites.map(
+      ({ id, name, maxPeakW, lat, lon, futureSiteField }) => ({
+        ...(futureSiteField ? { futureSiteField } : {}),
+        id,
+        name,
+        maxPeakW,
+        lat,
+        lon,
+      }),
+    ),
   });
 });

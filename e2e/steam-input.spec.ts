@@ -1,5 +1,6 @@
 import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
 import path from "node:path";
+import { exposeValleyShortage } from "./layout";
 import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
 import { expectReadableText, foregroundContrast } from "./contrast";
 import { emptyPolicies } from "../src/helpers/Policies";
@@ -1047,7 +1048,7 @@ test("semantic actions play, build, adjust pricing, inspect charts and save at 1
   await input(page, "build");
   await expect(build).toBeVisible();
   const programs = page.getByRole("region", { name: "Programs", exact: true });
-  for (const destination of ["Fleet", "Trade", "Programs"]) {
+  for (const destination of ["Fleet", "Agreements", "Programs"]) {
     await input(page, "nextPane");
     await expect(
       page.getByRole("region", { name: destination, exact: true }),
@@ -1686,7 +1687,10 @@ async function ownedSite(page: Page) {
 /** The dry land beside the company's grid, nearest Burlington, that a connection can reach. */
 async function connectableSite(page: Page) {
   return regionalMapViews((await readSavedGame(page))!)
-    .filter(({ connectable, tile }) => connectable && !WATER.has(tile.terrain))
+    .filter(
+      ({ route, tile }) =>
+        route?.tileIds.length === 1 && !WATER.has(tile.terrain),
+    )
     .sort(nearestFirst)[0].tile;
 }
 
@@ -1717,7 +1721,7 @@ function approachToSeller(
     regionalConnectionTerrain(view.tile) &&
     !!regionalTileCoordinates(view.tile.id);
   const queue = views
-    .filter(({ connectable }) => connectable)
+    .filter(({ route }) => route?.tileIds.length === 1)
     .map((view) => ({ view, path: [view] }));
   const seen = new Set(queue.map(({ view }) => view.tile.id));
   for (const { view, path } of queue) {
@@ -1988,7 +1992,7 @@ async function cycleTools(page: Page, floating: boolean) {
   await expect(page.locator(".gameToolPanel:visible")).toHaveCount(0);
   for (const name of [
     "Fleet",
-    "Trade",
+    "Agreements",
     "Programs",
     "Insights",
     "Events",
@@ -2300,6 +2304,7 @@ test("TV saved display preferences style direct scenario links before play", asy
     "map",
   );
   await expect(page.locator("#appbar:visible")).toBeVisible();
+  await exposeValleyShortage(page);
   const warning = page.locator(".gridHealth.statusWarning");
   await expect(warning).toBeVisible();
   await expect(warning.locator(".gridStatusFuture")).toContainText("Short in");
@@ -2707,7 +2712,7 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
     await expect(buildNav).toBeFocused();
     await input(page, "right");
     await expect(
-      page.getByRole("button", { name: "Trade", exact: true }),
+      page.getByRole("button", { name: "Agreements", exact: true }),
     ).toBeFocused();
     await input(page, "left");
     await expect(buildNav).toBeFocused();
@@ -2840,10 +2845,16 @@ async function tvJourney(page: Page, testInfo: TestInfo, maximum: boolean) {
           ),
         };
       });
-    expect(
-      insightRows.dateControlAlignment,
-      "range and graph controls share a row center",
-    ).toBeLessThanOrEqual(1);
+    const alignment = "range and graph controls share a row center";
+    await test.step(alignment, async () => {
+      expect(insightRows.dateControlAlignment, alignment).toBeLessThanOrEqual(
+        1,
+      );
+      await testInfo.attach(`repair-proof:${alignment}`, {
+        body: String(insightRows.dateControlAlignment),
+        contentType: "text/plain",
+      });
+    });
     expect(
       insightRows.controlOverflow,
       "timeline controls fit their owning row",
