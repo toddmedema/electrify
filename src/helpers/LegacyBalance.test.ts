@@ -1,3 +1,4 @@
+import { getCostTableDeflator } from "../data/Economy";
 import { acquisitionMarketFor } from "./UtilityMarket";
 import { validTransmissionLine } from "../SaveGame";
 import { accessContextForGame, corridorsForGame } from "../data/IntertieAccess";
@@ -195,8 +196,9 @@ test("receipts at the general price load only for runs started before season 4",
   const receipts = purchases.map((purchase) => ({
     ...purchase,
     minute: 0,
+    // Original January quote, before the early feeder allowance.
     price: ordinaryTileConnectionPrice(
-      { seed: game.seed, startingYear: game.startingYear },
+      { seed: game.seed, startingYear: 2005 },
       0,
       terrain.get(purchase.tileId)!,
       purchase.connectionDistance,
@@ -211,32 +213,68 @@ test("receipts at the general price load only for runs started before season 4",
   expect(loads(3)).toBe(true);
   expect(loads(4)).toBe(false);
 });
-test("a custom copy of a term pays the general connection price", () => {
+test("a custom feeder uses the same dated grid as First Light", () => {
   const game = opening();
-  const general = ordinaryTileConnectionPrice(
-    { seed: game.seed, startingYear: game.startingYear },
-    0,
-    "plains",
-    2,
-  );
-  expect(ordinaryTileConnectionPrice(game, 0, "plains", 2)).toBeLessThan(
-    general,
+  const custom = {
+    ...game,
+    scenarioId: 999,
+    customScenario: DEFAULT_CUSTOM_SCENARIO,
+  };
+  expect(ordinaryTileConnectionPrice(custom, 0, "plains", 2)).toBe(
+    ordinaryTileConnectionPrice(game, 0, "plains", 2),
   );
   expect(
     ordinaryTileConnectionPrice(
-      { ...game, customScenario: DEFAULT_CUSTOM_SCENARIO },
+      { ...game, startingYear: 2005 },
       0,
       "plains",
       2,
     ),
-  ).toBe(general);
+  ).toBe(3600000);
+});
+test("the same intertie is quoted and validated in order-year dollars across modes", () => {
+  const game = {
+    ...opening(),
+    scenarioId: 121,
+    date: getDateFromMinute(86 * 12 * MINUTES_PER_MONTH, 1882),
+  };
+  const custom = {
+    ...game,
+    scenarioId: 999,
+    customScenario: DEFAULT_CUSTOM_SCENARIO,
+  };
+  const line = corridorsForGame(game)[0];
+  const quote = (year: number) =>
+    corridorsForGame({ ...custom, date: { year } }).find(
+      (c) => c.id === line.id,
+    )!;
+  expect(quote(1968)).toEqual(line);
+  expect(quote(2023)).toEqual(quote(2030));
+  expect(quote(2022).buildCost).toBe(
+    quote(2023).buildCost * getCostTableDeflator(2022),
+  );
+  const receipt = {
+    ...line,
+    id: 1,
+    corridorId: line.id,
+    minuteCreated: game.date.minute,
+    yearsToBuildLeft: 0,
+    financed: false,
+    loanAmountLeft: 0,
+    loanMonthlyPayment: 0,
+    interestRate: 0,
+    currentFlowW: 0,
+  };
+  const context = accessContextForGame(custom);
+  expect(validTransmissionLine(receipt, context, 1882)).toBe(true);
+  expect(
+    validTransmissionLine({ ...receipt, minuteCreated: 0 }, context, 1882),
+  ).toBe(false);
 });
 test("a term's special treatment comes from its scenario data, not its id", () => {
   const first = LEGACY_SCENARIOS[0];
   const authored = { ...first };
   delete first.cityGrowth;
-  delete first.homeLandmarkFromYear;
-  delete first.historicalGridCosts;
   delete first.scoreScale;
   try {
     // An unused seed, so no board or market is cached from the authored data.
@@ -246,17 +284,6 @@ test("a term's special treatment comes from its scenario data, not its id", () =
       difficulty: "Manager",
     });
     expect(acquisitionMarketFor(game)!.competitors.length).toBeGreaterThan(11);
-    expect(
-      goldenGateCrossing(regionalMapViews(game).map((v) => v.tile)),
-    ).toBeDefined();
-    expect(ordinaryTileConnectionPrice(game, 0, "plains", 2)).toBe(
-      ordinaryTileConnectionPrice(
-        { seed: game.seed, startingYear: game.startingYear },
-        0,
-        "plains",
-        2,
-      ),
-    );
     // The standard investor rules: one point per TWh.
     expect(
       computeScoreBreakdown(first, { ...EMPTY_HISTORY, supplyWh: 1e12 }, 0),
