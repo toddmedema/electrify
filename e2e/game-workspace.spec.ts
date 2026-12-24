@@ -2004,3 +2004,34 @@ for (const width of [360]) {
     });
   });
 }
+
+test("maximum scale keeps the Insights and Programs sheets usable @minimum-phone", async ({
+  page,
+}) => {
+  await startGame(page, theme, 108, 2);
+  await page.locator("#insightsNav").click();
+  const timeline = page.locator(".insightsViewportToolbar");
+  await expect(timeline).toBeVisible();
+  await settleSheets(page);
+  const fits = (selector: string) =>
+    page
+      .locator(selector)
+      .evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
+  for (const selector of [
+    ".insightsHeader",
+    ".insightsPresetName",
+    ".insightsViewportToolbar",
+  ]) {
+    expect.soft(await fits(selector), selector).toBe(true);
+  }
+  const chip = page.locator(".insightEventChip").first();
+  await chip.scrollIntoViewIfNeeded();
+  await expect.soft(chip).toBeInViewport({ ratio: 0.95 });
+  await page.locator("#programsNav").click();
+  await expect(page.locator(".programsRateFollow")).toBeVisible();
+  await settleSheets(page);
+  expect.soft(await fits(".customerProgramsBody")).toBe(true);
+  await expect
+    .soft(page.locator(".programsPricingHeader"))
+    .toBeInViewport({ ratio: 0.95 });
+});
