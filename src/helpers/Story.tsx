@@ -80,6 +80,9 @@ export function buildStorySnapshot(
       ageYears: facilityAgeYears(facility, currentMinute),
       peakW: facility.peakW,
       operational: facility.yearsToBuildLeft <= 0 && !facility.paused,
+      ...(facility.yearsToBuildLeft <= 0 && facility.paused
+        ? { paused: true }
+        : {}),
       minuteCreated: facility.minuteCreated,
       ...(facility.startingAssetId
         ? { startingAssetId: facility.startingAssetId }

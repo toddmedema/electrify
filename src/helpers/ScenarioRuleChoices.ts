@@ -361,8 +361,20 @@ export function compileOfficialArcChoices(
         );
         continue;
       }
-      const prompt =
+      let prompt =
         entry.promptByDifficulty?.[params.difficulty] ?? definition.prompt;
+      const paid = options.find((option) => option.cost > 0);
+      if (paid && prompt.includes("{cost}"))
+        prompt = prompt.replaceAll(
+          "{cost}",
+          formatMoneyConcise(
+            paid.cost,
+            currencyForLocation(
+              getScenarioLocation(params.receivingScenario),
+              params.startingYear,
+            ),
+          ),
+        );
       const compiled: CompiledRuleChoice = {
         id,
         key: imported

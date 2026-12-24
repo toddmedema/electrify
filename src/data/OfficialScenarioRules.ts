@@ -189,7 +189,7 @@ export const LOAD_SHEDDING_RULES: OfficialScenarioRuleDefinition = {
           preview:
             step === 0
               ? repaired
-                ? "Overhauls will end. Coal output will be 10 percentage points higher than it would have been without repairs."
+                ? "Overhauls will end. The repairs will keep more coal units available as the fleet ages."
                 : "Coal output will decrease."
               : "Coal output will decrease further.",
           effects: {

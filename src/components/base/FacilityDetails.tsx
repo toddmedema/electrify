@@ -1,3 +1,7 @@
+import {
+  TRANSITION_ASSET,
+  TRANSITION_TERMS,
+} from "../../data/CarbonTransition";
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import CoalRepower from "./CoalRepower";
@@ -451,6 +455,15 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
 
   return (
     <div className="facilityDetails">
+      {facility.startingAssetId === TRANSITION_ASSET &&
+        facility.permanentShutdownMonth ===
+          TRANSITION_TERMS.permanentShutdownMonth &&
+        !permanentlyShutdown && (
+          <Typography>
+            Under the retirement grant, this plant will close permanently in
+            January 2024. You’ll still pay half its fixed upkeep.
+          </Typography>
+        )}
       {underConstruction && (
         <section className="facilityDetailSection" aria-label="Construction">
           <dl className="facilityStats">

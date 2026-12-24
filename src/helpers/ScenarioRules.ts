@@ -1,4 +1,5 @@
 import {
+  FIRST_FALLS_SURVEY_KEY,
   LEGACY_GENERATIONS,
   LEGACY_GENERATION_MONTHS,
   legacyRuleDefinitions,
@@ -360,6 +361,11 @@ function legacyScenarioRules(
     choices: local.choices.map((choice) => ({
       ...choice,
       dueMonth: choice.dueMonth + offset,
+      options: choice.options.map((option) =>
+        choice.key === FIRST_FALLS_SURVEY_KEY && option.id === "defer"
+          ? { ...option, meaningful: false as const }
+          : option,
+      ),
     })),
     debriefReports: local.debriefReports.map(shiftReport),
   };

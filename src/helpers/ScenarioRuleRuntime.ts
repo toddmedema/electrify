@@ -25,6 +25,7 @@ import { MINUTES_PER_MONTH } from "./DateTime";
 import { interpretRuleReport, RuleReportContext } from "./ScenarioRuleReports";
 import {
   resolveScenarioRuleTargets,
+  targetableForEvent,
   survivingScenarioRuleTargets,
   ScenarioRuleTargetBinding,
 } from "./ScenarioRuleTargets";
@@ -304,6 +305,7 @@ function resolveEvent(
     };
   const facilities = context.snapshot.facilities.map((f) => ({
     ...f,
+    operational: targetableForEvent(event, f),
     minuteCreated: f.minuteCreated ?? 0,
   }));
   const targets =

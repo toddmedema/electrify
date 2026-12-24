@@ -1,6 +1,22 @@
-import type { ResolvedRuleSelector } from "../data/ScenarioRules";
+import type {
+  CompiledRuleEvent,
+  ResolvedRuleSelector,
+} from "../data/ScenarioRules";
 import type { FuelNameType } from "../Types";
 import { randomAt, RANDOM_STREAM } from "./Math";
+
+/** Flooding in the second season reaches commissioned units even in reserve. */
+export function targetableForEvent(
+  event: CompiledRuleEvent,
+  facility: { operational: boolean; paused?: boolean },
+) {
+  return (
+    facility.operational ||
+    (event.source?.scenarioId === 104 &&
+      event.source.phaseId === "landfall-2018" &&
+      !!facility.paused)
+  );
+}
 
 /** The event resolver supplies these facts at activation, never from an authoring package. */
 export interface ScenarioRuleTargetFacility {

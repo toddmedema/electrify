@@ -2,12 +2,13 @@ import {
   TRANSITION_GRANT_KEY,
   transitionPlant,
 } from "../data/CarbonTransition";
-import { CurrencyType, USD_CURRENCY } from "./Currency";
+import { facilityCashBack } from "./Financials";
+import { currencyForLocation, CurrencyType, USD_CURRENCY } from "./Currency";
 import { DifficultyType, GameType, ScenarioChoiceType } from "../Types";
 import { SCENARIO_CHOICES } from "../data/ScenarioChoices";
 import { bulkWinterizationQuote } from "./Hazards";
 import { MINUTES_PER_MONTH } from "./DateTime";
-import { formatMoneyConcise } from "./Format";
+import { formatMoneyConcise, formatWatts } from "./Format";
 import { relocateOfficialArcMonth } from "./ScenarioArcTiming";
 import { scenarioRules } from "./ScenarioRules";
 import { getScenario } from "../data/Scenarios";
@@ -125,7 +126,21 @@ export function pendingScenarioRuleChoice(
             game.worldEvents.occurrences,
           ))),
   );
-  if (choice?.key === TRANSITION_GRANT_KEY && !transitionPlant(game)) {
+  if (choice?.key === TRANSITION_GRANT_KEY) {
+    const plant = transitionPlant(game);
+    if (plant) {
+      const value = formatMoneyConcise(
+        facilityCashBack(plant, game.date.minute),
+        currencyForLocation(game.location, game.startingYear),
+      );
+      const capacity = formatWatts(plant.peakW);
+      return {
+        ...choice,
+        prompt: plant.upgradeInProgress
+          ? `The state will pay you to retire your ${capacity} coal plant when the carbon fee rises.`
+          : `Your ${capacity} coal plant would sell for ${value} today. The state will pay you to retire it when the carbon fee rises.`,
+      };
+    }
     return {
       ...choice,
       title: "Coal retirement grant unavailable",

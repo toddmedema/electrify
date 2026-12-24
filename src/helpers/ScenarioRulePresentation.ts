@@ -1,3 +1,4 @@
+import { targetableForEvent } from "./ScenarioRuleTargets";
 import { buildStoryPeriodSnapshot } from "./Story";
 import { formatPercent } from "./Format";
 import type {
@@ -110,7 +111,9 @@ export function presentOfficialRuleOccurrence(
       const output = event.targets[0].outputMultiplier;
       const oil = event.effects.fuelPriceMultipliers!.Oil!;
       const eligiblePeakW = snapshot!.facilities
-        .filter((facility) => facility.operational && !!facility.fuel)
+        .filter(
+          (facility) => targetableForEvent(event, facility) && !!facility.fuel,
+        )
         .reduce((sum, facility) => sum + facility.peakW, 0);
       const selectedPeakW = selected.reduce(
         (sum, facility) => sum + facility.peakW,

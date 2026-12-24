@@ -1,3 +1,4 @@
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { GENERATORS } from "../data/Facilities";
 import { pendingScenarioChoice } from "../helpers/ScenarioChoices";
 import { currentTick } from "../helpers/GameSelectors";
@@ -23,6 +24,7 @@ function prices(game: GameType, peakW: number) {
 }
 
 function play(option: string) {
+  const orderMonth = option === "reserve" ? 72 : 84;
   const orders = new Map<number, ReturnType<typeof prices>>();
   let before = 0;
   let paid: number | undefined;
@@ -56,19 +58,35 @@ function play(option: string) {
     {
       plan: {
         ...STANDARD_BALANCE_PLAYS[101],
+        scheduledActions: [
+          ...STANDARD_BALANCE_PLAYS[101].scheduledActions!,
+          {
+            month: orderMonth,
+            type: "build",
+            build: { name: "Solar", peakW: 100e6, financed: true },
+          },
+        ],
         scenarioResponses: { [key]: option },
       },
     },
   );
   expect(violations).toEqual([]);
   expect(game.date.monthsElapsed).toBe(144);
-  return { orders, paid, small };
+  const solar = game.facilities.find((f) => f.name === "Solar")!;
+  expect(solar.minuteCreated).toBe(orderMonth * MINUTES_PER_MONTH);
+  expect(solar.buildCost - (solar.landCost ?? 0)).toBeCloseTo(
+    orders.get(orderMonth)!.solar,
+    2,
+  );
+  expect(solar.yearsToBuildLeft).toBe(0);
+  return { orders, paid, small, online: solar.minuteOperational! };
 }
 
 test("a renewable reservation buys one year of cheaper orders and can lose money on a small project", () => {
   const deferred = play("defer");
   expect(deferred.paid).toBe(0);
   const reserve = play("reserve");
+  expect(reserve.online).toBeLessThan(deferred.online);
   expect(reserve.paid).toBeCloseTo(10000000, 3);
   expect(reserve.orders.get(71)).toEqual(deferred.orders.get(71));
   for (const month of [72, 83]) {

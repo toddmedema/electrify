@@ -13,7 +13,7 @@ function valid(value: unknown): value is Catalogue {
     !!value &&
     typeof value === "object" &&
     !Array.isArray(value) &&
-    Object.keys(value).length === 118 &&
+    Object.keys(value).length === 148 &&
     Object.values(value).every((entry) =>
       typeof entry === "string"
         ? entry.trim()

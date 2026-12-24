@@ -460,7 +460,7 @@ function hurricaneSeason(
           balances,
           (balance, difficulty) =>
             year === 2018
-              ? `A stronger storm could hit between June and November 2018. It will damage at least ${Math.round(balance.targetCapacityShare * 100)}% of generating capacity. Repairs will take ${balance.durationMonths} months, with oil prices up ${Math.round((balance.oilMultiplier - 1) * 100)}%. Storage will escape damage.`
+              ? `A stronger storm could hit from June to November 2018. It will hit whole plants, even paused ones, covering at least ${Math.round(balance.targetCapacityShare * 100)}% of capacity. They’ll run at up to ${Math.round(balance.outputMultiplier * 100)}% for ${balance.durationMonths} months. Oil prices will rise ${Math.round((balance.oilMultiplier - 1) * 100)}%. Storage is exempt.`
               : `A ${balance.severity.toLowerCase()} hurricane in 2008 may cut plant output for ${balance.durationMonths} months and raise oil prices. ${buildLeadTimeHint(difficulty)}`,
         ),
         source: {

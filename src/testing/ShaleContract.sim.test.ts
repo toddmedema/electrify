@@ -36,6 +36,15 @@ function play(option: "market" | "reserve", gasFleet: boolean) {
   );
   expect(violations).toEqual([]);
   expect(premium).toBeCloseTo(option === "market" ? 0 : 4e6, 4);
+  expect(
+    game.worldEvents.occurrences
+      .filter((event) => event.definitionId.endsWith("freeze-warning"))
+      .map((event) => event.definitionId),
+  ).toEqual([
+    option === "reserve"
+      ? "shale-boom:reserved-freeze-warning"
+      : "shale-boom:freeze-warning",
+  ]);
   const freezes = game.worldEvents.occurrences.filter((event) =>
     ["shale-boom:freeze", "shale-boom:freeze-reserved"].includes(
       event.definitionId,

@@ -806,6 +806,10 @@ it("lets First Light pay for a three-year head start on the same First Falls sit
     chooseScenarioResponse({ decisionId: decision!.id, optionId });
   const deferred = gameReducer(ready, answer("defer"));
   const early = gameReducer(ready, answer("survey"));
+  expect(deferred.meaningfulDecisions).toEqual(ready.meaningfulDecisions);
+  expect(early.meaningfulDecisions).toHaveLength(
+    ready.meaningfulDecisions.length + 1,
+  );
   expect(pendingScenarioChoice(deferred)).toBeUndefined();
   expect(sites(deferred)).toEqual([]);
   expect(currentTick(deferred)!.cash - currentTick(early)!.cash).toBeCloseTo(

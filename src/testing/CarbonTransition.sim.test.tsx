@@ -1,3 +1,4 @@
+import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import {
   STANDARD_BALANCE_PLAYS,
   INTERN_ONE_BUILD_PLAYS,
@@ -37,3 +38,25 @@ it.each(["Intern", "CEO"] as const)(
     expect(result.outcome).toBe("completed");
   },
 );
+
+test("replacement ordered after receiving the grant opens before retirement", () => {
+  const result = runSimulation({
+    scenarioId: 100,
+    difficulty: "Intern",
+    scheduledActions: [
+      {
+        month: 13,
+        type: "build",
+        build: { name: "Natural Gas CC", peakW: 500e6, financed: true },
+      },
+    ],
+    scenarioResponses: { [TRANSITION_GRANT_KEY]: "retire" },
+  });
+  expectNoViolations(result);
+  const replacement = result.finalFacilities.find(
+    (f) =>
+      f.name === "Natural Gas CC" && f.minuteCreated >= 13 * MINUTES_PER_MONTH,
+  );
+  expect(replacement?.minuteOperational).toBeLessThan(48 * MINUTES_PER_MONTH);
+  expect(result.outcome).toBe("completed");
+});

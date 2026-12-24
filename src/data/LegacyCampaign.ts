@@ -325,7 +325,7 @@ const firstFallsSurvey: RuleChoice = {
       id: "defer",
       label: "Wait until 1895",
       description:
-        "Keep your cash. You’ll have one year to build before demand rises.",
+        "Keep your cash. A dam takes about three years to build, so keep enough steam power for the 1896 surge.",
       message: "The public survey will open First Falls in 1895.",
     },
     {

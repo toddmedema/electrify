@@ -56,13 +56,9 @@ function operating() {
     reducer(initial, buildTransmissionLine({ corridorId, financed: false })),
   );
   expect(currentTick(game)!.cash).toBeGreaterThan(0);
-  // Unit fixture: commission the real purchased project without stepping eighteen months.
+  // Let the contract fixture answer the retirement grant at its actual decision date.
+  runMonths(game, 18);
   game.transmission!.lines[0].yearsToBuildLeft = 0;
-  // Advance the date for a legitimate already-commissioned test fixture.
-  const minute = 18 * MINUTES_PER_MONTH;
-  game.date = getDateFromMinute(minute, game.startingYear);
-  for (const tick of game.timeline) tick.minute += minute;
-  game.objectiveProgress = undefined;
   return game;
 }
 function accepted(

@@ -1,4 +1,8 @@
-import { EARLY_ORDER_PROMPTS } from "./OfficialScenarioEffectRules";
+import {
+  EARLY_ORDER_PROMPTS,
+  GAS_CONTRACT_PROMPTS,
+  OIL_RESERVE_PROMPTS,
+} from "./OfficialScenarioEffectRules";
 import type { DifficultyType } from "../Types";
 import type { RuleChoice, RuleOption } from "./ScenarioRules";
 
@@ -164,7 +168,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
           // At 25 MW around the clock for two years, compensation is about $7 per MWh forgone.
           costDollars: 3000000,
           description:
-            "Pay {cost} now. The mines will use 25 MW less around the clock for two years. You’ll lose those sales.",
+            "Pay {cost} now to free up 25 MW around the clock for two years. You may sell less power, but other customers face fewer shortages.",
           message:
             "The mines will cut demand by 25 MW from January 2015 through December 2016. Full demand returns in January 2017.",
         },
@@ -187,17 +191,17 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
           label: "Keep your options open",
           meaningful: false,
           description:
-            "Skip the grant. Keep the plant as backup, sell it or convert it to gas.",
+            "Keep the plant as backup, sell it or convert it to gas.",
           message: "Grant declined. You decide when to retire the plant.",
         },
         {
           id: "retire",
           label: "Accept retirement grant",
-          // Below the 31-year-old unit's immediate resale value. The advance keeps its capacity
+          // The offer competes with the unit’s live resale value. The advance keeps capacity
           // available for three years, but the company remains responsible for site upkeep.
           grantDollars: 205000000,
           description:
-            "Receive {grant} now. You can’t sell or convert the plant. It shuts down permanently in January 2024 and still costs half its fixed upkeep.",
+            "You can’t sell or convert the plant. It shuts down permanently in January 2024. After that you’ll pay half its fixed upkeep.",
           message:
             "Grant received. Replace the plant’s output by January 2024, when it shuts down permanently.",
         },
@@ -212,7 +216,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
       dueMonth: 6,
       title: "Schedule coal overhauls?",
       prompt:
-        "Overhauls will cut coal capacity by 10% from July through December 2018. Can other plants or imports cover the gap?",
+        "A {cost} overhaul would cut coal capacity by 10% from July through December 2018. Can other plants or imports cover the gap?",
       options: [
         {
           id: "defer",
@@ -229,7 +233,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
           label: "Schedule overhauls",
           costDollars: 12000000,
           description:
-            "Pay {cost} now. Coal output drops to 90% for six months. From 2019 through 2022, coal availability will be 10 percentage points higher than if you defer.",
+            "Take the outage now. From 2019 through 2022, coal availability will be 10 percentage points higher than if you defer.",
           message:
             "Crews booked for July. Plan for six months at 90% coal output.",
         },
@@ -239,6 +243,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
   {
     scenarioId: 103,
     arcId: "shale-boom",
+    promptByDifficulty: GAS_CONTRACT_PROMPTS,
     choice: {
       id: "gas-contract",
       dueMonth: 85,
@@ -252,7 +257,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
           costDollars: 0,
           meaningful: false,
           description:
-            "Keep your cash. Your gas plants face the full price increase and output cut during a freeze.",
+            "Keep your cash if you can switch to other fuels when gas runs short.",
           message:
             "You’ll buy gas at market prices without guaranteed deliveries.",
         },
@@ -263,7 +268,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
           // A small gas fleet can spend less by accepting spot prices.
           costDollars: 4000000,
           description:
-            "Pay {cost} now to halve the gas price spike and output cut at every gas plant. You pay even if you burn no gas.",
+            "Pay {cost} now to secure deliveries for all your gas plants. You pay even if you burn no gas.",
           message:
             "Your winter contract halves the gas surcharge and the output cut from January through March 2014.",
         },
@@ -273,10 +278,11 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
   {
     scenarioId: 105,
     arcId: "island-energy",
+    promptByDifficulty: OIL_RESERVE_PROMPTS,
     choice: {
       id: "oil-reserve",
-      // Let the June warning show the full local surcharge before the offer.
-      dueMonth: 103,
+      // Give players a year after the warning to reduce oil use before deciding.
+      dueMonth: 115,
       title: "Reserve oil before the delay?",
       prompt:
         "A late shipment could raise oil prices from September through November 2013. How much oil will your plants still need?",
@@ -296,7 +302,7 @@ export const SCENARIO_CHOICE_RULES: CatalogScenarioChoice[] = [
           // roughly 150 MW of continuous oil generation over three months.
           costDollars: 15000000,
           description:
-            "Pay {cost} now to halve the surcharge for those three months. The fee is nonrefundable even if you burn no oil.",
+            "Pay {cost} now. You’ll come out ahead if half the extra oil bill exceeds the fee.",
           message:
             "Oil reserved. You’ll pay half the surcharge during the delay.",
         },

@@ -15,7 +15,7 @@ function play(peakW: number, option: "market" | "reserve") {
   expect(result.violations).toEqual([]);
   expect(result.outcome).toBe("completed");
   const decision = result.storyOccurrences.find((event) => event.key === key);
-  expect(decision?.startsMinute).toBe(114 * MINUTES_PER_MONTH);
+  expect(decision?.startsMinute).toBe(126 * MINUTES_PER_MONTH);
   expect(decision?.attributes).toMatchObject({
     choice: option,
     cost: option === "reserve" ? 15000000 : 0,

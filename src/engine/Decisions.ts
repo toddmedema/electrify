@@ -204,16 +204,7 @@ function applyCompiledScenarioResponse(
       before: "undecided",
       after: option.id,
     });
-  if (
-    sharedStoryRules &&
-    (rules.namespace.kind === "mod" ||
-      !decision.source ||
-      rules.events.some(
-        (event) =>
-          event.startMonth === decision.dueMonth &&
-          event.requiresChoice?.arc === decision.source?.scenarioId,
-      ))
-  )
+  if (sharedStoryRules && (rules.namespace.kind === "mod" || !decision.source))
     updateWorldEvents(state);
   for (const event of state.worldEvents.occurrences) {
     if (
@@ -226,6 +217,18 @@ function applyCompiledScenarioResponse(
       cost = Number(event.attributes.cost ?? 0);
     bookScenarioTransaction(now, cost, grant);
   }
+  // Keeping the existing terms only adds a receipt. Replaying the opening
+  // supply frame would advance the rolling customer bill a second time.
+  if (
+    rules.namespace.kind === "official" &&
+    decision.source &&
+    !cost &&
+    !option.grant &&
+    !option.replaceLoad &&
+    !isBulkWinterizationChoice(decision) &&
+    option.id === decision.freeOptionId
+  )
+    return true;
   const effects = sharedStoryRules
     ? storyEffectsAt(state.date, state)
     : undefined;

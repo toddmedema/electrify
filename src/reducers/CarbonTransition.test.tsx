@@ -1,3 +1,5 @@
+import { facilityCashBack } from "../helpers/Financials";
+import { formatMoneyConcise, formatWatts } from "../helpers/Format";
 import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../testing/Simulator";
 import { runMonths } from "../testing/SimulationTestHelpers";
@@ -27,6 +29,11 @@ const choose = (optionId: string) =>
 
 test("a grant locks the original plant, pays once and retires it when the fee rises", () => {
   const before = offer();
+  const prompt = pendingScenarioChoice(before)!.message;
+  expect(prompt).toContain(formatWatts(coal(before).peakW));
+  expect(prompt).toContain(
+    formatMoneyConcise(facilityCashBack(coal(before), before.date.minute)),
+  );
   const funded = reducer(before, choose("retire"));
   const id = coal(funded).id;
   expect(currentTick(funded)!.cash - currentTick(before)!.cash).toBeCloseTo(
