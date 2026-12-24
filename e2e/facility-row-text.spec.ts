@@ -1,5 +1,10 @@
 import { expect, test } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import {
+  minMapProjectCapacity,
+  openBuild,
+  openFleet,
+  reviewBuildProject,
+} from "./layout";
 
 const theme = "dark";
 
@@ -18,16 +23,11 @@ test("facility rows keep readings untruncated when narrow details reflow", async
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const pane = page.locator(".facilities:visible");
   await openFleet(page);
-  await openBuild(page);
-  await page.locator(".button-buildGenerator").click();
-  await page
-    .getByRole("button", { name: /^Review purchase of / })
-    .first()
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Pay cash" })
-    .click();
+  const build = await openBuild(page);
+  await build.getByRole("tab", { name: "Generators", exact: true }).click();
+  await minMapProjectCapacity(build, false);
+  const project = await reviewBuildProject(build, "Solar");
+  await project.getByRole("button", { name: "Cash", exact: true }).click();
   await openFleet(page);
 
   const rows = pane.locator(".facilityRow");
@@ -38,7 +38,7 @@ test("facility rows keep readings untruncated when narrow details reflow", async
       .filter({ visible: true }),
   ).toBeVisible();
   await expect(
-    rows.getByText(/Wh · (charging|discharging|idle)/),
+    rows.getByText(/Wh stored · (charging|discharging|idle)/),
   ).toBeVisible();
 
   const lines = await rows
