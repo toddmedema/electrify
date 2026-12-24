@@ -1,6 +1,7 @@
 import { connectionRoutes } from "./ConnectionRoutes";
 import { surveyedMunicipalMarket } from "./MunicipalUtilities";
 import { neighborCities } from "./NeighborCities";
+import { visibleLandmarkCity } from "../data/LandmarkNames";
 import { landmarkOffsets } from "../data/LandmarkOffsets";
 import { landmarkPlant } from "./LandmarkPlants";
 import type {
@@ -365,13 +366,6 @@ function remainingNamedDams(
   return status === "prohibited" || status === "unavailable"
     ? []
     : [...remaining].reverse();
-}
-
-function homeLandmarkHidden(
-  game: Pick<GameType, "scenarioId" | "customScenario" | "date">,
-): boolean {
-  const from = authoredScenario(game)?.homeLandmarkFromYear;
-  return from !== undefined && game.date.year < from;
 }
 
 function layoutFor(
@@ -1173,7 +1167,7 @@ function layoutFor(
       territoryId: id,
       ...(id === parcel
         ? {
-            landmarkCity: homeLandmarkHidden(game) ? undefined : geography.city,
+            landmarkCity: visibleLandmarkCity(geography.city, game.date.year),
             landmarkPlantName: plant?.label,
             landmark: plant ? ("plant" as const) : ("protected" as const),
           }
@@ -1309,6 +1303,8 @@ const layouts = new WeakMap<
     utility: string;
     groundClimate?: RegionalGroundClimate;
     sources?: DataCenterCustomerSources;
+    city: string;
+    visibleCity?: string;
     layout: ReturnType<typeof layoutFor>;
   }
 >();
@@ -1344,7 +1340,6 @@ function regionalLayout(
     namedSiting,
     citySize,
     legacyHydroOffers,
-    homeLandmarkHidden(game),
     game.commissionedHydroSiteIds,
     game.retiredRegionalDams,
     bought,
@@ -1372,7 +1367,12 @@ function regionalLayout(
     ),
   ]);
   let cached = layouts.get(game.location);
-  if (!cached || cached.key !== key || cached.sources !== sources) {
+  if (
+    !cached ||
+    cached.key !== key ||
+    cached.sources !== sources ||
+    cached.visibleCity !== visibleLandmarkCity(cached.city, game.date.year)
+  ) {
     const geography = getRegionalGeography(
       game.location,
       game.startingYear,
@@ -1382,6 +1382,8 @@ function regionalLayout(
     );
     cached = {
       key,
+      city: geography.city,
+      visibleCity: visibleLandmarkCity(geography.city, game.date.year),
       utility: geography.utility,
       groundClimate: geography.groundClimate,
       sources,

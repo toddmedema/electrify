@@ -1,4 +1,4 @@
-import { landmarkNames } from "./LandmarkNames";
+import { landmarkName } from "./LandmarkNames";
 import type { TerritoryTileDefinition } from "./TerritoryTiles";
 import type { TerrainType } from "../Types";
 export const TERRAIN_LABELS: Record<TerrainType, string> = {
@@ -20,7 +20,7 @@ export function terrainLabel(
 ) {
   const landmark =
     tile.landmarkPlantName ??
-    (tile.landmarkCity && landmarkNames.get(tile.landmarkCity));
+    (tile.landmarkCity && landmarkName(tile.landmarkCity));
   if (landmark) return landmark;
   return tile.terrain === "river" && tile.urbanRiver
     ? "City riverbank"

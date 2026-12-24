@@ -284,13 +284,6 @@ export const LEGACY_SCENARIOS: ScenarioType[] = LEGACY_GENERATIONS.map(
       neighborUtilities: [1, 2, 3, 4, 5, 6, 7, 9, 11][generation.index],
       firstNeighborTowns: ["Sunnyvale"],
     },
-    homeLandmarkFromYear: 1937,
-    // Early local feeders cost a fraction of a modern high-voltage line.
-    historicalGridCosts: {
-      earlyLineYear: LEGACY_GENERATIONS[0].startYear,
-      earlyLineShare: 0.03,
-      sinceScoreVersion: 4,
-    },
     scoreScale: {
       supplyGWh: scoreScales[generation.index][0],
       netWorthDollars: scoreScales[generation.index][1],

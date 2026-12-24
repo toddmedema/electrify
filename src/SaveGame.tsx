@@ -150,14 +150,13 @@ export function validTransmissionLine(
   const line = raw as Partial<TransmissionLineOperatingType>;
   const corridor = effectiveCorridor(line.corridorId || "", context);
   if (!corridor || "legacyIntertie" in line || "upgrade" in line) return false;
-  // Older campaigns bought at the undiscounted catalogue price.
+  // Starting assets and older saves can carry the undiscounted catalogue price.
   const buildCost =
     startingYear !== undefined &&
     typeof line.minuteCreated === "number" &&
     !approximatelyEqual(line.buildCost, corridor.buildCost)
       ? corridorCapitalCost(
           corridor.buildCost,
-          context?.scenarioId,
           getMonthYearFromMinute(line.minuteCreated, startingYear).year,
         )
       : corridor.buildCost;
@@ -913,7 +912,7 @@ export function parseSave(
             line,
             accessContextForGame(game as GameType),
             game.startingYear,
-          ),
+          ) || line.minuteCreated > saveMinute,
       ) ||
       new Set(transmission.lines.map(({ id }) => id)).size !==
         transmission.lines.length ||

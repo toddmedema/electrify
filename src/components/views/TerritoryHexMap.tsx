@@ -190,6 +190,7 @@ function sameTile(a: TerritoryTileView["tile"], b: TerritoryTileView["tile"]) {
       a.q === b.q &&
       a.r === b.r &&
       a.terrain === b.terrain &&
+      a.landmarkCity === b.landmarkCity &&
       a.urbanRiver === b.urbanRiver &&
       a.waterMask === b.waterMask &&
       a.damOutlet === b.damOutlet &&
