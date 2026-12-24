@@ -187,7 +187,16 @@ describe("EventLog", () => {
       "Projects",
       "Market & finance",
     ]) {
-      await user.click(screen.getByRole("menuitemcheckbox", { name }));
+      // Only compute the clicked item's accessible name, not every icon in the menu.
+      const matches = screen
+        .getAllByRole("menuitemcheckbox")
+        .filter((item) => item.textContent === name);
+      expect(matches).toHaveLength(1);
+      const [filter] = matches;
+      expect(filter).toHaveAccessibleName(name);
+      expect(filter).toBeChecked();
+      await user.click(filter);
+      expect(filter).not.toBeChecked();
     }
     await user.click(screen.getByRole("menuitem", { name: "Done" }));
     expect(
