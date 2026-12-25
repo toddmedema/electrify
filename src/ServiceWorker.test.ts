@@ -724,10 +724,9 @@ describe("cacheBuild", () => {
         await ready;
         await nextTurn();
         expect(fetched(sw)).toContain(path);
-        if (stage === "write")
-          expect(
-            sw.put.mock.calls.some(([request]) => sw.path(request) === path),
-          ).toBe(true);
+        expect(
+          sw.put.mock.calls.some(([request]) => sw.path(request) === path),
+        ).toBe(stage === "write");
         expect(sw.entries.has(path)).toBe(false);
         expect([css, js, chunk].every((file) => sw.entries.has(file))).toBe(
           true,
