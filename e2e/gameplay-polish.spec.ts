@@ -139,12 +139,14 @@ test("Agreements help explains where to build and manage interties", async ({
     popover.getByRole("heading", { name: "Agreements", exact: true }),
   ).toBeVisible();
   const directions = popover.getByText(
-    /scroll to Available Interties to compare costs and capacities/,
+    /select Build an intertie to compare costs and capacities/,
   );
   await expect(directions.locator(".gameNavigationLabel")).toHaveText(
     "Agreements",
   );
-  await expect(directions).toContainText("Manage approved interties in Fleet.");
+  await expect(directions).toContainText(
+    "Select an intertie in Agreements or Fleet to manage it.",
+  );
   await popover.getByRole("button", { name: "close", exact: true }).tap();
   await expect(popover).toHaveCount(0);
   await expect(help).toBeFocused();

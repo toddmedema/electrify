@@ -698,11 +698,11 @@ test("Build and Programs restore selections and scrolling across compact tools",
 test("Map tools reopen at the scroll position the player left", async ({
   page,
 }) => {
-  // Short enough that all five panes overflow on every project; a phone's Events sheet holds
-  // only the upcoming card and an empty history at the start of a run.
+  // Keep all five panes scrollable even with the intertie projects collapsed
+  // and an empty Events history at the start of a run.
   await page.setViewportSize({
     width: page.viewportSize()!.width,
-    height: 400,
+    height: 360,
   });
   await startGame(page, "light");
   for (const [nav, pane] of [

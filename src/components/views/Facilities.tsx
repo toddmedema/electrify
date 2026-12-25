@@ -1366,6 +1366,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         <TransmissionPanel
           game={game}
           territoryView={territoryView}
+          showAgreements={
+            !showFleet && powerContracts && !!game.regionalContracts
+          }
           lineSelection={{
             id: this.state.selectedIntertie?.id ?? null,
             onChange: this.selectIntertie,
@@ -1430,7 +1433,9 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     Interties are unavailable for this grid.
                   </Typography>
                 )}
-                {powerContracts && <PowerAgreements game={game} />}
+                {powerContracts && !game.regionalContracts && (
+                  <PowerAgreements game={game} />
+                )}
                 {showInterties && intertiesAvailable && (
                   <TransmissionPanel
                     game={game}

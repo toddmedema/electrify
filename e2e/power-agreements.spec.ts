@@ -28,7 +28,9 @@ for (const theme of ["light"] as const) {
       page.getByRole("button", { name: "Agreements", exact: true }),
     );
     let line = agreements.locator(".territoryAgreements");
-    const active = line.getByRole("region", { name: "Active", exact: true });
+    const active = line.getByRole("region", {
+      name: /^(Signed agreements|Active)$/,
+    });
     const offers = line.getByRole("region", { name: "Offers", exact: true });
     await expect(
       line.getByRole("heading", { name: "You", exact: true }),
@@ -76,17 +78,22 @@ for (const theme of ["light"] as const) {
     expect(opening!.transmission!.lines.map((line) => line.corridorId)).toEqual(
       ["vt-champlain-regional"],
     );
+    await line.getByRole("button", { name: "Compare offers" }).click();
+    const offerComparison = page.getByRole("dialog", {
+      name: /Compare offers/,
+    });
     for (const product of [
       "Seasonal surplus",
       "Firm supply",
       "Long-term supply",
     ]) {
       await expect(
-        offers.getByRole("button", {
+        offerComparison.getByRole("button", {
           name: "Review Valley Electric: " + product + " agreement",
         }),
       ).toBeVisible();
     }
+    await offerComparison.getByRole("button", { name: "Back" }).click();
     await editSavedGame(page, ({ game }) => {
       // Published saves predate regional interties. Keep checking their replacement offers.
       delete game.regionalContracts;

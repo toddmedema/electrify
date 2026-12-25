@@ -71,7 +71,7 @@ const OPEN_BUILD_PROMPT = {
 };
 const ValleySupplyPrompt = connect(({ game }: AppStateType) => ({
   text: game.regionalContracts
-    ? "Choose Valley Electric’s Long-term supply. You’ll pay for at least 70% of available power each month."
+    ? "Select Compare offers, then review Valley Electric’s Long-term supply. You’ll pay for at least 70% of available power each month."
     : "Choose Valley Electric supply. You’ll pay for at least 70% of available power each month.",
 }))(TutorialPrompt);
 
@@ -407,6 +407,7 @@ export const chapterPrompts: Record<
   },
   "trade.acceptTrade": {
     target: [
+      ".compareIntertieOffers",
       '[aria-label="Review Valley Electric: Long-term supply agreement"]',
       '[aria-label="Review Valley Electric supply agreement"]',
       '[role="dialog"] .MuiDialogActions-root button.MuiButton-contained',

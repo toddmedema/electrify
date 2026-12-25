@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
-import { openAvailableInterties } from "./layout";
+import { openAgreements, openAvailableInterties } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { reviewScreenshot } from "./review-screenshot";
 import { TRANSITION_GRANT_KEY } from "../src/data/CarbonTransition";
@@ -13,11 +13,10 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   test.setTimeout(120000);
   await page.goto("/?scenario=100");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const trade = await openAgreements(page);
+  await expect(trade.getByText(/compare offers when it opens/)).toBeVisible();
+  await expect(trade.locator(".transmissionProject")).toHaveCount(0);
   await openAvailableInterties(page);
-  const trade = page.getByRole("region", { name: "Agreements", exact: true });
-  await expect(
-    trade.getByText("Build an intertie to see offers."),
-  ).toBeVisible();
   await trade
     .getByRole("button", {
       name: "Review purchase of Pacific Northwest intertie",
@@ -50,8 +49,17 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await openAvailableInterties(page);
-  const offers = trade.getByRole("region", { name: "Offers", exact: true });
+  await openAgreements(page);
+  const line = trade.locator(".transmissionLine");
+  await expect(
+    line.getByText("Pacific Northwest", { exact: true }),
+  ).toBeVisible();
+  await line.getByRole("button", { name: "Compare offers" }).click();
+  const offers = page.getByRole("dialog", { name: /Compare offers/ });
+  await expect(offers).toHaveAccessibleName(
+    /Pacific Northwest.*Northern intertie/,
+  );
+  await expectDialogToFit(offers);
   await expect(
     offers.getByRole("article", { name: /Seasonal surplus/ }),
   ).toContainText("Interruptible");
@@ -61,7 +69,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   await offers
     .getByRole("button", { name: /Review .*Firm supply agreement/ })
     .click();
-  const firmReview = page.getByRole("dialog");
+  const firmReview = page.getByRole("dialog", { name: /Review .*Firm supply/ });
   await expect(firmReview).toContainText(
     "Pay for at least 10% of available energy",
   );
@@ -101,15 +109,15 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   ).toHaveLength(1);
   await expect(
     trade
-      .getByRole("region", { name: "Active", exact: true })
+      .getByRole("region", { name: "Signed agreements", exact: true })
       .getByRole("article", { name: /Long-term supply/ }),
   ).toBeVisible();
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await openAvailableInterties(page);
+  await openAgreements(page);
   await expect(
     trade
-      .getByRole("region", { name: "Active", exact: true })
+      .getByRole("region", { name: "Signed agreements", exact: true })
       .getByRole("article", { name: /Long-term supply/ }),
   ).toBeVisible();
 });
