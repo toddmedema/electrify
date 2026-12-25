@@ -210,6 +210,60 @@ describe("CloudSaveSync", () => {
     },
   );
 
+  it("reports failed saves by name and reason and clears recovered errors", async () => {
+    await create("Lake");
+    await create("Hill");
+    cloud.beforeWrite = async (id) => {
+      if (id === "Lake")
+        throw Object.assign(new Error("private"), {
+          code: "permission-denied",
+        });
+    };
+    expect(await sync.sync("alice")).toMatchObject({
+      failed: true,
+      cloudFailures: [
+        {
+          id: "Lake",
+          name: "Lake",
+          reason: expect.stringMatching(/permission/i),
+        },
+      ],
+    });
+    expect(cloud.records.has("Hill")).toBe(true);
+    cloud.beforeWrite = undefined;
+    expect(await sync.sync("alice")).toMatchObject({ failed: false });
+  });
+
+  it("deletes only the confirmed incompatible version and preserves local progress", async () => {
+    await create();
+    await sync.sync("alice");
+    const head = cloud.heads.get("first")!;
+    head.version = "old";
+    head.writerDeviceId = "elsewhere";
+    jest
+      .spyOn(cloud, "read")
+      .mockRejectedValue(new SaveRepositoryError("unsupported", "old"));
+    const result = await sync.sync("alice");
+    expect(result.incompatibleCloudSaves).toMatchObject([
+      { name: "first", version: "old" },
+    ]);
+    await repository.queueBackupDelete(
+      "alice",
+      result.incompatibleCloudSaves![0],
+    );
+    head.version = "changed";
+    const next = await sync.sync("alice");
+    expect(cloud.heads.get("first")?.version).toBe("changed");
+    await repository.queueBackupDelete(
+      "alice",
+      next.incompatibleCloudSaves![0],
+    );
+    const deleted = await sync.sync("alice");
+    expect(deleted.incompatibleCloudSaves).toBeUndefined();
+    expect(cloud.heads.get("first")?.deleted).toBe(true);
+    expect((await repository.read("first")).metadata.name).toBe("first");
+  });
+
   it("retains the clean device copy when a newer cloud version is incompatible", async () => {
     await create();
     await sync.sync("alice");

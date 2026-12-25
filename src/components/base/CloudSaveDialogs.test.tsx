@@ -475,6 +475,25 @@ it("explains retained conflict copies until dismissed", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+it("identifies failed saves and asks before deleting an old backup", async () => {
+  renderWithSaves(<CloudSaveStatus />, {
+    cloudState: "failed",
+    cloudUid: "alice",
+    cloudFailures: [
+      { id: "bad", name: "North", reason: "The backup is incomplete." },
+    ],
+    incompatibleCloudSaves: [
+      { id: "old", name: "South", version: "1", code: "unsupported" },
+    ],
+  });
+  expect(screen.getByText("North")).toBeVisible();
+  expect(screen.getByText("The backup is incomplete.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: /delete.*South/i }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(/South/);
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("South")).toBeVisible();
+});
+
 it("explains older backups without offering an update", () => {
   renderWithSaves(<CloudSaveStatus />, {
     cloudState: "synced",
