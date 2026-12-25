@@ -19,11 +19,16 @@ for (const theme of ["dark"] as const) {
     const first = build.locator(".buildOption").first();
     await first.getByRole("button", { name: /Show .* details/ }).click();
     await expect(first).toContainText("Accounting lifetime");
-    await first.getByRole("button", { name: /Review purchase of/ }).click();
+    await expect(first.getByRole("row", { name: /Fixed cost/ })).toContainText(
+      "/yr",
+    );
+    const available = await openAvailableInterties(page);
+    const trade = available.locator(".transmissionProject").first();
+    await trade.getByRole("button", { name: /Review purchase of/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Loan option");
     await expect(dialog).not.toContainText("Payments start now");
-    await expect(dialog).toContainText("Maintenance");
+    await expect(dialog).toContainText("Estimated upkeep");
     expect(
       await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
@@ -39,10 +44,8 @@ for (const theme of ["dark"] as const) {
     }
     await dialog.getByRole("button", { name: "close", exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    const available = await openAvailableInterties(page);
     // The neighbour's emissions are a metric on the corridor card now, beside its cost and
     // build time, rather than a separate disclosure below the list.
-    const trade = available.locator(".transmissionProject").first();
     await expect(trade.getByText("Emissions", { exact: true })).toBeVisible();
     await expect(trade.getByText(/^[\d,]+\s*\S+\/MWh$/)).toBeVisible();
     await trade.getByRole("button", { name: /^Show .* details$/ }).click();
@@ -58,7 +61,7 @@ for (const theme of ["dark"] as const) {
     ).toBeVisible();
     await expect(
       page.getByText(
-        /scroll to Available Interties to compare costs and capacities/,
+        /select Build an intertie to compare costs and capacities/,
       ),
     ).toBeVisible();
     const sources = page.locator(".manual-sources a");
