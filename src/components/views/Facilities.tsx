@@ -53,6 +53,7 @@ import {
   RetrofitFacilityAction,
   EvidenceRequestType,
   MapWorkspaceView,
+  TransmissionLineOperatingType,
 } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
 import { facilityPermanentlyShutdown } from "../../helpers/Financials";
@@ -791,7 +792,10 @@ interface SelectionState {
   menu: FacilityMenuTarget | null;
   groupDragging: boolean;
   selectionMode: boolean;
-  selectedIntertieId: number | null;
+  selectedIntertie: Pick<
+    TransmissionLineOperatingType,
+    "id" | "corridorId"
+  > | null;
 }
 
 export default class Facilities extends React.Component<Props, SelectionState> {
@@ -801,7 +805,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     menu: null,
     groupDragging: false,
     selectionMode: false,
-    selectedIntertieId: null,
+    selectedIntertie: null,
   };
   private draggedIds: number[] = [];
   private removedFacilityIds = new Set<number>();
@@ -1118,7 +1122,63 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     return this.throttle.due(nextProps.game.date.minute, 4);
   }
 
-  public componentDidUpdate(previous: Props) {
+  // A cancelled line number can be reused. Keep selection through status changes
+  // and refused commands, but never across removal or a different corridor.
+  public static getDerivedStateFromProps(
+    props: Props,
+    { selectedIntertie }: SelectionState,
+  ): Partial<SelectionState> | null {
+    if (
+      selectedIntertie &&
+      !props.game.transmission?.lines.some(
+        (line) =>
+          line.id === selectedIntertie.id &&
+          line.corridorId === selectedIntertie.corridorId,
+      )
+    )
+      return { selectedIntertie: null };
+    return null;
+  }
+
+  public getSnapshotBeforeUpdate(previous: Props) {
+    // The last removal unmounts both the confirmation dialog and its trigger.
+    if (
+      previous.territoryView !== "AGREEMENTS" ||
+      this.props.territoryView !== "AGREEMENTS" ||
+      previous.game.transmission?.lines.length !== 1 ||
+      this.props.game.transmission?.lines.length !== 0
+    )
+      return null;
+    const active = document.activeElement;
+    if (
+      !active?.matches(":focus-visible") ||
+      !(
+        active.closest('[role="dialog"]') ||
+        this.tradeBody.current
+          ?.querySelector(".transmissionFleet")
+          ?.contains(active)
+      )
+    )
+      return null;
+    return previous.game.transmission.lines[0].corridorId;
+  }
+
+  public componentDidUpdate(
+    previous: Props,
+    _state: SelectionState,
+    removedCorridor: string | null,
+  ) {
+    if (removedCorridor && document.activeElement === document.body) {
+      const projects = this.tradeBody.current?.querySelector(
+        ".availableInterties",
+      );
+      const card = projects?.querySelector(
+        `[data-corridor-id="${CSS.escape(removedCorridor)}"]`,
+      );
+      (card ?? projects)
+        ?.querySelector<HTMLButtonElement>("button:enabled[aria-expanded]")
+        ?.focus();
+    }
     if (
       this.props.selectedFacilityId !== previous.selectedFacilityId &&
       this.props.selectedFacilityId !== null &&
@@ -1188,7 +1248,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
 
   private collapseExpandedDetails = () => {
     if (this.props.selectedFacilityId !== null) this.props.onSelect(null);
-    if (this.state.selectedIntertieId !== null) this.selectIntertie(null);
+    if (this.state.selectedIntertie !== null) this.selectIntertie(null);
   };
 
   private dragSensors = fleetDragSensors(this.collapseExpandedDetails);
@@ -1207,8 +1267,16 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     }
   };
 
-  private selectIntertie = (selectedIntertieId: number | null) =>
-    this.setState({ selectedIntertieId });
+  private selectIntertie = (id: number | null) => {
+    const line = this.props.game.transmission?.lines.find(
+      (item) => item.id === id,
+    );
+    this.setState({
+      selectedIntertie: line
+        ? { id: line.id, corridorId: line.corridorId }
+        : null,
+    });
+  };
 
   private startDispatchDrag = () => {
     this.dragging = true;
@@ -1302,7 +1370,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
             !showFleet && powerContracts && !!game.regionalContracts
           }
           lineSelection={{
-            id: this.state.selectedIntertieId,
+            id: this.state.selectedIntertie?.id ?? null,
             onChange: this.selectIntertie,
           }}
           onBuild={onTransmissionBuild}
