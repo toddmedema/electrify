@@ -70,6 +70,47 @@ test("Available Interties clears its heading at full desktop height", async ({
   await expectIntertieHeadingGap(await openAvailableInterties(page));
 });
 
+test("Agreements keeps keyboard focus after cancelling its last intertie @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=100");
+  await page.getByRole("button", { name: "Start game" }).click();
+  const projects = await openAvailableInterties(page);
+  await projects
+    .getByRole("button", {
+      name: "Review purchase of Pacific Northwest intertie",
+    })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Take loan" }).click();
+  await expect(dialog).toHaveCount(0);
+  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  const line = pane.locator(".transmissionLine");
+  await line.getByRole("button", { name: /^Inspect/ }).press("Enter");
+  const cancel = line.getByRole("button", { name: /^Cancel construction/ });
+  await cancel.press("Enter");
+  await dialog.getByRole("button", { name: "Never mind" }).press("Enter");
+  await expect(cancel).toBeFocused();
+  await cancel.press("Enter");
+  await dialog
+    .getByRole("button", { name: "Cancel construction" })
+    .press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  await expect
+    .poll(() =>
+      pane.evaluate((element) => {
+        const active = document.activeElement;
+        return element.contains(active) ? "inside" : active?.tagName;
+      }),
+    )
+    .toBe("inside");
+  const focused = pane.getByRole("button").and(page.locator(":focus"));
+  await expect(focused).toBeVisible();
+  await expect(focused).toBeEnabled();
+});
+
 test("California players can build and understand an intertie @phone @minimum-phone", async ({
   page,
 }, testInfo) => {
