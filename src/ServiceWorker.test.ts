@@ -681,6 +681,31 @@ describe("cacheBuild", () => {
     }
   });
 
+  it("installs a fresh offline build when one Plex subset is unavailable", async () => {
+    const missing = "/fonts/plex/greek.f598dd07.woff2";
+    const sw = buildWorker({ missing });
+    sw.entries.clear();
+    // The real Cache.addAll rejects the whole batch when one request fails.
+    sw.addAll.mockImplementation(async (urls: string[]) => {
+      if (urls.includes(missing)) throw new Error("Greek font unavailable");
+    });
+
+    await expect(Promise.all(sw.install())).resolves.toBeDefined();
+    expect(await sw.entries.get("/")?.text()).toBe(newPage);
+    expect([css, js, chunk].every((path) => sw.entries.has(path))).toBe(true);
+    expect(sw.entries.has("/fonts/plex/latin.e2291e84.woff2")).toBe(true);
+    expect(sw.entries.has(missing)).toBe(false);
+
+    sw.fetch.mockRejectedValueOnce(new Error("offline"));
+    const navigation = sw.request("navigate", "/");
+    expect(await (await navigation.result).text()).toBe(newPage);
+
+    sw.fetch.mockResolvedValueOnce(response(true, "Greek font"));
+    const retry = sw.request("cors", missing);
+    await Promise.all(retry.work);
+    expect(await sw.entries.get(missing)?.text()).toBe("Greek font");
+  });
+
   it("adds the local analytics runtime, fonts and logos on install", async () => {
     const sw = buildWorker();
     await Promise.all(sw.install());
