@@ -1,5 +1,5 @@
 import { completeRenewal } from "../helpers/FacilityRenewal";
-import { recordMeaningfulDecision } from "../helpers/MeaningfulDecisions";
+import { recordProjectCompletion } from "../helpers/MeaningfulDecisions";
 import { desktopSimulationHooks } from "../achievements/SimulationHooks";
 import { completeGasConversion } from "../helpers/GasConversion";
 import {
@@ -37,7 +37,7 @@ export function completeRetrofits(
     } else if (kind === "renewal") {
       completeRenewal(facility, upgrade);
       if (!simulated)
-        recordMeaningfulDecision(state, {
+        recordProjectCompletion(state, {
           lever: `renewal:${facility.id}`,
           label: `Retrofit ${facility.name}`,
           kind: "asset",
