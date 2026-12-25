@@ -63,12 +63,12 @@ shown in Settings. Third-party components and assets retain their own terms.
 These credits identify contributors; they do not grant additional rights to
 reuse their work.
 
-## Inter font
+## IBM Plex Sans
 
-Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex".
 Distributed under the SIL Open Font License 1.1. The complete license is
 included with the font at
-[public/fonts/inter/LICENSE.txt](public/fonts/inter/LICENSE.txt).
+[public/fonts/plex/LICENSE.txt](public/fonts/plex/LICENSE.txt).
 
 ## Weather: Open-Meteo and ERA5
 

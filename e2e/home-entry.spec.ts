@@ -115,12 +115,16 @@ test("a fresh production title defers the game until an action and preserves the
       .getByRole("link"),
   ).toHaveCount(7);
   expect(
-    fonts.some((url) => /InterVariable-latin\.[a-f0-9]+\.woff2$/.test(url)),
+    fonts.some((url) => /\/plex\/latin\.[a-f0-9]+\.woff2$/.test(url)),
   ).toBe(true);
-  expect(fonts.some((url) => /\/InterVariable\.woff2$/.test(url))).toBe(false);
+  expect(
+    fonts.some((url) => /\/plex\/cyrillic\.[a-f0-9]+\.woff2$/.test(url)),
+  ).toBe(false);
   expect(atlasRequests).toEqual([]);
-  await page.evaluate(() => document.fonts.load("16px Inter", "Ж"));
-  expect(fonts.some((url) => /\/InterVariable\.woff2$/.test(url))).toBe(true);
+  await page.evaluate(() => document.fonts.load("16px IBM Plex Sans", "Ж"));
+  expect(
+    fonts.some((url) => /\/plex\/cyrillic\.[a-f0-9]+\.woff2$/.test(url)),
+  ).toBe(true);
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
     release = resolve;

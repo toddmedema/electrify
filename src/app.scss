@@ -22,7 +22,7 @@
     var(--surface-grain);
   --drafting-grid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='none' stroke='%23b7daf7'%3E%3Cpath opacity='.035' d='M0 .5h64M0 16.5h64M0 32.5h64M0 48.5h64M.5 0v64M16.5 0v64M32.5 0v64M48.5 0v64'/%3E%3Cpath opacity='.09' d='M12 16.5h9M16.5 12v9'/%3E%3C/svg%3E");
   --control-size: 2.5rem;
-  --font-family: "Inter", "Segoe UI", Arial, sans-serif;
+  --font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
   // One corner scale for the whole app. Chips, badges and inline marks take sm; buttons, inputs,
   // rows and cards take md (MUI's theme.shape.borderRadius); grouped lists, dialogs and sheets
   // take lg. RepositoryHygiene.test.ts rejects a raw pixel radius anywhere else in this sheet.
@@ -2892,7 +2892,7 @@ $pane_header_height: 48px;
     border-bottom-width: 2px;
     border-radius: var(--radius-sm);
     background: var(--bg-raised);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-family);
     font-size: 0.85em;
     line-height: 1.5;
     text-align: center;

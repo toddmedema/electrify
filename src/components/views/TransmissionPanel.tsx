@@ -76,6 +76,7 @@ import {
 import { purchaseTerms } from "../../helpers/Financials";
 import {
   GameType,
+  MapWorkspaceView,
   BuyingRuleType,
   SellingRuleType,
   TransmissionProjectType,
@@ -390,6 +391,7 @@ export interface TransmissionPanelProps {
   onCancel?: (id: number) => void;
   onPause?: (id: number) => void;
   game: GameType;
+  territoryView?: MapWorkspaceView;
   projectsOnly?: boolean;
   showAgreements?: boolean;
   onBuild: (corridorId: string, financed: boolean) => void;
@@ -492,6 +494,7 @@ export default function TransmissionPanel({
   onSellingRule,
   onCancel,
   onPause,
+  territoryView = "AGREEMENTS",
   projectsOnly = false,
   showAgreements = false,
   lineSelection,
@@ -798,6 +801,7 @@ export default function TransmissionPanel({
                       {!building && <FlowBar fraction={flowFraction} />}
                       <button
                         type="button"
+                        id={`inspect-intertie-${territoryView}-${line.id}-${line.corridorId}`}
                         className="facilityDisclosure"
                         aria-label={`Inspect ${line.name}, ${flowDescription}`}
                         aria-expanded={selectedLine === line.id}

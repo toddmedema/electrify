@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, weatherRequestTest } from "./fixtures";
 import { foregroundContrast } from "./contrast";
-import { openPane, openFleet } from "./layout";
+import { expectSectionHeadings, openPane, openFleet } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
 const theme = "dark";
@@ -26,14 +26,18 @@ test.describe(() => {
     await page.goto("/?scenario=108");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     await expect(page.locator("#buildNav")).toBeVisible();
+    await expect(page.locator("#buildNav")).toHaveCSS(
+      "font-family",
+      /^"IBM Plex Sans"/,
+    );
     // The loading plug can disappear before the game has requested this font weight.
-    await page.evaluate(() => document.fonts.load("600 15px Inter"));
+    await page.evaluate(() => document.fonts.load("600 15px IBM Plex Sans"));
     expect(
-      await page.evaluate(() => document.fonts.check("600 15px Inter")),
+      await page.evaluate(() => document.fonts.check("600 15px IBM Plex Sans")),
     ).toBe(true);
     expect(
       fontRequests.some((url) =>
-        /\/fonts\/inter\/InterVariable(?:-latin\.[a-f0-9]+)?\.woff2$/.test(url),
+        /\/fonts\/plex\/latin\.[a-f0-9]{8}\.woff2$/.test(url),
       ),
     ).toBe(true);
     const origin = new URL(page.url()).origin;
@@ -220,29 +224,7 @@ test("game tools share a section hierarchy and text inset @phone @minimum-phone"
     const pane = page.getByRole("region", { name, exact: true });
     await openPane(pane, page.getByRole("button", { name, exact: true }));
     const headings = pane.locator(selector);
-    await expect(headings.first()).toBeVisible();
-    const readings = await headings.evaluateAll((elements) =>
-      elements.map((heading) => {
-        const title = heading
-          .closest(".gameToolPanel")!
-          .querySelector(".gameToolTitle")!;
-        const style = getComputedStyle(heading);
-        return {
-          size: style.fontSize,
-          weight: style.fontWeight,
-          inset: Math.round(
-            heading.getBoundingClientRect().left +
-              parseFloat(style.paddingLeft) -
-              title.getBoundingClientRect().left,
-          ),
-        };
-      }),
-    );
-    for (const reading of readings) {
-      expect
-        .soft(reading, name)
-        .toEqual({ size: "16px", weight: "600", inset: 0 });
-    }
+    await expectSectionHeadings(headings, name);
   }
 });
 

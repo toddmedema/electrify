@@ -25,13 +25,26 @@ const AUDIO_FILES = [
 const MARKET_DATA = ["/data/FuelPricesRaw.csv", "/data/EconomyRaw.csv"];
 // Create React App's list of the current build's hashed bundles.
 const ASSET_MANIFEST = "/asset-manifest.json";
+// A missing face can use the system font and refill on the next online request.
+const OPTIONAL_ASSETS = [
+  "/analytics.js",
+  "/fonts/plex/plex.css",
+  "/fonts/plex/cyrillic-ext-italic.a2d42695.woff2",
+  "/fonts/plex/cyrillic-ext.7d0037a1.woff2",
+  "/fonts/plex/cyrillic-italic.e71db60f.woff2",
+  "/fonts/plex/cyrillic.9409ee21.woff2",
+  "/fonts/plex/greek-italic.f1fae68d.woff2",
+  "/fonts/plex/greek.f598dd07.woff2",
+  "/fonts/plex/latin-ext-italic.bf44b77c.woff2",
+  "/fonts/plex/latin-ext.d160e209.woff2",
+  "/fonts/plex/latin-italic.4363757d.woff2",
+  "/fonts/plex/latin.e2291e84.woff2",
+  "/fonts/plex/vietnamese-italic.7077db90.woff2",
+  "/fonts/plex/vietnamese.73e7f7b1.woff2",
+];
 // "/" is not listed: cacheBuild() stores it once the bundles it references are safely cached.
 const APP_SHELL = [
   "/manifest.json",
-  "/fonts/inter/inter.css",
-  "/fonts/inter/InterVariable.woff2",
-  "/fonts/inter/InterVariable-latin.f222662c.woff2",
-  "/fonts/inter/InterVariable-Italic.woff2",
   "/images/logo.svg",
   "/images/logo-dark.svg",
   "/images/logo-home.svg",
@@ -306,14 +319,30 @@ async function syncOfflineData(weather) {
   ]);
 }
 
+// Give optional downloads and cache writes a head start without delaying first
+// control indefinitely. The shell and build still have to finish successfully.
+const OPTIONAL_WARMUP_MS = 3000;
+async function warmOptionalAssets() {
+  let timer;
+  const deadline = new Promise((resolve) => {
+    timer = setTimeout(resolve, OPTIONAL_WARMUP_MS);
+  });
+  const warming = caches
+    .open(CACHE_VERSION)
+    .then((cache) =>
+      Promise.allSettled(
+        OPTIONAL_ASSETS.map((url) => fetchAndCache(cache, url)),
+      ),
+    );
+  try {
+    await Promise.race([warming, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 self.addEventListener("install", (event) => {
-  // Analytics is optional: fetching or storing it must not block a playable offline build.
-  event.waitUntil(
-    caches
-      .open(CACHE_VERSION)
-      .then((cache) => fetchAndCache(cache, "/analytics.js"))
-      .catch(() => undefined),
-  );
+  event.waitUntil(warmOptionalAssets().catch(() => undefined));
   event.waitUntil(
     caches
       .open(CACHE_VERSION)

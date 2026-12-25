@@ -92,7 +92,7 @@ export function mountPerfOverlay(): () => void {
     borderRadius: "4px",
     background: "rgba(10, 14, 20, 0.82)",
     color: "#e8edf3",
-    font: "11px/16px ui-monospace, SFMono-Regular, Menlo, monospace",
+    font: "11px/16px var(--font-family)",
     whiteSpace: "pre",
   } as Partial<CSSStyleDeclaration>);
   const summary = document.createElement("div");

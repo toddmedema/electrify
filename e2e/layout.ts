@@ -518,6 +518,32 @@ export async function openFleet(page: Page): Promise<Locator> {
   return fleet;
 }
 
+export async function expectSectionHeadings(headings: Locator, name: string) {
+  await expect(headings.first()).toBeVisible();
+  const readings = await headings.evaluateAll((elements) =>
+    elements.map((heading) => {
+      const title = heading
+        .closest(".gameToolPanel")!
+        .querySelector(".gameToolTitle")!;
+      const style = getComputedStyle(heading);
+      return {
+        size: style.fontSize,
+        weight: style.fontWeight,
+        inset: Math.round(
+          heading.getBoundingClientRect().left +
+            parseFloat(style.paddingLeft) -
+            title.getBoundingClientRect().left,
+        ),
+      };
+    }),
+  );
+  for (const reading of readings) {
+    expect
+      .soft(reading, name)
+      .toEqual({ size: "16px", weight: "600", inset: 0 });
+  }
+}
+
 /**
  * Show a game tool, opening it from the dock when it is closed.
  * Returns whether the nav button was clicked.

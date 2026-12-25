@@ -25,6 +25,9 @@ import { retrofitCost } from "../helpers/Retrofit";
 import { validateGameCommand } from "../multiplayer/Commands";
 import { createGame } from "../testing/Simulator";
 import reducer, {
+  loaded,
+  setSpeed,
+  tick,
   renewFacility,
   resume,
   tickState,
@@ -144,6 +147,66 @@ it("renews equipment once, retains the original site and cannot generate instant
   expect(continued.facilities).toEqual(played.facilities);
   expect(currentTick(continued)!.cash).toBeCloseTo(currentTick(played)!.cash);
   expect(reducer(played, cancelRetrofit(plant.id))).toBe(played);
+});
+
+it("keeps the live clock running through renewal after restoring the last pending tick", () => {
+  const game = scenario();
+  const plant = game.facilities.find((f) => f.peakW === 200e6)!;
+  const quotedCost = retrofitCost(plant, game)!;
+  const paid = reducer(
+    game,
+    renewFacility({ facilityId: plant.id, quotedCost }),
+  );
+  const pending = cloneDeep(paid);
+  for (let i = 1; i < TICKS_PER_MONTH; i++) tickState(pending);
+  const saved = parseSave(JSON.parse(JSON.stringify(serializeSave(pending))))!;
+  const restored = reducer(reducer(undefined, resume(saved.game)), loaded());
+  const running = reducer(restored, setSpeed("NORMAL"));
+  const completion = game.date.minute + MINUTES_PER_MONTH;
+  expect(running.date.minute).toBe(completion - TICK_MINUTES);
+  const canceled = reducer(running, cancelRetrofit(plant.id));
+  expect(currentTick(canceled)!.cash).toBeCloseTo(
+    currentTick(running)!.cash + quotedCost,
+  );
+  expect(reducer(canceled, tick()).date.minute).toBe(completion);
+  expect(
+    canceled.facilities.find((f) => f.id === plant.id)?.renewal,
+  ).toBeUndefined();
+
+  const finished = reducer(running, tick());
+  expect(finished.date.minute).toBe(completion);
+  expect(running.meaningfulDecisions).toEqual(paid.meaningfulDecisions);
+  const renewed = finished.facilities.find((f) => f.id === plant.id)!;
+  expect(renewed.upgradeInProgress).toBeUndefined();
+  expect(renewed.renewal?.minute).toBe(completion);
+  expect(retrofitOutputMultiplier(renewed, completion)).toBe(1);
+  const next = reducer(finished, tick());
+  expect(next.date.minute).toBe(completion + TICK_MINUTES);
+  expect(
+    next.meaningfulDecisions.filter((d) => d.key === `renewal:${plant.id}`),
+  ).toHaveLength(1);
+  tickState(pending);
+  tickState(pending);
+  expect(currentTick(next)!.cash).toBeCloseTo(currentTick(pending)!.cash);
+  expect(next.facilities).toEqual(pending.facilities);
+  // A second renewal updates the existing record in place on a mutable simulation.
+  const earlier = cloneDeep(running);
+  const key = `renewal:${plant.id}`;
+  earlier.meaningfulDecisions.push({
+    key,
+    lever: key,
+    label: `Retrofit ${plant.name}`,
+    kind: "asset",
+    before: "aged",
+    after: "renewed",
+    month: 0,
+  });
+  const frozen = reducer(earlier, setSpeed("FAST"));
+  const repeated = reducer(frozen, tick());
+  expect(frozen.meaningfulDecisions[0].month).toBe(0);
+  expect(repeated.meaningfulDecisions).toEqual([
+    { ...frozen.meaningfulDecisions[0], month: repeated.date.monthsElapsed },
+  ]);
 });
 
 it("reopens pending work before the price index has loaded, as Continue does", () => {
