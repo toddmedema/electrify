@@ -637,7 +637,7 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
 
   return (
     <div className="flexContainer screenCatalog">
-      {!buildGuide && (
+      {!buildGuide && storage.length > 0 && (
         <ConstructionBuildHeader
           capacity={valueLabelFormat(shownSliderTick)}
           capacityLabel={onPickSite ? "Storage capacity" : undefined}

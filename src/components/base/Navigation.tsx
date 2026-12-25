@@ -49,7 +49,11 @@ export interface HeaderToolsProps {
 }
 
 interface HeaderReadouts {
-  event?: { text: string; description: string; onClick: () => void };
+  event?: {
+    text: string;
+    description: string;
+    onClick: (displayedEventKey?: string) => void;
+  };
   warning?: React.ReactNode;
   scenario?: {
     content: React.ReactNode;
@@ -72,6 +76,10 @@ export function HeaderTools({
   const tutorial = useAppSelector(
     ({ game }) =>
       !!getScenario(game.scenarioId, game.customScenario)?.tutorialSteps,
+  );
+  // EventLog acknowledges the focus request, but navigation retains its destination.
+  const displayedEventKey = useAppSelector(({ card }) =>
+    card.storyTarget?.card === "EVENTS" ? card.storyTarget.eventKey : undefined,
   );
   const { unreadEvents, emergency } = useEventStatus();
   const visible = headerTools.filter(
@@ -134,7 +142,11 @@ export function HeaderTools({
                 aria-expanded={open}
                 aria-controls={open ? `tool-${tool.id}` : undefined}
                 data-game-destination={tool.id}
-                onClick={notice ? notice.onClick : () => onToggle(tool.id)}
+                onClick={
+                  notice
+                    ? () => notice.onClick(displayedEventKey)
+                    : () => onToggle(tool.id)
+                }
               >
                 {events ? (
                   <>

@@ -196,6 +196,11 @@ export default function MissionSummary({
     shownRisk &&
     !shownRisk.id.startsWith("event:") &&
     !shownRisk.id.startsWith("active:");
+  const eventsOpen = headerTools?.openTools.includes("EVENTS");
+  const lastOpenedNotice = React.useRef<string>();
+  React.useEffect(() => {
+    if (!eventsOpen) lastOpenedNotice.current = undefined;
+  }, [eventsOpen]);
   // The stable risk identity, not changing tick values, owns the polite announcement.
   // Phones keep the room for the event's name.
   const shortLabel = phone
@@ -253,7 +258,22 @@ export default function MissionSummary({
                   ? {
                       text: shortLabel ?? shownRisk.shortLabel,
                       description: shownRisk.label,
-                      onClick: () => onEvidence?.(shownRisk.target),
+                      onClick: (displayedEventKey) => {
+                        const target = shownRisk.target;
+                        if (
+                          eventsOpen &&
+                          lastOpenedNotice.current === shownRisk.id &&
+                          typeof target === "object" &&
+                          target.card === "EVENTS" &&
+                          target.eventKey !== undefined &&
+                          target.eventKey === displayedEventKey
+                        ) {
+                          headerTools.onToggle("EVENTS");
+                        } else {
+                          lastOpenedNotice.current = shownRisk.id;
+                          onEvidence?.(target);
+                        }
+                      },
                     }
                   : undefined
               }

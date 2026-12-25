@@ -66,31 +66,26 @@ async function upcomingEvent(page: Page) {
   return { status, card, title };
 }
 
-test("repeating an event jump replays the pulse on the same card", async ({
+test("the same event notice closes Events and replays the pulse when reopened @phone @minimum-phone", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.clock.install();
   const { status, card } = await upcomingEvent(page);
+  const calendar = page.getByRole("button", { name: "Events", exact: true });
   await page.evaluate(() => {
+    let starts = 0;
     document.addEventListener("animationstart", ({ target }) => {
       if (target instanceof HTMLElement && target.matches(".eventLogFlash"))
-        target.dataset.starts = String(Number(target.dataset.starts ?? 0) + 1);
+        target.dataset.starts = String(++starts);
     });
   });
   await status.click();
   await expect(card).toBeFocused();
   await expect(card).toHaveAttribute("data-starts", "1");
-  await pauseBrowserClock(page);
-  await card.evaluate((el) =>
-    el.getAnimations().forEach((animation) => animation.finish()),
-  );
-  await status.evaluate((el) => {
-    if (!(el instanceof HTMLElement))
-      throw new Error("Expected an HTML event readout");
-    el.click();
-  });
-  await page.clock.runFor(100);
+  await status.click();
+  await expect(calendar).toHaveAttribute("aria-expanded", "false");
+  await expect(card).toBeHidden();
+  await status.click();
   await expect(card).toBeFocused();
   await expect(card).toHaveAttribute("data-starts", "2");
 });

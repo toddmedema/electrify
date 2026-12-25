@@ -22,6 +22,20 @@ jest.mock(
   () => (props: { children?: React.ReactNode }) => <>{props.children}</>,
 );
 
+it("omits sizing and sorting when there are no storage projects", () => {
+  render(
+    <BuildStorage
+      game={createGame({ scenarioId: 116, seed: 611 })}
+      onBack={jest.fn()}
+      onBuildStorage={jest.fn()}
+      onPickSite={jest.fn()}
+    />,
+  );
+  expect(screen.getByRole("status")).toBeVisible();
+  expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Sort facilities/)).not.toBeInTheDocument();
+});
+
 it("exposes the selected energy capacity on the project picker slider", () => {
   render(
     <BuildStorage

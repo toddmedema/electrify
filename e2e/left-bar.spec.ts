@@ -487,10 +487,28 @@ test("dragging a facility selects a compatible site and waits for confirmation",
 });
 
 test.describe(() => {
+  test("the empty phone Storage catalogue explains availability without sizing or sorting", async ({
+    page,
+  }) => {
+    test.skip(
+      page.viewportSize()!.width >= 900,
+      "The phone catalogue uses tabs",
+    );
+    await startMap(page, theme);
+    const catalogue = await openMapProjectCatalogue(page);
+    await catalogue.getByRole("tab", { name: "Storage", exact: true }).click();
+    const storage = catalogue.getByRole("tabpanel", { name: "Storage" });
+    await expect(storage.getByRole("status")).toContainText(
+      "No storage projects available in 2005",
+    );
+    await expect(storage.getByRole("slider")).toHaveCount(0);
+    await expect(storage.getByLabel(/Sort facilities/)).toHaveCount(0);
+  });
+
   test(`build catalogue preserves previews, sizing and responsive entry points · ${theme}`, async ({
     page,
   }, info) => {
-    const network = await startMap(page, theme);
+    const network = await startMapWithStorage(page, theme);
     const before = (await readSavedGame(page))!;
     const rail = network.getByRole("complementary", {
       name: "Build facilities",

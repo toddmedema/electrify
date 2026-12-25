@@ -213,11 +213,16 @@ export default function DifficultyPicker({
               }}
             >
               {lockReason(d) ? (
-                <AppIcon
-                  glyph={LockIcon}
-                  aria-hidden="true"
-                  sx={{ fontSize: 14 }}
-                />
+                <>
+                  <span className="difficultyLockedLabel">
+                    {DIFFICULTY_LABELS[d]}
+                  </span>
+                  <AppIcon
+                    glyph={LockIcon}
+                    aria-hidden="true"
+                    sx={{ fontSize: 14 }}
+                  />
+                </>
               ) : (
                 DIFFICULTY_LABELS[d]
               )}

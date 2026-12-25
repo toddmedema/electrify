@@ -628,6 +628,8 @@ it("focuses every explicit activation, including another tile with the same head
 
 it("opens the shared catalogue from the compact inspector and switches between generators and storage", async () => {
   const game = ready();
+  // Burlington has no storage options in its opening year.
+  game.date.year = 2025;
   const tile = freeTile(game);
   show(game);
   inspect(tile.id);
