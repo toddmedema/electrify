@@ -3,6 +3,7 @@ import type { Locator } from "@playwright/test";
 import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
 import {
+  expectSectionHeadings,
   openAvailableInterties,
   openBuild,
   openPane,
@@ -34,6 +35,32 @@ async function expectIntertieHeadingGap(projects: Locator) {
   expect(headingGap).toBeLessThanOrEqual(cardGap + 1);
 }
 
+test("Agreements keeps the Interties heading aligned and restores Inspect on keyboard reopen @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=111");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  await openPane(
+    pane,
+    page.getByRole("button", { name: "Agreements", exact: true }),
+  );
+  const heading = pane
+    .locator(".transmissionFleet .facilitySectionLabel")
+    .and(pane.getByRole("heading", { name: /^Interties/ }));
+  await expect(heading).toBeVisible();
+  await expectSectionHeadings(heading, "Interties");
+
+  const inspect = pane
+    .locator('[data-corridor-id="california-north"]')
+    .getByRole("button", { name: /^Inspect / });
+  await inspect.focus();
+  await page.keyboard.press("Escape");
+  await expect(pane).toBeHidden();
+  await page.keyboard.press("t");
+  await expect(inspect).toBeFocused();
+});
+
 test("Available Interties clears its heading at full desktop height", async ({
   page,
 }) => {
@@ -42,6 +69,68 @@ test("Available Interties clears its heading at full desktop height", async ({
   await page.getByRole("button", { name: "Start game" }).click();
   await expectIntertieHeadingGap(await openAvailableInterties(page));
 });
+
+for (const motion of [undefined, "reduce", "no-preference"] as const) {
+  const remaining = motion ? 1 : 0;
+  const target = remaining
+    ? `one of two interties (${motion})`
+    : "its last intertie";
+  test(`Agreements keeps keyboard focus after cancelling ${target} @phone @minimum-phone`, async ({
+    page,
+  }) => {
+    if (motion) await page.emulateMedia({ reducedMotion: motion });
+    await page.goto("/?scenario=100");
+    await page.getByRole("button", { name: "Start game" }).click();
+    const projects = await openAvailableInterties(page);
+    await projects
+      .getByRole("button", {
+        name: "Review purchase of Pacific Northwest intertie",
+      })
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Take loan" }).click();
+    await expect(dialog).toHaveCount(0);
+    const pane = page.getByRole("region", { name: "Agreements", exact: true });
+    if (remaining) {
+      await openAvailableInterties(page);
+      await projects
+        .getByTestId("transmission-project-california-south")
+        .getByRole("button", { name: /Review purchase/ })
+        .click();
+      await dialog.getByRole("button", { name: "Take loan" }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    const lines = pane.locator(".transmissionLine");
+    await expect(lines).toHaveCount(remaining + 1);
+    const line = pane.locator(
+      '.transmissionLine[data-corridor-id="california-north"]',
+    );
+    await line.getByRole("button", { name: /^Inspect/ }).press("Enter");
+    const cancel = line.getByRole("button", { name: /^Cancel construction/ });
+    await cancel.press("Enter");
+    await dialog.getByRole("button", { name: "Never mind" }).press("Enter");
+    await expect(cancel).toBeFocused();
+    await cancel.press("Enter");
+    await dialog
+      .getByRole("button", { name: "Cancel construction" })
+      .press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(line).toHaveCount(0);
+    await expect(lines).toHaveCount(remaining);
+    await expect
+      .poll(() =>
+        pane.evaluate((element) => {
+          const active = document.activeElement;
+          return element.contains(active) ? "inside" : active?.tagName;
+        }),
+      )
+      .toBe("inside");
+    const focused = pane.getByRole("button").and(page.locator(":focus"));
+    await expect(focused).toBeVisible();
+    await expect(focused).toBeEnabled();
+  });
+}
 
 test("California players can build and understand an intertie @phone @minimum-phone", async ({
   page,
@@ -131,15 +220,44 @@ test("California players can build and understand an intertie @phone @minimum-ph
   ).toBeVisible();
   await expect(projects).toBeVisible();
   await expect(northernProject).toHaveCount(0);
+  await expect(
+    projects.getByRole("button", { name: "Build an intertie" }),
+  ).toHaveAttribute("aria-expanded", "false");
+  const agreements = page.getByRole("region", {
+    name: "Agreements",
+    exact: true,
+  });
+  const project = agreements.locator(".transmissionLine");
+  await expect(project).toContainText("Building 0% · 18 months left");
+  await expect(
+    project.getByRole("button", { name: "Compare offers" }),
+  ).toHaveCount(0);
+  const construction = await project.locator(".facilityText").innerText();
+  for (const name of ["Buying", "Selling"]) {
+    const field = agreements.getByRole("combobox", { name, exact: true });
+    const lines = await field.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    });
+    expect(lines, name).toBe(1);
+  }
+  await project.getByRole("button", { name: /^Inspect/ }).click();
+  await expect(
+    project.getByRole("button", { name: /^Cancel construction/ }),
+  ).toBeVisible();
   await openFleet(page);
   await expect(
-    facilities.locator("#your-interties-title", { hasText: "Interties" }),
+    facilities.getByRole("heading", { name: /^Interties/ }),
   ).toBeVisible();
   await expect(
     facilities.getByText(/Building \d+% · \d+ months? left/),
   ).toBeVisible();
   await expect(facilities.locator(".tradingControls")).toHaveCount(1);
   const line = facilities.locator(".transmissionLine").first();
+  await expect(line.locator(".facilityText")).toHaveText(construction, {
+    useInnerText: true,
+  });
   await expect(line.getByRole("button", { name: /^Reorder/ })).toHaveCount(0);
   const inspectLine = line.getByRole("button", { name: /^Inspect/ });
   await inspectLine.click();

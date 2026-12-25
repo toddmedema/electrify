@@ -43,6 +43,7 @@ import { marketUtility } from "../../helpers/UtilityMarket";
 import {
   agreementMarketFor,
   regionalContractEndMinute,
+  regionalContractLine,
   REGIONAL_CONTRACT_PRODUCTS,
   type RegionalContractProduct,
 } from "../../helpers/RegionalPowerContracts";
@@ -296,7 +297,7 @@ function ActiveAgreementDetails({
   );
 }
 
-function noOffersMessage(game: GameType) {
+function noOffersMessage(game: GameType, line?: TransmissionLineOperatingType) {
   if (!game.regionalContracts) return "Check back later for new offers.";
   // With no quote available now, a new offer starts next month at the earliest.
   if (
@@ -304,12 +305,7 @@ function noOffersMessage(game: GameType) {
     12 * MINUTES_PER_MONTH
   )
     return "New agreements need at least a year from their start date.";
-  const lines = game.transmission?.lines ?? [];
-  if (!lines.length) return "Build an intertie to see offers.";
-  if (lines.every((line) => line.yearsToBuildLeft > 0))
-    return "Check for offers when your next intertie opens.";
-  if (!lines.some((line) => line.yearsToBuildLeft <= 0 && !line.paused))
-    return "Resume an intertie in Fleet to check for offers.";
+  if (line?.paused) return "Resume this intertie to check for offers.";
   return "Check back later for new offers.";
 }
 
@@ -326,6 +322,7 @@ export default function PowerAgreements({
   const rate = (value: number) =>
     Number.isFinite(value) ? `${formatMoneyFull(value)}/MWh` : "Unavailable";
   const dispatch = useAppDispatch();
+  const [comparing, setComparing] = React.useState(false);
   const [review, setReview] = React.useState<AgreementQuote>();
   const [historyId, setHistoryId] = React.useState<string>();
   const [forecastCommitted, setForecastCommitted] = React.useState(true);
@@ -334,15 +331,31 @@ export default function PowerAgreements({
   const market = agreementMarketFor(game);
   const corridorUtility =
     line && inheritedUtilityForCorridor(game, line.corridorId);
-  const utilities = line
-    ? corridorUtility
-      ? [corridorUtility]
-      : []
-    : (market ? agreementUtilities(market) : []).filter((id) =>
-        utilityOwnedAt(game, id, game.date.minute),
-      );
+  const regionalLine = game.regionalContracts ? line : undefined;
+  // Acquired utilities can carry supply contracts without a physical intertie.
+  // Completed regional rows own their records and offers. The portfolio only
+  // fills the gaps, including expired terms from those suppliers.
+  const recordsOnly = !!game.regionalContracts && !line;
+  const supplier =
+    regionalLine && adjacentMarketForCorridor(regionalLine.corridorId)?.name;
+  const utilities =
+    line && !regionalLine
+      ? corridorUtility
+        ? [corridorUtility]
+        : []
+      : (market ? agreementUtilities(market) : []).filter((id) =>
+          utilityOwnedAt(game, id, game.date.minute),
+        );
   const sources = utilities.flatMap((utility) =>
-    connectionAgreements(game, utility).map((source) => ({ source, utility })),
+    connectionAgreements(game, utility)
+      .filter((source) => {
+        if (!game.regionalContracts || !market) return true;
+        const corridor = agreementCorridorId(market, source.id, utility);
+        return regionalLine
+          ? corridor === regionalLine.corridorId
+          : !regionalContractLine(game, corridor);
+      })
+      .map((source) => ({ source, utility })),
   );
   const active = sources.filter(
     ({ source }) => game.date.minute < source.endMinute,
@@ -350,11 +363,19 @@ export default function PowerAgreements({
   const expired = sources.filter(
     ({ source }) => game.date.minute >= source.endMinute,
   );
-  const offers = (market?.agreementBlocks ?? []).flatMap((block) => {
-    if (!utilities.includes(block.utilityId)) return [];
-    const quote = powerAgreementQuote(game, block.id);
-    return quote ? [quote] : [];
-  });
+  const offers = (recordsOnly ? [] : (market?.agreementBlocks ?? [])).flatMap(
+    (block) => {
+      if (regionalLine && block.corridorId !== regionalLine.corridorId)
+        return [];
+      if (!utilities.includes(block.utilityId)) return [];
+      const quote = powerAgreementQuote(game, block.id);
+      return quote ? [quote] : [];
+    },
+  );
+  const renewal =
+    regionalLine &&
+    offers.length === 1 &&
+    active.some(({ source }) => source.id.startsWith(`${offers[0].id}:`));
   const branding = gameUtilityBranding(game);
   const selling = review?.direction === "sell";
   const offerUnavailable =
@@ -372,9 +393,11 @@ export default function PowerAgreements({
     const action =
       quote.direction === "sell"
         ? "sale"
-        : isReplacement(quote)
-          ? "replacement"
-          : "agreement";
+        : renewal
+          ? "renewal"
+          : isReplacement(quote)
+            ? "replacement"
+            : "agreement";
     return `Review ${quote.name} ${action}${territory ? ` for ${territory}` : ""}`;
   };
   function isReplacement(quote: AgreementQuote) {
@@ -403,7 +426,7 @@ export default function PowerAgreements({
   const portfolio = React.useRef<HTMLElement | null>(null);
   const sectionId = React.useId();
   const token = `power-agreement:${line?.id ?? "portfolio"}`;
-  const reviewing = !!review;
+  const reviewing = comparing || !!review;
   React.useEffect(() => {
     if (!reviewing && !historyId) return;
     dispatch(openPolicyDecision(token));
@@ -411,7 +434,8 @@ export default function PowerAgreements({
       dispatch(closePolicyDecision(token));
     };
   }, [dispatch, token, reviewing, historyId]);
-  if (!market || utilities.length === 0) return null;
+  if (!market || utilities.length === 0 || (recordsOnly && !sources.length))
+    return null;
   const now = currentTick(game);
   const marketContext = intertieContextForGame(game);
   const marketPriceFor = (sourceId: string, utility: UtilityId) =>
@@ -443,9 +467,15 @@ export default function PowerAgreements({
     }
   };
   const close = () => {
+    setComparing(false);
     setReview(undefined);
     setHistoryId(undefined);
     setAcceptanceError(undefined);
+  };
+  const startReview = (quote: AgreementQuote) => {
+    setForecastCommitted(true);
+    setAcceptanceError(undefined);
+    setReview(quote);
   };
   const avatarFor = (id: string) => (
     <Avatar className="powerAgreementAvatar">
@@ -464,166 +494,209 @@ export default function PowerAgreements({
       aria-label="Power agreements"
       className="powerAgreements"
     >
-      <section
-        className="powerAgreementSection"
-        aria-labelledby={`${sectionId}-active`}
-      >
-        <Typography
-          component="h3"
-          variant="subtitle2"
-          id={`${sectionId}-active`}
+      {(!game.regionalContracts || active.length > 0) && (
+        <section
+          className="powerAgreementSection"
+          aria-label={regionalLine ? "Signed agreements" : undefined}
+          aria-labelledby={regionalLine ? undefined : `${sectionId}-active`}
         >
-          Active
-        </Typography>
-        <div className="powerAgreementCards">
-          {active.map(({ source, utility }) => {
-            const capacityW = source.nominalW * source.deliverability;
-            const marketPrice = marketPriceFor(source.id, utility);
-            const account = accountFor(source.id);
-            const startsLater = source.startMinute > game.date.minute;
-            const reduction =
-              source.reductionYear !== undefined &&
-              game.date.minute <
-                agreementYearMinute(market, source.reductionYear) &&
-              (source.reducedNominalW ?? 0) > 0
-                ? {
-                    year: source.reductionYear,
-                    capacityW: source.reducedNominalW! * source.deliverability,
+          {!regionalLine && (
+            <Typography
+              component="h3"
+              variant="subtitle2"
+              id={`${sectionId}-active`}
+            >
+              Active
+            </Typography>
+          )}
+          <div className="powerAgreementCards">
+            {active.map(({ source, utility }) => {
+              const capacityW = source.nominalW * source.deliverability;
+              const marketPrice = marketPriceFor(source.id, utility);
+              const account = accountFor(source.id);
+              const startsLater = source.startMinute > game.date.minute;
+              const reduction =
+                source.reductionYear !== undefined &&
+                game.date.minute <
+                  agreementYearMinute(market, source.reductionYear) &&
+                (source.reducedNominalW ?? 0) > 0
+                  ? {
+                      year: source.reductionYear,
+                      capacityW:
+                        source.reducedNominalW! * source.deliverability,
+                    }
+                  : undefined;
+              return (
+                <BuildOptionCard
+                  key={source.id}
+                  name={source.name}
+                  component="article"
+                  titleComponent="h4"
+                  className="powerAgreement"
+                  avatar={avatarFor(source.id)}
+                  detailsInHeader
+                  context={[
+                    territoryContext(utility),
+                    source.product &&
+                      game.transmission?.lines.find(
+                        (line) =>
+                          line.corridorId ===
+                          agreementCorridorId(market, source.id, utility),
+                      )?.paused &&
+                      "Intertie paused",
+                    startsLater &&
+                      `Starts ${agreementDate(source.startMinute, false, game.startingYear)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  summary={
+                    reduction && (
+                      <Typography
+                        className="powerAgreementReduction"
+                        variant="body2"
+                        color="warning.main"
+                      >
+                        {formatWatts(capacityW)} →{" "}
+                        {formatWatts(reduction.capacityW)} on 1 Jan{" "}
+                        {reduction.year}
+                      </Typography>
+                    )
                   }
-                : undefined;
-            return (
+                  metrics={
+                    <AgreementMetrics
+                      capacityW={capacityW}
+                      startingYear={game.startingYear}
+                      product={source.product}
+                      price={rate(source.priceToday)}
+                      endMinute={source.endMinute}
+                      minimumMWh={source.minimumMWhPerMonth}
+                      selling={source.direction === "sell"}
+                    />
+                  }
+                  details={
+                    <ActiveAgreementDetails
+                      source={source}
+                      marketPrice={marketPrice}
+                      rate={rate}
+                      money={formatMoneyFull}
+                      account={account}
+                      startingYear={game.startingYear}
+                    />
+                  }
+                />
+              );
+            })}
+            {!active.length && (
+              <Typography color="textSecondary" variant="body2">
+                {offers.length
+                  ? "Review an offer below to start an agreement."
+                  : "No active agreements."}
+              </Typography>
+            )}
+          </div>
+        </section>
+      )}
+      {regionalLine ? (
+        offers.length > 0 ? (
+          <div className="intertieOffer">
+            <div>
+              <Typography
+                variant="body2"
+                sx={{ fontWeight: "var(--font-weight-emphasis)" }}
+              >
+                {supplier}
+              </Typography>
+              <Typography variant="body2" color="textSecondary">
+                {renewal
+                  ? "Renewal available"
+                  : offers.length === 1
+                    ? "1 offer"
+                    : `${offers.length} offers`}
+              </Typography>
+            </div>
+            <Button
+              variant="outlined"
+              className="compareIntertieOffers"
+              onClick={(event) => {
+                restore.current = event.currentTarget;
+                if (renewal) startReview(offers[0]);
+                else setComparing(true);
+              }}
+            >
+              {renewal ? "Review renewal" : "Compare offers"}
+            </Button>
+          </div>
+        ) : (
+          !active.length && (
+            <Typography variant="body2" color="textSecondary">
+              {noOffersMessage(game, regionalLine)}
+            </Typography>
+          )
+        )
+      ) : recordsOnly ? null : (
+        <section
+          className="powerAgreementSection"
+          aria-labelledby={`${sectionId}-offers`}
+        >
+          <Typography
+            component="h3"
+            variant="subtitle2"
+            id={`${sectionId}-offers`}
+          >
+            Offers
+          </Typography>
+          <div className="powerAgreementCards">
+            {offers.map((quote) => (
               <BuildOptionCard
-                key={source.id}
-                name={source.name}
+                key={quote.id}
+                name={quote.name}
                 component="article"
                 titleComponent="h4"
                 className="powerAgreement"
-                avatar={avatarFor(source.id)}
-                detailsInHeader
+                avatar={avatarFor(quote.id)}
                 context={[
-                  territoryContext(utility),
-                  source.product &&
-                    game.transmission?.lines.find(
-                      (line) =>
-                        line.corridorId ===
-                        agreementCorridorId(market, source.id, utility),
-                    )?.paused &&
-                    "Intertie paused",
-                  startsLater &&
-                    `Starts ${agreementDate(source.startMinute, false, game.startingYear)}`,
+                  territoryContext(quote.utilityId),
+                  quote.product &&
+                    (quote.product === "seasonal"
+                      ? "Interruptible backup"
+                      : quote.product === "firm"
+                        ? "Backup for shortages"
+                        : "Used before dispatchable plants"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
-                summary={
-                  reduction && (
-                    <Typography
-                      className="powerAgreementReduction"
-                      variant="body2"
-                      color="warning.main"
-                    >
-                      {formatWatts(capacityW)} →{" "}
-                      {formatWatts(reduction.capacityW)} on 1 Jan{" "}
-                      {reduction.year}
-                    </Typography>
-                  )
-                }
                 metrics={
                   <AgreementMetrics
-                    capacityW={capacityW}
+                    capacityW={quote.deliverableW}
+                    termYears={quote.product ? quote.durationYears : undefined}
                     startingYear={game.startingYear}
-                    product={source.product}
-                    price={rate(source.priceToday)}
-                    endMinute={source.endMinute}
-                    minimumMWh={source.minimumMWhPerMonth}
-                    selling={source.direction === "sell"}
+                    product={quote.product}
+                    price={rate(quote.priceToday)}
+                    startMinute={quote.receipt.startMinute}
+                    endMinute={quote.receipt.endMinute}
+                    minimumMWh={quote.minimumMWhPerMonth}
+                    selling={quote.direction === "sell"}
                   />
                 }
-                details={
-                  <ActiveAgreementDetails
-                    source={source}
-                    marketPrice={marketPrice}
-                    rate={rate}
-                    money={formatMoneyFull}
-                    account={account}
-                    startingYear={game.startingYear}
-                  />
-                }
+                review={{
+                  ariaLabel: reviewTitle(quote),
+                  disabled: false,
+                  hideBuyIcon: quote.direction === "sell",
+                  onClick: (event) => {
+                    restore.current = event.currentTarget;
+                    startReview(quote);
+                  },
+                }}
               />
-            );
-          })}
-          {!active.length && (
-            <Typography color="textSecondary" variant="body2">
-              {offers.length
-                ? "Review an offer below to start an agreement."
-                : "No active agreements."}
-            </Typography>
-          )}
-        </div>
-      </section>
-      <section
-        className="powerAgreementSection"
-        aria-labelledby={`${sectionId}-offers`}
-      >
-        <Typography
-          component="h3"
-          variant="subtitle2"
-          id={`${sectionId}-offers`}
-        >
-          Offers
-        </Typography>
-        <div className="powerAgreementCards">
-          {offers.map((quote) => (
-            <BuildOptionCard
-              key={quote.id}
-              name={quote.name}
-              component="article"
-              titleComponent="h4"
-              className="powerAgreement"
-              avatar={avatarFor(quote.id)}
-              context={[
-                territoryContext(quote.utilityId),
-                quote.product &&
-                  (quote.product === "seasonal"
-                    ? "Interruptible backup"
-                    : quote.product === "firm"
-                      ? "Backup for shortages"
-                      : "Used before dispatchable plants"),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              metrics={
-                <AgreementMetrics
-                  capacityW={quote.deliverableW}
-                  termYears={quote.product ? quote.durationYears : undefined}
-                  startingYear={game.startingYear}
-                  product={quote.product}
-                  price={rate(quote.priceToday)}
-                  startMinute={quote.receipt.startMinute}
-                  endMinute={quote.receipt.endMinute}
-                  minimumMWh={quote.minimumMWhPerMonth}
-                  selling={quote.direction === "sell"}
-                />
-              }
-              review={{
-                ariaLabel: reviewTitle(quote),
-                disabled: false,
-                hideBuyIcon: quote.direction === "sell",
-                onClick: (event) => {
-                  restore.current = event.currentTarget;
-                  setForecastCommitted(true);
-                  setAcceptanceError(undefined);
-                  setReview(quote);
-                },
-              }}
-            />
-          ))}
-          {!offers.length && (
-            <Typography color="textSecondary" variant="body2">
-              {noOffersMessage(game)}
-            </Typography>
-          )}
-        </div>
-      </section>
+            ))}
+            {!offers.length && (
+              <Typography color="textSecondary" variant="body2">
+                {noOffersMessage(game)}
+              </Typography>
+            )}
+          </div>
+        </section>
+      )}
       {expired.length > 0 && (
         <details className="powerAgreementHistory">
           <summary>History</summary>
@@ -661,6 +734,83 @@ export default function PowerAgreements({
           </div>
         </details>
       )}
+      {regionalLine && comparing && !review && (
+        <DecisionDialog
+          open
+          fullWidth
+          maxWidth="md"
+          closable
+          title={
+            <>
+              Compare offers
+              <Typography
+                component="span"
+                sx={{ display: "block" }}
+                variant="body2"
+                color="textSecondary"
+              >
+                {[supplier, regionalLine.name].filter(Boolean).join(" · ")}
+              </Typography>
+            </>
+          }
+          onClose={close}
+          actions={<Button onClick={close}>Back</Button>}
+        >
+          {offers.length ? (
+            <div className="intertieComparison">
+              {offers.map((quote) => {
+                const product = REGIONAL_CONTRACT_PRODUCTS[quote.product!];
+                return (
+                  <article key={quote.id} aria-label={quote.name}>
+                    <header>
+                      {avatarFor(quote.id)}
+                      <h3>{product.name}</h3>
+                    </header>
+                    <p>
+                      {quote.product === "seasonal"
+                        ? "Interruptible backup"
+                        : quote.product === "firm"
+                          ? "Firm backup for shortages"
+                          : "Firm supply before dispatchable plants"}
+                    </p>
+                    <dl>
+                      <div>
+                        <dt>Price</dt>
+                        <dd>{rate(quote.priceToday)}</dd>
+                      </div>
+                      <div>
+                        <dt>Buy up to</dt>
+                        <dd>{formatWatts(quote.deliverableW)}</dd>
+                      </div>
+                      <div>
+                        <dt>Monthly minimum</dt>
+                        <dd>
+                          {product.minimumFraction
+                            ? `${product.minimumFraction * 100}% of supply`
+                            : "None"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Term</dt>
+                        <dd>{years(quote.durationYears)}</dd>
+                      </div>
+                    </dl>
+                    <Button
+                      variant="outlined"
+                      aria-label={reviewTitle(quote)}
+                      onClick={() => startReview(quote)}
+                    >
+                      Review
+                    </Button>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <Typography>{noOffersMessage(game, regionalLine)}</Typography>
+          )}
+        </DecisionDialog>
+      )}
       <DecisionDialog
         open={!!review || !!history}
         fullWidth
@@ -677,6 +827,7 @@ export default function PowerAgreements({
         onClose={close}
         disableRestoreFocus
         onExited={() => {
+          if (comparing) return;
           const target = restore.current?.isConnected
             ? restore.current
             : portfolio.current;
@@ -684,7 +835,10 @@ export default function PowerAgreements({
         }}
         actions={
           <>
-            <Button onClick={close} disabled={accepting}>
+            <Button
+              onClick={comparing ? () => setReview(undefined) : close}
+              disabled={accepting}
+            >
               Back
             </Button>
             {review && (
@@ -729,9 +883,11 @@ export default function PowerAgreements({
                       );
                     restore.current =
                       (line &&
-                        document.getElementById(
-                          `intertie-disclosure-${line.id}`,
-                        )) ||
+                        portfolio.current
+                          ?.closest(".transmissionLine")
+                          ?.querySelector<HTMLButtonElement>(
+                            ".facilityDisclosure",
+                          )) ||
                       portfolio.current;
                     close();
                     dispatch(

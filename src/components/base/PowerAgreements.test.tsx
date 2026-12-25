@@ -551,28 +551,61 @@ function showRegionalOffers(game: GameType) {
         },
       })}
     >
-      <PowerAgreements game={game} />
+      <PowerAgreements game={game} line={game.transmission!.lines[0]} />
     </Provider>,
   );
 }
 
-it("waits for the existing intertie instead of suggesting a second build", () => {
+function compareOffers() {
+  fireEvent.click(screen.getByRole("button", { name: "Compare offers" }));
+}
+
+it("only compares offers for the selected intertie", () => {
   const game = regionalFixture(60);
-  game.transmission!.lines[0].yearsToBuildLeft = 1;
+  game.transmission!.lines.push({
+    ...game.transmission!.lines[0],
+    id: 2,
+    corridorId: "california-south",
+  });
+  expect(
+    powerAgreementQuote(game, "regional:california-south:firm"),
+  ).toBeDefined();
   showRegionalOffers(game);
-  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
-    /when.*intertie opens/i,
-  );
-  expect(screen.queryByText(/review an offer/i)).not.toBeInTheDocument();
+  expect(screen.getByText("3 offers")).toBeVisible();
+  compareOffers();
+  expect(
+    screen.queryByRole("button", { name: /Review Desert Southwest/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /Review Pacific Northwest: Firm/ }),
+  ).toBeVisible();
 });
 
-it("points to Fleet when the only intertie is paused", () => {
+it("keeps a signed term visible while reviewing its non-overlapping renewal", () => {
+  const game = regionalFixture(60);
+  const block = "regional:california-north:firm";
+  const signed = powerAgreementQuote(game, block)!;
+  game.transmission!.acceptedAgreements = [signed.receipt];
+  expect(powerAgreementQuote(game, block)?.receipt.startMinute).toBe(
+    signed.receipt.endMinute,
+  );
+  showRegionalOffers(game);
+  const agreements = screen.getByRole("region", { name: "Signed agreements" });
+  expect(agreements).toHaveTextContent("Firm supply");
+  expect(agreements).toHaveTextContent("Starts");
+  fireEvent.click(screen.getByRole("button", { name: "Review renewal" }));
+  expect(
+    screen.getByRole("dialog", { name: /Firm supply renewal/ }),
+  ).toBeVisible();
+});
+
+it("explains how to resume offers when the only intertie is paused", () => {
   const game = regionalFixture(60);
   game.transmission!.lines[0].paused = true;
   showRegionalOffers(game);
-  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
-    /resume an intertie in Fleet/i,
-  );
+  expect(
+    screen.getByRole("region", { name: "Power agreements" }),
+  ).toHaveTextContent(/resume this intertie to check for offers/i);
 });
 
 it.each([6, 12])(
@@ -583,9 +616,9 @@ it.each([6, 12])(
       powerAgreementQuote(game, "regional:california-north:firm"),
     ).toBeUndefined();
     showRegionalOffers(game);
-    expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
-      /at least a year/i,
-    );
+    expect(
+      screen.getByRole("region", { name: "Power agreements" }),
+    ).toHaveTextContent(/at least a year/i);
   },
 );
 
@@ -596,6 +629,7 @@ it("still offers a year of supply starting next month with 13 months left", () =
       .startMinute,
   ).toBe(game.date.minute + MINUTES_PER_MONTH);
   showRegionalOffers(game);
+  compareOffers();
   expect(
     screen.getByRole("button", {
       name: "Review Pacific Northwest: Firm supply agreement",
@@ -605,9 +639,10 @@ it("still offers a year of supply starting next month with 13 months left", () =
 
 it("shows the share players must pay for before opening a regional offer", () => {
   showRegionalOffers(regionalFixture(60));
-  expect(screen.getByRole("region", { name: "Active" })).toHaveTextContent(
-    /review an offer/i,
-  );
+  expect(
+    screen.queryByRole("region", { name: "Active" }),
+  ).not.toBeInTheDocument();
+  compareOffers();
   for (const [name, minimum] of [
     ["Seasonal surplus", "None"],
     ["Firm supply", "10%"],
@@ -620,6 +655,7 @@ it("shows the share players must pay for before opening a regional offer", () =>
 
 function reviewRegional(product: string, monthsLeft: number) {
   showRegionalOffers(regionalFixture(monthsLeft));
+  compareOffers();
   fireEvent.click(
     screen.getByRole("button", {
       name: `Review Pacific Northwest: ${product} agreement`,

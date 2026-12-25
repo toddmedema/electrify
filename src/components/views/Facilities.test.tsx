@@ -13,9 +13,14 @@ import userEvent from "@testing-library/user-event";
 import * as React from "react";
 import { Provider } from "react-redux";
 import cloneDeep from "lodash.clonedeep";
-import { MINUTES_PER_MONTH, getTimeFromTimeline } from "../../helpers/DateTime";
+import {
+  getDateFromMinute,
+  MINUTES_PER_MONTH,
+  getTimeFromTimeline,
+} from "../../helpers/DateTime";
 import gameReducer, {
   buildTransmissionLine,
+  cancelTransmissionLine,
   tickState,
 } from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
@@ -28,6 +33,7 @@ import {
 } from "../../Types";
 import Facilities from "./Facilities";
 import { FleetMapCueProvider, useFleetMapCue } from "../base/FleetMapCue";
+import { rememberToolInput, useToolFocusMemory } from "../base/GameToolMemory";
 import TransmissionPanel from "./TransmissionPanel";
 import TerritoryNetwork from "./TerritoryNetwork";
 import { CurrencyContext } from "../base/CurrencyContext";
@@ -42,7 +48,10 @@ import {
 import { formatMoneyConcise, formatPurchasePrice } from "../../helpers/Format";
 import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../../Constants";
 import { modScenario } from "../../mods/ModScenario";
-import { expandFacility } from "../../reducers/GameActions";
+import { borderingGame } from "../../testing/AcquisitionFixtures";
+import { acquisitionQuote, ownedUtility } from "../../helpers/Expansion";
+import { connectionAgreements } from "../../helpers/PowerAgreements";
+import { acquireUtility, expandFacility } from "../../reducers/GameActions";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
@@ -141,6 +150,7 @@ function playedGame(ticks: number): GameType {
 }
 
 interface Handlers {
+  onTransmissionCancel: jest.Mock;
   onBuyingRule: jest.Mock;
   onSellingRule: jest.Mock;
   onTogglePause: jest.Mock;
@@ -189,6 +199,7 @@ function renderFacilities(
   rerenderGame: (game: GameType, arrivingFacilityId?: number) => void;
 } {
   const handlers: Handlers = {
+    onTransmissionCancel: jest.fn(),
     onBuyingRule: jest.fn(),
     onSellingRule: jest.fn(),
     onTogglePause: jest.fn(),
@@ -224,6 +235,7 @@ function renderFacilities(
 
         onStorageBuild={() => undefined}
         onTransmissionBuild={() => undefined}
+        onTransmissionCancel={handlers.onTransmissionCancel}
         onBuyingRule={handlers.onBuyingRule}
         onSellingRule={handlers.onSellingRule}
         onSell={handlers.onSell}
@@ -741,7 +753,7 @@ describe("the fleet list", () => {
 });
 
 function renderProjects(game: GameType, onBuild = jest.fn()) {
-  return render(
+  render(
     <Provider store={configureStore({ reducer: { ui: uiReducer } })}>
       <TransmissionPanel
         game={game}
@@ -753,6 +765,7 @@ function renderProjects(game: GameType, onBuild = jest.fn()) {
       />
     </Provider>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Build an intertie" }));
 }
 
 const startingGrid = (game: GameType): GameType => ({
@@ -974,6 +987,51 @@ describe("weather hazards in the fleet", () => {
 });
 
 describe("the interties view", () => {
+  it.each(["Active", "History"])(
+    "keeps inherited terms without a supplier intertie in %s",
+    (section) => {
+      const targetId = "valley-electric";
+      const opening = borderingGame([targetId]);
+      const { quoteKey } = acquisitionQuote(opening, targetId)!;
+      const game = cloneDeep(
+        gameReducer(
+          opening,
+          acquireUtility({ targetId, financed: true, quoteKey }),
+        ),
+      );
+      expect(ownedUtility(game, targetId)).toBe(true);
+      expect(game.transmission!.lines.map((line) => line.corridorId)).toEqual([
+        "vt-champlain-regional",
+      ]);
+      const terms = connectionAgreements(game, targetId);
+      expect(terms.map((term) => term.id)).toEqual([
+        "valley-nuclear",
+        "valley-quebec",
+      ]);
+      if (section === "History") {
+        const end = Math.max(...terms.map((term) => term.endMinute));
+        for (const tick of game.timeline) tick.minute += end - game.date.minute;
+        game.date = getDateFromMinute(end, game.startingYear);
+      }
+      renderFacilities(game, null, undefined, "AGREEMENTS");
+      if (section === "History") {
+        for (const summary of screen.getAllByText("History", { exact: true }))
+          fireEvent.click(summary);
+      }
+      // Champlain has terms with the same names. Each company must appear exactly once.
+      for (const term of terms) {
+        const cards = screen.getAllByRole("article", { name: term.name });
+        expect(cards).toHaveLength(2);
+        expect(
+          cards.filter((card) => card.textContent?.includes("Valley Electric")),
+        ).toHaveLength(1);
+      }
+      expect(
+        screen.queryByRole("heading", { name: "Offers" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("shows the active local currency in an unaffordable intertie build warning", () => {
     const game = createGame({ scenarioId: 115 });
     game.transmission!.lines = [];
@@ -992,6 +1050,7 @@ describe("the interties view", () => {
         </Provider>
       </CurrencyContext.Provider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Build an intertie" }));
     const warnings = screen.getAllByText(/^Need .* down payment · you have/);
     expect(warnings.length).toBeGreaterThan(0);
     for (const warning of warnings) {
@@ -1177,6 +1236,196 @@ describe("unified connections", () => {
     }));
     return game;
   }
+
+  describe.each(["FLEET", "AGREEMENTS"] as const)(
+    "%s intertie selection",
+    (pane) => {
+      it.each([
+        ["california-north", true],
+        ["california-south", true],
+        ["california-south", false],
+      ] as const)(
+        "does not expand a rebuilt %s with a reused ID (render removal: %s)",
+        async (corridorId, renderRemoval) => {
+          const initial = createGame({ scenarioId: 100, seed: 61 });
+          currentTick(initial)!.cash = 1e9;
+          const game = gameReducer(
+            initial,
+            buildTransmissionLine({
+              corridorId: "california-north",
+              financed: true,
+            }),
+          );
+          const [line] = game.transmission!.lines;
+          const { rerenderGame, onTransmissionCancel } = renderFacilities(
+            game,
+            null,
+            undefined,
+            pane,
+          );
+          const inspect = () =>
+            screen.getByRole("button", { name: /^Inspect .*building/i });
+          await user.click(inspect());
+          const cancel = () =>
+            screen.getByRole("button", { name: /^Cancel construction of/ });
+          await user.click(cancel());
+          await user.click(screen.getByRole("button", { name: "Never mind" }));
+          expect(onTransmissionCancel).not.toHaveBeenCalled();
+          expect(inspect()).toHaveAttribute("aria-expanded", "true");
+          await user.click(cancel());
+          await user.click(
+            screen.getByRole("button", { name: "Cancel construction" }),
+          );
+          expect(onTransmissionCancel).toHaveBeenCalledWith(line.id);
+          // Sending the command alone must not collapse the row if the host refuses.
+          expect(inspect()).toHaveAttribute("aria-expanded", "true");
+          const removed = gameReducer(game, cancelTransmissionLine(line.id));
+          expect(removed.transmission!.lines).toHaveLength(0);
+          // A batched update replaces the original row directly. Otherwise wait
+          // for the removal animation to finish before rebuilding.
+          const beforeRebuild = renderRemoval ? null : inspect();
+          if (renderRemoval) rerenderGame(removed);
+          await waitFor(() =>
+            expect(
+              screen.queryByRole("button", { name: /^Inspect .*building/i }),
+            ).toBe(beforeRebuild),
+          );
+          const rebuilt = gameReducer(
+            removed,
+            buildTransmissionLine({ corridorId, financed: true }),
+          );
+          expect(rebuilt.transmission!.lines).toMatchObject([
+            { id: line.id, corridorId },
+          ]);
+          rerenderGame(rebuilt);
+          expect(inspect()).toHaveAttribute("aria-expanded", "false");
+        },
+      );
+      it("keeps the active row through flow changes and removal of another line", async () => {
+        const game = connectedGame();
+        const [line, other] = game.transmission!.lines;
+        const { rerenderGame } = renderFacilities(game, null, undefined, pane);
+        await user.click(
+          screen.getByRole("button", { name: /^Inspect .*idle/ }),
+        );
+        line.currentFlowW = 42e6;
+        rerenderGame({ ...game });
+        expect(
+          screen.getByRole("button", { name: /^Inspect .*importing 42MW/ }),
+        ).toHaveAttribute("aria-expanded", "true");
+        const remaining = gameReducer(game, cancelTransmissionLine(other.id));
+        expect(remaining.transmission!.lines).toHaveLength(1);
+        rerenderGame(remaining);
+        expect(
+          screen.getByRole("button", {
+            name: new RegExp("^Inspect " + line.name),
+          }),
+        ).toHaveAttribute("aria-expanded", "true");
+      });
+    },
+  );
+
+  it("gives the same intertie distinct Inspect IDs in Fleet and Agreements", () => {
+    const game = connectedGame();
+    renderFacilities(game, null, undefined, "FLEET");
+    renderFacilities(game, null, undefined, "AGREEMENTS");
+    const buttons = screen.getAllByRole("button", {
+      name: /Inspect .*idle, 210MW available/,
+    });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0].id).toBeTruthy();
+    expect(buttons[1].id).toBeTruthy();
+    expect(buttons[0].id).not.toBe(buttons[1].id);
+  });
+
+  it("restores Inspect after flow changes but not to another corridor reusing the line number", async () => {
+    const memory = new Map<string, unknown>();
+    const store = configureStore({ reducer: { ui: uiReducer } });
+    function Workspace({ game }: { game?: GameType }) {
+      const ref = React.useRef<HTMLDivElement>(null);
+      useToolFocusMemory(ref, memory, game ? "AGREEMENTS" : "map");
+      return (
+        <div ref={ref}>
+          {game && (
+            <section data-game-tool="AGREEMENTS">
+              <TransmissionPanel
+                game={game}
+                onBuild={jest.fn()}
+                onBuyingRule={jest.fn()}
+                onSellingRule={jest.fn()}
+              />
+            </section>
+          )}
+        </div>
+      );
+    }
+    const game = connectedGame();
+    const [line, other] = game.transmission!.lines;
+    const stop = rememberToolInput(() => memory);
+    try {
+      const view = render(<Workspace game={game} />, {
+        wrapper: ({ children }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      });
+      const inspect = screen.getByRole("button", {
+        name: `Inspect ${line.name}, idle, 210MW available`,
+      });
+      act(() => inspect.focus());
+      fireEvent.keyDown(inspect, { key: "Escape" });
+      view.rerender(<Workspace />);
+      line.currentFlowW = 42e6;
+      fireEvent.keyDown(document, { key: "t" });
+      view.rerender(<Workspace game={game} />);
+      const updated = screen.getByRole("button", {
+        name: `Inspect ${line.name}, importing 42MW of 210MW`,
+      });
+      await waitFor(() => expect(updated).toHaveFocus());
+
+      fireEvent.keyDown(updated, { key: "Escape" });
+      view.rerender(<Workspace />);
+      game.transmission!.lines = [{ ...other, id: line.id }];
+      fireEvent.keyDown(document, { key: "t" });
+      view.rerender(<Workspace game={game} />);
+      const replacement = screen.getByRole("button", {
+        name: /Inspect .*building/i,
+      });
+      expect(replacement.id).not.toBe(updated.id);
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      expect(replacement).not.toHaveFocus();
+    } finally {
+      stop();
+    }
+  });
+
+  it("shows operating and unfinished interties in Agreements", async () => {
+    const game = connectedGame();
+    const [operating, building] = game.transmission!.lines;
+    renderFacilities(game, null, undefined, "AGREEMENTS");
+
+    expect(
+      screen.getByRole("button", {
+        name: `Inspect ${operating.name}, idle, 210MW available`,
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /Inspect .*building/i }),
+    ).toHaveTextContent("Building 0% · 12 months left");
+    expect(
+      screen.getByRole("button", { name: "Compare offers" }),
+    ).toBeVisible();
+    expect(screen.getByText("Pacific Northwest")).toBeVisible();
+    expect(screen.queryByText("Desert Southwest")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Build an intertie" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByText(building.name));
+    expect(screen.getByText("Refund if canceled")).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Buying" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Selling" })).toBeVisible();
+  });
 
   it.each([
     [55, 0, 1],

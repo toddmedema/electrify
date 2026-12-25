@@ -76,6 +76,7 @@ import {
 import { purchaseTerms } from "../../helpers/Financials";
 import {
   GameType,
+  MapWorkspaceView,
   BuyingRuleType,
   SellingRuleType,
   TransmissionProjectType,
@@ -390,7 +391,9 @@ export interface TransmissionPanelProps {
   onCancel?: (id: number) => void;
   onPause?: (id: number) => void;
   game: GameType;
+  territoryView?: MapWorkspaceView;
   projectsOnly?: boolean;
+  showAgreements?: boolean;
   onBuild: (corridorId: string, financed: boolean) => void;
   onBuyingRule: (rule: BuyingRuleType) => void;
   onSellingRule: (rule: SellingRuleType) => void;
@@ -491,13 +494,16 @@ export default function TransmissionPanel({
   onSellingRule,
   onCancel,
   onPause,
+  territoryView = "AGREEMENTS",
   projectsOnly = false,
+  showAgreements = false,
   lineSelection,
 }: TransmissionPanelProps) {
   const { formatMoneyConcise } = useMoney();
   const units = useUnits();
   const theme = useTheme();
-  const availableHeadingId = React.useId();
+  const headingId = React.useId();
+  const [projectsOpen, setProjectsOpen] = React.useState(false);
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
   const [localLineId, setLocalLineId] = React.useState<number | null>(null);
   const selectedLine = lineSelection ? lineSelection.id : localLineId;
@@ -520,7 +526,7 @@ export default function TransmissionPanel({
   const intertieContext = intertieContextForGame(game);
   const forecast = useIntertieForecast(
     game,
-    !game.multiplayer && (projectsOnly || selectedLine !== null),
+    !game.multiplayer && (projectsOpen || selectedLine !== null),
   );
   const contextKey = JSON.stringify(intertieContext);
   const cutoff = forecast ? forecastCutoffIndex(forecast, game.date.minute) : 0;
@@ -564,6 +570,7 @@ export default function TransmissionPanel({
   const approve = (financed: boolean) => {
     if (!review) return;
     onBuild(review.id, financed);
+    setProjectsOpen(false);
     setReviewId(null);
   };
 
@@ -594,17 +601,42 @@ export default function TransmissionPanel({
           ? "transmissionPanel availableInterties"
           : "transmissionFleet"
       }
-      aria-labelledby={projectsOnly ? availableHeadingId : undefined}
+      aria-label={projectsOnly ? "Available Interties" : undefined}
     >
-      {projectsOnly && (
-        <Typography component="h3" variant="subtitle2" id={availableHeadingId}>
+      {projectsOnly && !state.lines.length && (
+        <>
+          <Typography component="h3" variant="subtitle2">
+            Interties
+          </Typography>
+          {!!unbuiltCorridors.length && (
+            <Typography variant="body2" color="textSecondary">
+              Build an intertie to trade power with a neighbor. You can compare
+              offers when it opens.
+            </Typography>
+          )}
+        </>
+      )}
+      {projectsOnly && !!unbuiltCorridors.length && (
+        <Button
+          className="intertieBuildToggle"
+          variant={state.lines.length ? "outlined" : "contained"}
+          aria-expanded={projectsOpen}
+          onClick={() => setProjectsOpen(!projectsOpen)}
+          endIcon={<ChevronDownGlyph aria-hidden />}
+        >
+          Build an intertie
+        </Button>
+      )}
+      {projectsOnly && projectsOpen && !!unbuiltCorridors.length && (
+        <Typography component="h3" variant="subtitle2">
           Available Interties
         </Typography>
       )}
       {!projectsOnly && (
-        <section aria-labelledby="your-interties-title">
+        <section aria-labelledby={headingId}>
           <Typography
-            id="your-interties-title"
+            component="h3"
+            id={headingId}
             className="facilitySectionLabel"
             variant="subtitle2"
           >
@@ -651,7 +683,8 @@ export default function TransmissionPanel({
                 game,
                 line.corridorId,
               );
-              const agreementText = agreementSummary(game, line.corridorId);
+              const agreementText =
+                !showAgreements && agreementSummary(game, line.corridorId);
               const peer = game.multiplayer?.peers?.find(
                 (p) => p.corridor.id === line.corridorId,
               );
@@ -768,7 +801,7 @@ export default function TransmissionPanel({
                       {!building && <FlowBar fraction={flowFraction} />}
                       <button
                         type="button"
-                        id={`intertie-disclosure-${line.id}`}
+                        id={`inspect-intertie-${territoryView}-${line.id}-${line.corridorId}`}
                         className="facilityDisclosure"
                         aria-label={`Inspect ${line.name}, ${flowDescription}`}
                         aria-expanded={selectedLine === line.id}
@@ -1051,6 +1084,9 @@ export default function TransmissionPanel({
                         )}
                       </div>
                     )}
+                    {showAgreements && !building && (
+                      <PowerAgreements game={game} line={line} />
+                    )}
                   </div>
                 </RemovalCollapse>
               );
@@ -1059,14 +1095,12 @@ export default function TransmissionPanel({
         </section>
       )}
 
-      {projectsOnly && !unbuiltCorridors.length && (
-        <Typography sx={{ px: 1.5, pt: 1 }}>
-          {corridors.length
-            ? "All available connections have been approved."
-            : "No connections can be built yet."}
+      {projectsOnly && !state.lines.length && !unbuiltCorridors.length && (
+        <Typography variant="body2" color="textSecondary">
+          No connections can be built yet.
         </Typography>
       )}
-      {projectsOnly && !!unbuiltCorridors.length && (
+      {projectsOnly && projectsOpen && !!unbuiltCorridors.length && (
         <section
           className="transmissionProjects"
           aria-label="Connection projects"
@@ -1096,22 +1130,23 @@ export default function TransmissionPanel({
           </List>
         </section>
       )}
-      {projectsOnly && !!upcomingCorridors.length && (
-        <Typography
-          className="transmissionUpcoming"
-          variant="body2"
-          color="textSecondary"
-          sx={{ px: 1.5, py: 1 }}
-        >
-          Opens later:{" "}
-          {upcomingCorridors
-            .map(
-              ({ id, name }) =>
-                `${adjacentMarketForCorridor(id)?.name || name} in ${corridorAvailableFromYear(id)}`,
-            )
-            .join(", ")}
-        </Typography>
-      )}
+      {projectsOnly &&
+        (projectsOpen || !unbuiltCorridors.length) &&
+        !!upcomingCorridors.length && (
+          <Typography
+            className="transmissionUpcoming"
+            variant="body2"
+            color="textSecondary"
+          >
+            Opens later:{" "}
+            {upcomingCorridors
+              .map(
+                ({ id, name }) =>
+                  `${adjacentMarketForCorridor(id)?.name || name} in ${corridorAvailableFromYear(id)}`,
+              )
+              .join(", ")}
+          </Typography>
+        )}
       {projectsOnly && (
         <ManualLink
           entry={MANUAL_ENTRY.AGREEMENTS}
@@ -1131,7 +1166,7 @@ export default function TransmissionPanel({
             onCancel?.(cancelLine.id);
           }}
         >
-          <Typography>
+          <Typography data-cancel-intertie={cancelLine.id}>
             Receive{" "}
             {formatMoneyConcise(
               cancelLine.buildCost - cancelLine.loanAmountLeft,

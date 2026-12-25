@@ -518,6 +518,32 @@ export async function openFleet(page: Page): Promise<Locator> {
   return fleet;
 }
 
+export async function expectSectionHeadings(headings: Locator, name: string) {
+  await expect(headings.first()).toBeVisible();
+  const readings = await headings.evaluateAll((elements) =>
+    elements.map((heading) => {
+      const title = heading
+        .closest(".gameToolPanel")!
+        .querySelector(".gameToolTitle")!;
+      const style = getComputedStyle(heading);
+      return {
+        size: style.fontSize,
+        weight: style.fontWeight,
+        inset: Math.round(
+          heading.getBoundingClientRect().left +
+            parseFloat(style.paddingLeft) -
+            title.getBoundingClientRect().left,
+        ),
+      };
+    }),
+  );
+  for (const reading of readings) {
+    expect
+      .soft(reading, name)
+      .toEqual({ size: "16px", weight: "600", inset: 0 });
+  }
+}
+
 /**
  * Show a game tool, opening it from the dock when it is closed.
  * Returns whether the nav button was clicked.
@@ -562,8 +588,8 @@ export async function openCustomSetup(page: Page) {
   ).toBeVisible();
 }
 
-/** Open Agreements's construction section without leaving another catalog in the foreground. */
-export async function openAvailableInterties(page: Page) {
+/** Open Agreements without leaving another catalog in the foreground. */
+export async function openAgreements(page: Page) {
   const build = page.getByRole("region", { name: "Build", exact: true });
   if (await build.isVisible())
     await build
@@ -578,6 +604,17 @@ export async function openAvailableInterties(page: Page) {
   )
     await dockTrade.click();
   await expect(trade).toBeVisible();
+  return trade;
+}
+
+export async function openAvailableInterties(page: Page) {
+  const trade = await openAgreements(page);
+  const toggle = trade.getByRole("button", {
+    name: "Build an intertie",
+    exact: true,
+  });
+  if ((await toggle.getAttribute("aria-expanded")) === "false")
+    await toggle.click();
   const available = trade.getByRole("region", { name: "Available Interties" });
   await expect(available).toBeVisible();
   return available;

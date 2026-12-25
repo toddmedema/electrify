@@ -53,6 +53,7 @@ import {
   RetrofitFacilityAction,
   EvidenceRequestType,
   MapWorkspaceView,
+  TransmissionLineOperatingType,
 } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
 import { facilityPermanentlyShutdown } from "../../helpers/Financials";
@@ -99,7 +100,7 @@ import {
   coalRepowerInProgress,
 } from "../../helpers/CoalRepower";
 import { resilienceName } from "../base/WeatherResilienceText";
-import TransmissionPanel, { TradingControls } from "./TransmissionPanel";
+import TransmissionPanel from "./TransmissionPanel";
 import { BuyingRuleType, SellingRuleType } from "../../Types";
 import { corridorsForLocation } from "../../data/AdjacentMarkets";
 import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../../Constants";
@@ -791,7 +792,10 @@ interface SelectionState {
   menu: FacilityMenuTarget | null;
   groupDragging: boolean;
   selectionMode: boolean;
-  selectedIntertieId: number | null;
+  selectedIntertie: Pick<
+    TransmissionLineOperatingType,
+    "id" | "corridorId"
+  > | null;
 }
 
 export default class Facilities extends React.Component<Props, SelectionState> {
@@ -801,7 +805,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     menu: null,
     groupDragging: false,
     selectionMode: false,
-    selectedIntertieId: null,
+    selectedIntertie: null,
   };
   private draggedIds: number[] = [];
   private removedFacilityIds = new Set<number>();
@@ -1118,7 +1122,74 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     return this.throttle.due(nextProps.game.date.minute, 4);
   }
 
-  public componentDidUpdate(previous: Props) {
+  // A cancelled line number can be reused. Keep selection through status changes
+  // and refused commands, but never across removal or a different corridor.
+  public static getDerivedStateFromProps(
+    props: Props,
+    { selectedIntertie }: SelectionState,
+  ): Partial<SelectionState> | null {
+    if (
+      selectedIntertie &&
+      !props.game.transmission?.lines.some(
+        (line) =>
+          line.id === selectedIntertie.id &&
+          line.corridorId === selectedIntertie.corridorId,
+      )
+    )
+      return { selectedIntertie: null };
+    return null;
+  }
+
+  public getSnapshotBeforeUpdate(previous: Props, state: SelectionState) {
+    const selected = state.selectedIntertie;
+    if (
+      previous.territoryView !== "AGREEMENTS" ||
+      this.props.territoryView !== "AGREEMENTS" ||
+      !selected ||
+      this.props.game.transmission?.lines.some(
+        (line) =>
+          line.id === selected.id && line.corridorId === selected.corridorId,
+      )
+    )
+      return null;
+    // The confirmation is portalled. Never take focus from another dialog or row.
+    const active = document.activeElement;
+    if (!active?.matches(":focus-visible")) return null;
+    const row = this.tradeBody.current?.querySelector(
+      ".transmissionLine.selected",
+    );
+    const confirmation = active
+      .closest('[role="dialog"]')
+      ?.querySelector(`[data-cancel-intertie="${selected.id}"]`);
+    return row?.contains(active) || confirmation ? selected.corridorId : null;
+  }
+
+  public componentDidUpdate(
+    previous: Props,
+    _state: SelectionState,
+    removedCorridor: string | null,
+  ) {
+    // A departing row can still be mounted, but inert, during the exit animation.
+    if (
+      removedCorridor &&
+      (document.activeElement === document.body ||
+        document.activeElement?.closest("[inert]"))
+    ) {
+      const pane = this.tradeBody.current;
+      const inspect = pane?.querySelector<HTMLButtonElement>(
+        ".transmissionLine:not([inert] *) .facilityDisclosure:enabled",
+      );
+      const projects = pane?.querySelector(".availableInterties");
+      const card = projects?.querySelector(
+        `[data-corridor-id="${CSS.escape(removedCorridor)}"]`,
+      );
+      (
+        inspect ??
+        (card ?? projects)?.querySelector<HTMLButtonElement>(
+          "button:enabled[aria-expanded]",
+        )
+      )?.focus();
+    }
     if (
       this.props.selectedFacilityId !== previous.selectedFacilityId &&
       this.props.selectedFacilityId !== null &&
@@ -1188,7 +1259,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
 
   private collapseExpandedDetails = () => {
     if (this.props.selectedFacilityId !== null) this.props.onSelect(null);
-    if (this.state.selectedIntertieId !== null) this.selectIntertie(null);
+    if (this.state.selectedIntertie !== null) this.selectIntertie(null);
   };
 
   private dragSensors = fleetDragSensors(this.collapseExpandedDetails);
@@ -1207,8 +1278,16 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     }
   };
 
-  private selectIntertie = (selectedIntertieId: number | null) =>
-    this.setState({ selectedIntertieId });
+  private selectIntertie = (id: number | null) => {
+    const line = this.props.game.transmission?.lines.find(
+      (item) => item.id === id,
+    );
+    this.setState({
+      selectedIntertie: line
+        ? { id: line.id, corridorId: line.corridorId }
+        : null,
+    });
+  };
 
   private startDispatchDrag = () => {
     this.dragging = true;
@@ -1292,6 +1371,30 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         game.transmission &&
         (game.multiplayer || corridorsForLocation(game.location).length)
       );
+    const interties = showInterties &&
+      intertiesAvailable &&
+      !!game.transmission?.lines.length && (
+        <TransmissionPanel
+          game={game}
+          territoryView={territoryView}
+          showAgreements={
+            !showFleet && powerContracts && !!game.regionalContracts
+          }
+          lineSelection={{
+            id: this.state.selectedIntertie?.id ?? null,
+            onChange: this.selectIntertie,
+          }}
+          onBuild={onTransmissionBuild}
+          onCancel={
+            showFleet && this.props.onTransmissionCancel
+              ? this.cancelFleetIntertie
+              : this.props.onTransmissionCancel
+          }
+          onPause={this.props.onTransmissionPause}
+          onBuyingRule={onBuyingRule}
+          onSellingRule={onSellingRule}
+        />
+      );
     const activeStoryEvents = showFleet
       ? game.worldEvents.active.filter(
           (event) =>
@@ -1335,25 +1438,12 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           {!territorial && territoryView === "AGREEMENTS" && (
             <div className="scrollable territoryWorkspace" ref={this.tradeBody}>
               <div className="territoryAgreements">
-                {showInterties &&
-                  (intertiesAvailable ? (
-                    <section>
-                      <TradingControls
-                        game={game}
-                        onBuyingRule={onBuyingRule}
-                        onSellingRule={onSellingRule}
-                      />
-                      {!!game.transmission?.lines.length && (
-                        <Typography variant="body2">
-                          Open Fleet to manage existing interties.
-                        </Typography>
-                      )}
-                    </section>
-                  ) : (
-                    <Typography variant="body2">
-                      Interties are unavailable for this grid.
-                    </Typography>
-                  ))}
+                {interties}
+                {showInterties && !intertiesAvailable && (
+                  <Typography variant="body2" color="textSecondary">
+                    Interties are unavailable for this grid.
+                  </Typography>
+                )}
                 {powerContracts && <PowerAgreements game={game} />}
                 {showInterties && intertiesAvailable && (
                   <TransmissionPanel
@@ -1526,38 +1616,22 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     })
                   }
                 >
-                  {showInterties &&
-                    intertiesAvailable &&
-                    !!game.transmission?.lines.length && (
-                      <RemovalCollapse
-                        key="interties"
-                        onExited={() => {
-                          this.removingLastIntertie = false;
-                        }}
+                  {interties && (
+                    <RemovalCollapse
+                      key="interties"
+                      onExited={() => {
+                        this.removingLastIntertie = false;
+                      }}
+                    >
+                      <section
+                        aria-label="Intertie management"
+                        ref={this.intertiesAnchor}
+                        tabIndex={-1}
                       >
-                        <section
-                          aria-label="Intertie management"
-                          ref={this.intertiesAnchor}
-                          tabIndex={-1}
-                        >
-                          <TransmissionPanel
-                            game={game}
-                            lineSelection={{
-                              id: this.state.selectedIntertieId,
-                              onChange: this.selectIntertie,
-                            }}
-                            onBuild={onTransmissionBuild}
-                            onCancel={
-                              this.props.onTransmissionCancel &&
-                              this.cancelFleetIntertie
-                            }
-                            onPause={this.props.onTransmissionPause}
-                            onBuyingRule={onBuyingRule}
-                            onSellingRule={onSellingRule}
-                          />
-                        </section>
-                      </RemovalCollapse>
-                    )}
+                        {interties}
+                      </section>
+                    </RemovalCollapse>
+                  )}
                 </TransitionGroup>
               </List>
               {this.props.tutorialPauseFacilityAssetId && (

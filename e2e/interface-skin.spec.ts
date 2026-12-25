@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, weatherRequestTest } from "./fixtures";
 import { foregroundContrast } from "./contrast";
-import { openPane, openFleet } from "./layout";
+import { expectSectionHeadings, openPane, openFleet } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
 const theme = "dark";
@@ -213,7 +213,8 @@ test("game tools share a section hierarchy and text inset @phone @minimum-phone"
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const sections = {
     Fleet: ".facilityDispatchHeader",
-    Agreements: ".powerAgreementSection > h3, .availableInterties > h3",
+    Agreements:
+      ".facilitySectionLabel, .powerAgreementSection > h3, .availableInterties > h3",
     Programs: ".programsPricingHeader h3, .customerProgramSection > h3",
     Insights: ".insightsTrackHeader > h3",
     Events: ".eventLogSectionHeader > h3",
@@ -223,29 +224,7 @@ test("game tools share a section hierarchy and text inset @phone @minimum-phone"
     const pane = page.getByRole("region", { name, exact: true });
     await openPane(pane, page.getByRole("button", { name, exact: true }));
     const headings = pane.locator(selector);
-    await expect(headings.first()).toBeVisible();
-    const readings = await headings.evaluateAll((elements) =>
-      elements.map((heading) => {
-        const title = heading
-          .closest(".gameToolPanel")!
-          .querySelector(".gameToolTitle")!;
-        const style = getComputedStyle(heading);
-        return {
-          size: style.fontSize,
-          weight: style.fontWeight,
-          inset: Math.round(
-            heading.getBoundingClientRect().left +
-              parseFloat(style.paddingLeft) -
-              title.getBoundingClientRect().left,
-          ),
-        };
-      }),
-    );
-    for (const reading of readings) {
-      expect
-        .soft(reading, name)
-        .toEqual({ size: "16px", weight: "600", inset: 0 });
-    }
+    await expectSectionHeadings(headings, name);
   }
 });
 
