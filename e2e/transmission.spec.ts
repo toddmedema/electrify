@@ -136,7 +136,17 @@ test("California players can build and understand an intertie @phone @minimum-ph
     exact: true,
   });
   const project = agreements.locator(".transmissionLine");
-  await expect(project).toContainText(/Building 0% · 17 months left/);
+  await expect(project).toContainText("Building 0% · 18 months left");
+  const construction = await project.locator(".facilityText").innerText();
+  for (const name of ["Buying", "Selling"]) {
+    const field = agreements.getByRole("combobox", { name, exact: true });
+    const lines = await field.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    });
+    expect(lines, name).toBe(1);
+  }
   await project.getByRole("button", { name: /^Inspect/ }).click();
   await expect(
     project.getByRole("button", { name: /^Cancel construction/ }),
@@ -150,6 +160,9 @@ test("California players can build and understand an intertie @phone @minimum-ph
   ).toBeVisible();
   await expect(facilities.locator(".tradingControls")).toHaveCount(1);
   const line = facilities.locator(".transmissionLine").first();
+  await expect(line.locator(".facilityText")).toHaveText(construction, {
+    useInnerText: true,
+  });
   await expect(line.getByRole("button", { name: /^Reorder/ })).toHaveCount(0);
   const inspectLine = line.getByRole("button", { name: /^Inspect/ });
   await inspectLine.click();

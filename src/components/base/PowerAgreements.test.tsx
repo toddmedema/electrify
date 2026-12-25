@@ -566,12 +566,12 @@ it("waits for the existing intertie instead of suggesting a second build", () =>
   expect(screen.queryByText(/review an offer/i)).not.toBeInTheDocument();
 });
 
-it("points to Fleet when the only intertie is paused", () => {
+it("explains how to resume offers when the only intertie is paused", () => {
   const game = regionalFixture(60);
   game.transmission!.lines[0].paused = true;
   showRegionalOffers(game);
   expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
-    /resume an intertie in Fleet/i,
+    /resume an intertie to check for offers/i,
   );
 });
 
