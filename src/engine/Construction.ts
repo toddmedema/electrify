@@ -12,7 +12,7 @@ import { isConventionalHydro } from "../data/HydroSites";
 import { formatWatts, formatWattHours } from "../helpers/Format";
 import {
   isMaterialCapacityDecision,
-  recordMeaningfulDecision,
+  recordProjectCompletion,
 } from "../helpers/MeaningfulDecisions";
 import { emptyTransmissionState } from "../data/AdjacentMarkets";
 import { YEARS_PER_TICK } from "../Constants";
@@ -162,12 +162,7 @@ export function advanceConstructionProjects(
       realSettlement &&
       isMaterialCapacityDecision(state, facility.peakW - previousCapacityW)
     ) {
-      // A tick's working state shares immutable history with the Redux snapshot. Copy only
-      // when recording a completion, including entries updated by a later expansion of this plant.
-      state.meaningfulDecisions = state.meaningfulDecisions.map((entry) => ({
-        ...entry,
-      }));
-      recordMeaningfulDecision(state, {
+      recordProjectCompletion(state, {
         lever: `asset-expansion:${facility.id}`,
         label: `Expand ${facility.name}`,
         kind: "asset",

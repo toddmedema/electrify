@@ -4,6 +4,18 @@ export const MAX_MEANINGFUL_DECISIONS = 1000;
 
 export type DecisionChangeType = Omit<MeaningfulDecisionType, "key" | "month">;
 
+/** Tick working states share history with the previous Redux snapshot until a project
+ * completes. A repeat project can also update an existing entry. */
+export function recordProjectCompletion(
+  game: GameType,
+  change: DecisionChangeType,
+): void {
+  game.meaningfulDecisions = game.meaningfulDecisions.map((entry) =>
+    entry.key === change.lever ? { ...entry } : entry,
+  );
+  recordMeaningfulDecision(game, change);
+}
+
 /**
  * Records an accepted simulation change under one lifetime key for that lever or asset. Returning
  * a lever to its original value removes the entry even in a later month, so slider, program,

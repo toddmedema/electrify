@@ -26,14 +26,18 @@ test.describe(() => {
     await page.goto("/?scenario=108");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     await expect(page.locator("#buildNav")).toBeVisible();
+    await expect(page.locator("#buildNav")).toHaveCSS(
+      "font-family",
+      /^"IBM Plex Sans"/,
+    );
     // The loading plug can disappear before the game has requested this font weight.
-    await page.evaluate(() => document.fonts.load("600 15px Inter"));
+    await page.evaluate(() => document.fonts.load("600 15px IBM Plex Sans"));
     expect(
-      await page.evaluate(() => document.fonts.check("600 15px Inter")),
+      await page.evaluate(() => document.fonts.check("600 15px IBM Plex Sans")),
     ).toBe(true);
     expect(
       fontRequests.some((url) =>
-        /\/fonts\/inter\/InterVariable(?:-latin\.[a-f0-9]+)?\.woff2$/.test(url),
+        /\/fonts\/plex\/latin\.[a-f0-9]{8}\.woff2$/.test(url),
       ),
     ).toBe(true);
     const origin = new URL(page.url()).origin;

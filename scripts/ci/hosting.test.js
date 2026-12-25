@@ -74,8 +74,8 @@ test("cache lifetimes follow content identity and mutable documents revalidate",
     "static/css/861.abc123de.chunk.css",
     "static/css/main.abc123de.css",
     "static/js/main.abc123de.js.LICENSE.txt",
-    "fonts/inter/InterVariable.woff2",
-    "fonts/inter/InterVariable-latin.f222662c.woff2",
+    "fonts/plex/greek-italic.123abcde.woff2",
+    "fonts/plex/latin.f222662c.woff2",
   ])
     assert.equal(cacheControl(file), CACHE.immutable, file);
   for (const file of [
@@ -90,7 +90,7 @@ test("cache lifetimes follow content identity and mutable documents revalidate",
     assert.equal(cacheControl(file), CACHE.short, file);
   assert.equal(cacheControl("invite/index.html"), "no-store");
   assert.equal(cacheControl("analytics.js"), CACHE.moderate);
-  assert.equal(cacheControl("fonts/inter/inter.css"), CACHE.moderate);
+  assert.equal(cacheControl("fonts/plex/plex.css"), CACHE.moderate);
   assert.equal(cacheControl("images/gameplay-preview.webp"), CACHE.media);
 });
 
@@ -300,7 +300,7 @@ function fakeDeployment(
   fs.writeFileSync(path.join(build, "static/js/main.123abcde.js"), "fixture");
   for (const file of [
     "static/css/main.123abcde.css",
-    "fonts/inter/InterVariable-latin.123abcde.woff2",
+    "fonts/plex/latin.123abcde.woff2",
     "images/preview.webp",
   ]) {
     fs.mkdirSync(path.dirname(path.join(build, file)), { recursive: true });

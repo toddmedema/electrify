@@ -60,6 +60,8 @@ function worker() {
   const open = jest.fn().mockResolvedValue({ put, match: cacheMatch });
   runInNewContext(workerSource, {
     URL,
+    setTimeout,
+    clearTimeout,
     crypto: webcrypto,
     btoa: (value: string) => Buffer.from(value, "binary").toString("base64"),
     Request: function (url: string, { integrity }: { integrity: string }) {
@@ -681,15 +683,108 @@ describe("cacheBuild", () => {
     }
   });
 
+  it.each(["fetch", "write"])(
+    "finishes installation while an optional Plex %s is pending",
+    async (stage) => {
+      const realTimeout = setTimeout;
+      const nextTurn = () =>
+        new Promise<void>((resolve) => realTimeout(resolve, 0));
+      jest.useFakeTimers();
+      const sw = buildWorker();
+      sw.entries.clear();
+      const path = "/fonts/plex/greek.f598dd07.woff2";
+      let fail!: () => void;
+      const stalled = new Promise<never>((_, reject) => {
+        fail = () => reject(new Error("late font failure"));
+      });
+      let pageCached!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        pageCached = resolve;
+      });
+      const fetch = sw.fetch.getMockImplementation()!;
+      const put = sw.put.getMockImplementation()!;
+      sw.fetch.mockImplementation((request, options) =>
+        stage === "fetch" && sw.path(request) === path
+          ? stalled
+          : fetch(request, options),
+      );
+      sw.put.mockImplementation(
+        async (request: FetchRequest, value: WorkerResponse) => {
+          if (stage === "write" && sw.path(request) === path) return stalled;
+          await put(request, value);
+          if (sw.path(request) === "/") pageCached();
+        },
+      );
+
+      let installed = false;
+      const installation = Promise.all(sw.install()).then(() => {
+        installed = true;
+      });
+      try {
+        await ready;
+        await nextTurn();
+        expect(fetched(sw)).toContain(path);
+        expect(
+          sw.put.mock.calls.some(([request]) => sw.path(request) === path),
+        ).toBe(stage === "write");
+        expect(sw.entries.has(path)).toBe(false);
+        expect([css, js, chunk].every((file) => sw.entries.has(file))).toBe(
+          true,
+        );
+        jest.advanceTimersByTime(3000);
+        await nextTurn();
+        expect(installed).toBe(true);
+        sw.fetch.mockRejectedValueOnce(new Error("offline"));
+        const navigation = sw.request("navigate", "/");
+        expect(await (await navigation.result).text()).toBe(newPage);
+      } finally {
+        fail();
+        jest.useRealTimers();
+        await installation;
+      }
+    },
+  );
+
+  it("installs a fresh offline build when one Plex subset is unavailable", async () => {
+    const missing = "/fonts/plex/greek.f598dd07.woff2";
+    const sw = buildWorker({ missing });
+    sw.entries.clear();
+    // The real Cache.addAll rejects the whole batch when one request fails.
+    sw.addAll.mockImplementation(async (urls: string[]) => {
+      if (urls.includes(missing)) throw new Error("Greek font unavailable");
+    });
+
+    await expect(Promise.all(sw.install())).resolves.toBeDefined();
+    expect(await sw.entries.get("/")?.text()).toBe(newPage);
+    expect([css, js, chunk].every((path) => sw.entries.has(path))).toBe(true);
+    expect(sw.entries.has("/fonts/plex/latin.e2291e84.woff2")).toBe(true);
+    expect(sw.entries.has(missing)).toBe(false);
+
+    sw.fetch.mockRejectedValueOnce(new Error("offline"));
+    const navigation = sw.request("navigate", "/");
+    expect(await (await navigation.result).text()).toBe(newPage);
+
+    sw.fetch.mockResolvedValueOnce(response(true, "Greek font"));
+    const retry = sw.request("cors", missing);
+    await Promise.all(retry.work);
+    expect(await sw.entries.get(missing)?.text()).toBe("Greek font");
+  });
+
   it("adds the local analytics runtime, fonts and logos on install", async () => {
     const sw = buildWorker();
     await Promise.all(sw.install());
     const shell = sw.addAll.mock.calls[0][0];
+    for (const path of [
+      "/fonts/plex/plex.css",
+      ...readdirSync(resolve(process.cwd(), "public/fonts/plex"))
+        .filter((file) => file.endsWith(".woff2"))
+        .map((file) => `/fonts/plex/${file}`),
+    ]) {
+      expect(shell).not.toContain(path);
+      expect(await sw.entries.get(path)?.text()).toBe(path);
+    }
     expect(shell).toEqual(
       expect.arrayContaining([
-        "/fonts/inter/inter.css",
-        "/fonts/inter/InterVariable.woff2",
-        "/fonts/inter/InterVariable-latin.f222662c.woff2",
         "/images/logo-home.svg",
         "/images/logo-home-dark.svg",
       ]),
