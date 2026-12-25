@@ -16,6 +16,7 @@ import {
   subscribeInterfaceScale,
 } from "../../InterfaceScale";
 import { useControllerInput } from "../../desktop/InputPresentation";
+import { useCurrency } from "./CurrencyContext";
 import { ChartPresentationContext } from "./ChartPresentationContext";
 import { ChartAnnotationsContext } from "./ChartAnnotationsContext";
 import { ChartAxisAlignmentContext } from "./ChartAxisAlignment";
@@ -714,17 +715,22 @@ export default function UPlotChart<S>(
     getInterfaceScale,
     getInterfaceScale,
   );
-  const [fontReady, setFontReady] = React.useState(
-    () => !document.fonts || document.fonts.check(`14px ${CHART_FONT_FAMILY}`),
+  const { symbol } = useCurrency();
+  const [fontVersion, remeasure] = React.useReducer(
+    (value: number) => value + 1,
+    0,
   );
-  React.useEffect(() => {
-    if (fontReady || !document.fonts) return;
+  React.useLayoutEffect(() => {
+    // Digits and the currency symbol (e.g. ₹) can come from different font subsets.
+    const sample = `0${symbol}`;
+    const font = `14px ${CHART_FONT_FAMILY}`;
+    if (!document.fonts || document.fonts.check(font, sample)) return;
     let active = true;
     // Re-measure canvas labels if the local font arrives after the first plot.
     document.fonts
-      .load(`14px ${CHART_FONT_FAMILY}`)
+      .load(font, sample)
       .then(() => {
-        if (active) setFontReady(true);
+        if (active) remeasure();
       })
       .catch(() => {
         // A missing font keeps the readable system fallback and its measured plot.
@@ -732,7 +738,7 @@ export default function UPlotChart<S>(
     return () => {
       active = false;
     };
-  }, [fontReady]);
+  }, [symbol]);
 
   React.useLayoutEffect(() => {
     const root = rootRef.current!;
@@ -805,7 +811,7 @@ export default function UPlotChart<S>(
       height,
       structureKey,
       textScale,
-      fontReady,
+      fontVersion,
       axisAlignment,
       presentation,
     }),
@@ -814,7 +820,7 @@ export default function UPlotChart<S>(
       height,
       structureKey,
       textScale,
-      fontReady,
+      fontVersion,
       axisAlignment,
       presentation,
     ],
