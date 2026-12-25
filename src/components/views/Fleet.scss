@@ -35,7 +35,7 @@
     height: 100%;
     min-height: 40px;
   }
-  .MuiSelect-select {
+  .MuiInputBase-root .MuiSelect-select.MuiOutlinedInput-input {
     font-size: var(--font-size-body2);
     padding-right: 2rem;
     white-space: normal;

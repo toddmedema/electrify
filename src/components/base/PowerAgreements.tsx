@@ -309,7 +309,7 @@ function noOffersMessage(game: GameType) {
   if (lines.every((line) => line.yearsToBuildLeft > 0))
     return "Check for offers when your next intertie opens.";
   if (!lines.some((line) => line.yearsToBuildLeft <= 0 && !line.paused))
-    return "Resume an intertie in Fleet to check for offers.";
+    return "Resume an intertie to check for offers.";
   return "Check back later for new offers.";
 }
 
