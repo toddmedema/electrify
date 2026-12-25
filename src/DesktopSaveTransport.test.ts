@@ -408,6 +408,22 @@ it("recovers a crashed desktop writer immediately without changing its saved pro
   expect(resumed.lease.writerToken).toBe("new-process");
 });
 
+it("leaves cloud-only deletions for version-checked sync, even on quit", async () => {
+  const source = repository();
+  const transport = new DesktopSaveTransport(nativeBridge(), source);
+  transport.seed(library([await cloudRecord(v2)]));
+  await source.queueBackupDelete("steam:1", {
+    id,
+    version: v1,
+    code: "unsupported",
+  });
+  await transport.captureDevice("steam:1");
+  expect((await transport.library()).records[0].head).toMatchObject({
+    version: v2,
+    deleted: false,
+  });
+});
+
 it("captures offline checkpoints causally and retains pending deletion tombstones", async () => {
   const source = repository();
   await source.create({

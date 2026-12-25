@@ -237,6 +237,12 @@ describe("CloudSaveSync", () => {
   it("deletes only the confirmed incompatible version and preserves local progress", async () => {
     await create();
     await sync.sync("alice");
+    const other = new SaveRepository(parseSave, {
+      databaseName: databaseName + "-other",
+    });
+    const otherSync = new CloudSaveSync(other, cloud);
+    await otherSync.sync("alice");
+    const progress = (await repository.read("first")).save;
     const head = cloud.heads.get("first")!;
     head.version = "old";
     head.writerDeviceId = "elsewhere";
@@ -261,7 +267,13 @@ describe("CloudSaveSync", () => {
     const deleted = await sync.sync("alice");
     expect(deleted.incompatibleCloudSaves).toBeUndefined();
     expect(cloud.heads.get("first")?.deleted).toBe(true);
-    expect((await repository.read("first")).metadata.name).toBe("first");
+    await sync.sync("alice");
+    await otherSync.sync("alice");
+    expect((await other.list()).map((entry) => entry.name)).toEqual(["first"]);
+    expect((await other.read("first")).save).toEqual(progress);
+    other.close();
+    expect((await repository.read("first")).save).toEqual(progress);
+    expect(cloud.records.size).toBe(0);
   });
 
   it("retains the clean device copy when a newer cloud version is incompatible", async () => {
