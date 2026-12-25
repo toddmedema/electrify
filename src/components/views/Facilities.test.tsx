@@ -1254,9 +1254,17 @@ describe("unified connections", () => {
           screen.getByRole("button", { name: /^Inspect .*idle/ }),
         );
         line.currentFlowW = 42e6;
-        rerenderGame(gameReducer(game, cancelTransmissionLine(other.id)));
+        rerenderGame({ ...game });
         expect(
           screen.getByRole("button", { name: /^Inspect .*importing 42MW/ }),
+        ).toHaveAttribute("aria-expanded", "true");
+        const remaining = gameReducer(game, cancelTransmissionLine(other.id));
+        expect(remaining.transmission!.lines).toHaveLength(1);
+        rerenderGame(remaining);
+        expect(
+          screen.getByRole("button", {
+            name: new RegExp("^Inspect " + line.name),
+          }),
         ).toHaveAttribute("aria-expanded", "true");
       });
     },
