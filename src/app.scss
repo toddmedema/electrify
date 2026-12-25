@@ -6628,15 +6628,43 @@ option {
 .territoryAgreements {
   padding: 16px $space-2;
 
-  // Keep wide cards while aligning headings and empty states with the tool title.
+  // Align headings, empty states and help with the tool title. Fleet rows
+  // supply their own 16px inset and span the full panel width.
+  > .transmissionFleet {
+    margin-inline: -$space-2;
+    border-top: 0;
+
+    .facilitySectionLabel {
+      padding-block: 0 $space-3;
+      min-height: 0;
+    }
+  }
+
+  > .transmissionFleet + *,
+  > .powerAgreements + .availableInterties {
+    margin-top: $space-4;
+  }
+
+  > .powerAgreements {
+    gap: $space-4;
+  }
+
+  > p,
+  .availableInterties > p,
   .powerAgreementSection > h3,
   .powerAgreementCards > p,
   .availableInterties > h3 {
     padding-inline: $space-2;
   }
 
-  > section:not(:empty) + .availableInterties {
+  .availableInterties > h3 + p {
     margin-top: $space-2;
+  }
+
+  .availableInterties > .manual-link-text {
+    align-self: flex-start;
+    font-size: var(--font-size-body2);
+    line-height: 1.45;
   }
 
   .availableInterties .cardList {
