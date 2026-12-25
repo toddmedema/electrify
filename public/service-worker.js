@@ -319,18 +319,30 @@ async function syncOfflineData(weather) {
   ]);
 }
 
+// Give optional downloads and cache writes a head start without delaying first
+// control indefinitely. The shell and build still have to finish successfully.
+const OPTIONAL_WARMUP_MS = 3000;
+async function warmOptionalAssets() {
+  let timer;
+  const deadline = new Promise((resolve) => {
+    timer = setTimeout(resolve, OPTIONAL_WARMUP_MS);
+  });
+  const warming = caches
+    .open(CACHE_VERSION)
+    .then((cache) =>
+      Promise.allSettled(
+        OPTIONAL_ASSETS.map((url) => fetchAndCache(cache, url)),
+      ),
+    );
+  try {
+    await Promise.race([warming, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 self.addEventListener("install", (event) => {
-  // Keep each successful download even if a different optional asset is unavailable.
-  event.waitUntil(
-    caches
-      .open(CACHE_VERSION)
-      .then((cache) =>
-        Promise.allSettled(
-          OPTIONAL_ASSETS.map((url) => fetchAndCache(cache, url)),
-        ),
-      )
-      .catch(() => undefined),
-  );
+  event.waitUntil(warmOptionalAssets().catch(() => undefined));
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
