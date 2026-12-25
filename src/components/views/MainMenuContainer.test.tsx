@@ -49,13 +49,15 @@ describe("MainMenuContainer", () => {
     entries = [];
   });
 
-  it("offers Saves without Continue while only incompatible backups exist", () => {
+  it("offers Saves without Continue while only incompatible backups exist", async () => {
     const store = configureStore({ reducer: { saves, settings: () => ({}) } });
-    render(
-      <Provider store={store}>
-        <MainMenuContainer />
-      </Provider>,
-    );
+    await act(async () => {
+      render(
+        <Provider store={store}>
+          <MainMenuContainer />
+        </Provider>,
+      );
+    });
     const savesButton = () => screen.queryByRole("button", { name: "Saves" });
     expect(savesButton()).toBeNull();
     act(() => {

@@ -217,7 +217,7 @@ it.each(
   },
 );
 
-it.each(["online", "offline", "stopped"])(
+it.each(["online", "offline", "stopped", "unchanged"])(
   "coalesces a Steam switch during publication (%s)",
   async (mode) => {
     mockSync.mockResolvedValue({ conflicts: false, deferred: false });
@@ -232,15 +232,18 @@ it.each(["online", "offline", "stopped"])(
     try {
       await settle();
       expect(publish).toHaveBeenCalledTimes(1);
-      f.changeSteam("2");
-      f.changeSteam("3", mode !== "offline");
-      f.changeSteam("3", mode !== "offline");
+      if (mode === "unchanged") f.changeSteam("1");
+      else {
+        f.changeSteam("2");
+        f.changeSteam("3", mode !== "offline");
+        f.changeSteam("3", mode !== "offline");
+      }
       if (mode === "stopped") f.stop();
       blocked.resolve();
       await settle();
       await settle();
       expect(f.store.getState().saves.cloudUid).toBe(
-        mode === "stopped" ? "steam:1" : "steam:3",
+        mode === "stopped" || mode === "unchanged" ? "steam:1" : "steam:3",
       );
       if (mode === "offline")
         expect(f.store.getState().saves.cloudState).toBe("offline");
