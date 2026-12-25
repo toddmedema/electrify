@@ -1178,6 +1178,25 @@ describe("unified connections", () => {
     return game;
   }
 
+  it("shows operating and unfinished interties in Agreements", async () => {
+    const game = connectedGame();
+    const [operating, building] = game.transmission!.lines;
+    renderFacilities(game, null, undefined, "AGREEMENTS");
+
+    expect(
+      screen.getByRole("button", {
+        name: `Inspect ${operating.name}, idle, 210MW available`,
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /Inspect .*building/i }),
+    ).toHaveTextContent("Building 0% · 12 months left");
+    await user.click(screen.getByText(building.name));
+    expect(screen.getByText("Refund if canceled")).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Buying" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Selling" })).toBeVisible();
+  });
+
   it.each([
     [55, 0, 1],
     [90, 0, 1],
