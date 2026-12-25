@@ -66,8 +66,6 @@ export interface Props {
    */
   projectedNote?: string;
   pointTooltip?: {
-    /** Keep placement stable while asynchronous chart values arrive. */
-    outside?: boolean;
     formatValue?: (formatted: number | string) => string;
     /** Keep forecast styling, shading and chart labels without repeating the status on hover. */
     hideForecastNotes?: boolean;
@@ -312,7 +310,6 @@ const ChartFinances = (props: Props): React.JSX.Element => {
         buildOptions={buildOptions}
         syncKey={props.syncKey}
         tooltip={tooltip}
-        tooltipOutside={props.pointTooltip?.outside}
         interactiveTooltip={props.interactiveTooltip}
       />
     </>

@@ -2196,6 +2196,17 @@ $pane_header_height: 48px;
   margin: 0;
   width: max-content;
   pointer-events: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+
+  &[data-compact] {
+    padding: 4px 8px;
+    line-height: 1.2;
+
+    .chartTooltipValues {
+      line-height: inherit;
+    }
+  }
 }
 
 .chartTooltip-breakdown {

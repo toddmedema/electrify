@@ -129,14 +129,12 @@ it("formats score hover totals without repeating forecast status or hiding the c
       warningSpans={[[2, 2]]}
       warningNote="Projected loss"
       pointTooltip={{
-        outside: true,
         hideForecastNotes: true,
         formatValue: (formatted) => `${formatted} points`,
       }}
     />,
   );
   const chart = (UPlotChart as jest.Mock).mock.calls[0][0];
-  expect(chart.tooltipOutside).toBe(true);
   expect(chart.tooltip(0, chart.state)).toBe("Jan 2020\n0 points");
   expect(chart.tooltip(1, chart.state)).toBe(
     "Feb 2020\n170 points\nService: +7",
