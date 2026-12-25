@@ -424,6 +424,62 @@ it("leaves cloud-only deletions for version-checked sync, even on quit", async (
   });
 });
 
+it("keeps a failed backup deletion retryable through a dirty desktop checkpoint", async () => {
+  const source = repository();
+  const uid = "steam:1";
+  const localId = "b".repeat(32);
+  const other = "c".repeat(32);
+  for (const saveId of [localId, other])
+    await source.create({
+      id: saveId,
+      name: "Game",
+      scenarioName: "Game",
+      save: serializeSave(fakeSaveGame()),
+    });
+  await source.bindCloud(localId, uid, id);
+  await source.rename(localId, "Edited");
+  const record = await cloudRecord();
+  record.file = {
+    name: "Older",
+    status: "inProgress",
+    save: { schemaVersion: 1 },
+  };
+  const desktop = nativeBridge(library([record]));
+  const transport = new DesktopSaveTransport(desktop, source);
+  await source.queueBackupDelete(uid, { id, version: v1, code: "unsupported" });
+  await source.queueBackupDelete("steam:2", {
+    id: other,
+    version: v2,
+    code: "unsupported",
+  });
+  (desktop.writeSaveLibrary as jest.Mock).mockRejectedValueOnce(
+    new Error("offline"),
+  );
+  const sync = new CloudSaveSync(source, transport);
+  expect((await sync.sync(uid)).failed).toBe(true);
+  await transport.checkpoint(uid);
+  const checkpoint = await transport.library();
+  expect(
+    checkpoint.records.find((entry) => entry.head.id === id)?.head,
+  ).toMatchObject({ version: v1, deleted: false });
+  expect(checkpoint.records.some((entry) => entry.head.id === other)).toBe(
+    true,
+  );
+  const restored = repository();
+  await restored.restoreBackup(checkpoint.repository!);
+  expect((await restored.read(localId)).metadata.name).toBe("Edited");
+  expect(await restored.pendingCloudDeletes(uid)).toMatchObject([
+    { id, version: v1, backupOnly: true },
+  ]);
+  const retry = new DesktopSaveTransport(nativeBridge(checkpoint), restored);
+  await new CloudSaveSync(restored, retry).sync(uid);
+  expect(
+    (await retry.library()).records.find((entry) => entry.head.id === id)?.head,
+  ).toMatchObject({ deleted: true, backupOnly: true, ancestors: [v1] });
+  expect(await restored.pendingCloudDeletes(uid)).toEqual([]);
+  expect((await restored.read(localId)).metadata.name).toBe("Edited");
+});
+
 it("captures offline checkpoints causally and retains pending deletion tombstones", async () => {
   const source = repository();
   await source.create({

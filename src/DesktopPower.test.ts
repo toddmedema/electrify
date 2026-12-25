@@ -1,6 +1,12 @@
+import { CloudSaveSync } from "./CloudSaveSync";
+import { DesktopSaveTransport } from "./DesktopSaveTransport";
+import savesReducer, {
+  initialSaveLibrary,
+  SaveLibraryState,
+} from "./SaveLibrary";
 import { waitFor } from "@testing-library/react";
 import { initializeDesktopSaves, startDesktopSaves } from "./DesktopSaves";
-import type { DesktopBridge, DesktopPowerState } from "./Desktop";
+import type { DesktopBridge, DesktopPowerState, DesktopState } from "./Desktop";
 import type { AppStore } from "./Store";
 import {
   checkpointForDesktopExit,
@@ -12,6 +18,8 @@ import { registerShutdownCheckpoint } from "./desktop/Shutdown";
 
 jest.mock("./SaveSession", () => ({
   saveRepository: {
+    list: async () => [],
+    pendingCloudDeletes: async () => [],
     initialize: async () => {},
     recoverDesktopWriterLeases: async () => {},
     markDesktopInitialized: async () => {},
@@ -25,12 +33,18 @@ jest.mock("./SaveSession", () => ({
 }));
 jest.mock("./CloudSaveSync", () => ({
   AUTO_CLOUD_SAVE_MS: 60000,
-  CloudSaveSync: class {},
+  CloudSaveSync: class {
+    sync = mockSync;
+  },
 }));
 jest.mock("./SaveEffects", () => ({
   subscribeCloudSaveRequests: () => () => {},
 }));
 
+const mockSync = jest.fn<
+  ReturnType<CloudSaveSync["sync"]>,
+  Parameters<CloudSaveSync["sync"]>
+>();
 async function settle() {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 }
@@ -41,19 +55,25 @@ function deferred() {
   });
   return { promise, resolve };
 }
-async function fixture() {
+async function fixture(steamId?: string) {
+  let stateChanged!: (state: DesktopState) => void;
+  const state: DesktopState = {
+    display: { fullscreen: false, width: 1280, height: 720, resolutions: [] },
+    steam: { steamId, available: true, online: true, cloudEnabled: !!steamId },
+    power: { phase: "awake", generation: 0 },
+  };
   let changed!: (power: DesktopPowerState) => void;
   const desktop = {
     apiVersion: 1,
-    getState: jest.fn().mockResolvedValue({
-      steam: { cloudEnabled: false },
-      power: { phase: "awake", generation: 0 },
-    }),
+    getState: jest.fn().mockResolvedValue(state),
     onPowerStateChanged: (listener: typeof changed) => {
       changed = listener;
       return jest.fn();
     },
-    onStateChanged: () => () => {},
+    onStateChanged: (listener: typeof stateChanged) => {
+      stateChanged = listener;
+      return () => {};
+    },
     onBeforeQuit: () => () => {},
     readyAfterResume: jest.fn().mockResolvedValue(undefined),
     readSaveLibrary: jest
@@ -62,14 +82,25 @@ async function fixture() {
     writeSaveLibrary: jest.fn().mockResolvedValue({ cloudState: "disabled" }),
   } as unknown as DesktopBridge;
   window.electrifyDesktop = desktop;
+  let saves: SaveLibraryState = {
+    ...initialSaveLibrary,
+    cloudUid: steamId && "steam:" + steamId,
+    cloudFailures: [{ id: "previous", reason: "stale" }],
+  };
   const store = {
-    dispatch: jest.fn(),
-    getState: () => ({ saves: {} }),
+    dispatch: jest.fn((action) => {
+      saves = savesReducer(saves, action);
+    }),
+    getState: () => ({ saves }),
   } as unknown as AppStore;
   await initializeDesktopSaves();
   const stop = startDesktopSaves(store);
   return {
     desktop,
+    changeSteam: (id: string, online = true) => {
+      state.steam = { ...state.steam, steamId: id, online };
+      stateChanged(state);
+    },
     changed: (power: DesktopPowerState) => changed(power),
     stop,
     store,
@@ -84,6 +115,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   delete window.electrifyDesktop;
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
@@ -158,3 +190,65 @@ test("a failed wake lease renewal reports a local save error and still returns U
     f.stop();
   }
 });
+
+it.each(
+  [[{ id: "current", reason: "upload failed" }], []].map((cloudFailures) => ({
+    cloudFailures,
+  })),
+)(
+  "updates Steam failures to $cloudFailures before the final library read fails",
+  async ({ cloudFailures }) => {
+    mockSync.mockResolvedValue({
+      conflicts: false,
+      deferred: false,
+      cloudFailures,
+    });
+    jest
+      .spyOn(DesktopSaveTransport.prototype, "library")
+      .mockRejectedValueOnce(new Error("disk"));
+    const f = await fixture("1");
+    try {
+      await settle();
+      expect(f.store.getState().saves.cloudState).toBe("failed");
+      expect(f.store.getState().saves.cloudFailures).toEqual(cloudFailures);
+    } finally {
+      f.stop();
+    }
+  },
+);
+
+it.each(["online", "offline", "stopped"])(
+  "coalesces a Steam switch during publication (%s)",
+  async (mode) => {
+    mockSync.mockResolvedValue({ conflicts: false, deferred: false });
+    const blocked = deferred();
+    const publish = jest
+      .spyOn(DesktopSaveTransport.prototype, "publish")
+      .mockImplementationOnce(async () => {
+        await blocked.promise;
+        return { cloudState: "ready" };
+      });
+    const f = await fixture("1");
+    try {
+      await settle();
+      expect(publish).toHaveBeenCalledTimes(1);
+      f.changeSteam("2");
+      f.changeSteam("3", mode !== "offline");
+      f.changeSteam("3", mode !== "offline");
+      if (mode === "stopped") f.stop();
+      blocked.resolve();
+      await settle();
+      await settle();
+      expect(f.store.getState().saves.cloudUid).toBe(
+        mode === "stopped" ? "steam:1" : "steam:3",
+      );
+      if (mode === "offline")
+        expect(f.store.getState().saves.cloudState).toBe("offline");
+      expect(mockSync.mock.calls.map(([uid]) => uid)).toEqual(
+        mode === "online" ? ["steam:1", "steam:3"] : ["steam:1"],
+      );
+    } finally {
+      f.stop();
+    }
+  },
+);
