@@ -710,12 +710,17 @@ describe("cacheBuild", () => {
     const sw = buildWorker();
     await Promise.all(sw.install());
     const shell = sw.addAll.mock.calls[0][0];
+    for (const path of [
+      "/fonts/plex/plex.css",
+      ...readdirSync(resolve(process.cwd(), "public/fonts/plex"))
+        .filter((file) => file.endsWith(".woff2"))
+        .map((file) => `/fonts/plex/${file}`),
+    ]) {
+      expect(shell).not.toContain(path);
+      expect(await sw.entries.get(path)?.text()).toBe(path);
+    }
     expect(shell).toEqual(
       expect.arrayContaining([
-        "/fonts/plex/plex.css",
-        ...readdirSync(resolve(process.cwd(), "public/fonts/plex"))
-          .filter((file) => file.endsWith(".woff2"))
-          .map((file) => `/fonts/plex/${file}`),
         "/images/logo-home.svg",
         "/images/logo-home-dark.svg",
       ]),

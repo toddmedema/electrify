@@ -25,9 +25,9 @@ const AUDIO_FILES = [
 const MARKET_DATA = ["/data/FuelPricesRaw.csv", "/data/EconomyRaw.csv"];
 // Create React App's list of the current build's hashed bundles.
 const ASSET_MANIFEST = "/asset-manifest.json";
-// "/" is not listed: cacheBuild() stores it once the bundles it references are safely cached.
-const APP_SHELL = [
-  "/manifest.json",
+// A missing face can use the system font and refill on the next online request.
+const OPTIONAL_ASSETS = [
+  "/analytics.js",
   "/fonts/plex/plex.css",
   "/fonts/plex/cyrillic-ext-italic.a2d42695.woff2",
   "/fonts/plex/cyrillic-ext.7d0037a1.woff2",
@@ -41,6 +41,10 @@ const APP_SHELL = [
   "/fonts/plex/latin.e2291e84.woff2",
   "/fonts/plex/vietnamese-italic.7077db90.woff2",
   "/fonts/plex/vietnamese.73e7f7b1.woff2",
+];
+// "/" is not listed: cacheBuild() stores it once the bundles it references are safely cached.
+const APP_SHELL = [
+  "/manifest.json",
   "/images/logo.svg",
   "/images/logo-dark.svg",
   "/images/logo-home.svg",
@@ -316,11 +320,15 @@ async function syncOfflineData(weather) {
 }
 
 self.addEventListener("install", (event) => {
-  // Analytics is optional: fetching or storing it must not block a playable offline build.
+  // Keep each successful download even if a different optional asset is unavailable.
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => fetchAndCache(cache, "/analytics.js"))
+      .then((cache) =>
+        Promise.allSettled(
+          OPTIONAL_ASSETS.map((url) => fetchAndCache(cache, url)),
+        ),
+      )
       .catch(() => undefined),
   );
   event.waitUntil(
