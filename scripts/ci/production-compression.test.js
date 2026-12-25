@@ -69,6 +69,10 @@ for (const profile of [false, true]) {
       );
       const rules = optimized.module.rules;
       assert.equal(
+        rules.at(-3).test.source,
+        /[\\/]src[\\/]data[\\/]DataCenterPowerCapacity\.json$/.source,
+      );
+      assert.equal(
         rules.at(-2).test.source,
         /[\\/]src[\\/]data[\\/]StartingFacilityAgeCohorts\.json$/.source,
       );
@@ -79,7 +83,7 @@ for (const profile of [false, true]) {
       assert.deepEqual(
         {
           ...optimized,
-          module: { ...optimized.module, rules: rules.slice(0, -2) },
+          module: { ...optimized.module, rules: rules.slice(0, -3) },
           optimization: original.optimization,
         },
         original,
@@ -203,4 +207,13 @@ test("production capacity data compresses without changing any location, year or
     bytes(source) < bytes(json),
     "the capacity payload including its decoder must beat plain gzipped JSON",
   );
+});
+
+test("production capacity packing rejects an unexpected extra fuel", () => {
+  const file = require.resolve("../../src/data/DataCenterPowerCapacity.json");
+  const { rules } = productionCompression(createConfig("production")).module;
+  const load = require(rules.find(({ test }) => test?.test(file)).loader);
+  const snapshot = structuredClone(require(file));
+  Object.values(Object.values(snapshot.states)[0].years)[0].push(42);
+  assert.throws(() => load(JSON.stringify(snapshot)), /fuel list/);
 });

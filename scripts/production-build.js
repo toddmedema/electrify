@@ -26,6 +26,11 @@ function productionCompression(
       rules: [
         ...config.module.rules,
         {
+          test: /[\\/]src[\\/]data[\\/]DataCenterPowerCapacity\.json$/,
+          type: "javascript/auto",
+          loader: require.resolve("./power-capacity-loader"),
+        },
+        {
           test: /[\\/]src[\\/]data[\\/]StartingFacilityAgeCohorts\.json$/,
           parser: {
             // StartingFacilityAges uses StartingRenewableAges for these fuels
