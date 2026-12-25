@@ -18,6 +18,7 @@
 
   .programsPricingHeader {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -67,6 +68,16 @@
 
     &:has(.insightsRateMetricCustomers) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    }
+  }
+
+  @container game-tool (max-width: 16rem) {
+    .insightsRateMetrics,
+    .insightsRateMetrics:has(.insightsRateMetricCustomers) {
+      grid-template-columns: minmax(0, 1fr);
+      > :last-child {
+        text-align: left;
+      }
     }
   }
 

@@ -137,8 +137,19 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
   }
   #topbar .screenHeaderBar {
     min-height: 3.5rem;
-    gap: 0.75rem;
+    flex-wrap: wrap !important;
+    gap: 8px;
     padding-inline: 0.75rem;
+    .screenHeaderTitle {
+      flex: 1 1 6rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      margin-left: 0;
+    }
+    .screenHeaderEnd {
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
     .MuiIconButton-edgeStart {
       margin-left: 0;
     }
@@ -202,6 +213,27 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     }
     .MuiInputBase-root {
       max-width: 100%;
+    }
+  }
+  // Give the control its own line before its label and help button collide with it.
+  @container setup (max-width: 24rem) {
+    .base_main .customSetupSettings #gameSetupTable {
+      tr:not([hidden]) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        height: auto;
+      }
+      td:first-child {
+        width: auto;
+        border-bottom: 0;
+        padding-bottom: 4px;
+      }
+      td + td {
+        padding: 0 0 12px;
+      }
+      .MuiInputBase-root {
+        width: 100%;
+      }
     }
   }
   #appbar #topbar .MuiToolbar-root {

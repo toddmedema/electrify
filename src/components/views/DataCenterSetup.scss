@@ -1,6 +1,11 @@
 @use "../../layout-tokens" as *;
 
 .screenDataCenterSetup {
+  // Keep raised markers and zoom controls below the fixed setup actions.
+  .worldMap {
+    isolation: isolate;
+  }
+
   @media (min-width: $fold_pane_min_width) {
     .locationPicker {
       grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);

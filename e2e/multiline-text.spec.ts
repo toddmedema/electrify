@@ -319,3 +319,56 @@ for (const theme of ["dark"] as const) {
     });
   });
 }
+
+test("maximum scale keeps menu titles, sign-in and setup values readable", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const checkWidths = async (selector: string) => {
+    await expect(page.locator(".screenPage")).toHaveCount(1);
+    const items = page.locator(selector);
+    await expect(items.first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect
+      .soft(
+        await items.evaluateAll((elements) =>
+          elements
+            .filter((element) => {
+              const rect = element.getBoundingClientRect();
+              return (
+                rect.left < -1 ||
+                rect.right > window.innerWidth + 1 ||
+                element.scrollWidth > element.clientWidth + 1
+              );
+            })
+            .map((element) => element.textContent),
+        ),
+      )
+      .toEqual([]);
+  };
+  await checkWidths('[aria-label="Sign in"] button');
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await checkWidths(".screenHeaderTitle, .missionSectionHeader button");
+  await page.getByRole("button", { name: "All challenges" }).click();
+  const tags = page.locator(".missionThemeTag .MuiChip-label");
+  await expect(tags.first()).toBeVisible();
+  expect
+    .soft(
+      await tags.evaluateAll((nodes) =>
+        nodes.every(
+          (node) =>
+            node.getBoundingClientRect().height <=
+            node.parentElement!.clientHeight + 1,
+        ),
+      ),
+    )
+    .toBe(true);
+  await page.getByRole("button", { name: "View Custom Game details" }).click();
+  await expect(page.locator("#ownership")).toBeVisible();
+  await checkWidths(
+    ".screenHeaderTitle, .screenHeaderStart, #gameSetupTable td:visible, #gameSetupTable [role=combobox]:visible",
+  );
+});

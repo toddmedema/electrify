@@ -69,8 +69,8 @@ function SpeedChevrons({ speed }: { speed: Exclude<SpeedType, "PAUSED"> }) {
   const width = depth + (count - 1) * pitch + 2;
   return (
     <svg
-      width={width}
-      height="16"
+      width={`${width / 16}rem`}
+      height="1rem"
       viewBox={`0 0 ${width} 16`}
       aria-hidden="true"
       focusable="false"

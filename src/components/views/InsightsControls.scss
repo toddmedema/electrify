@@ -300,11 +300,11 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     --insights-control-size: 2.75rem;
   }
   .insightsHeaderControls {
+    display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     .insightsPresetControls {
-      width: min(100%, 24rem);
-      flex: 0 1 24rem;
+      flex: 1 1 13rem;
       gap: 0.25rem;
     }
     .insightsPreset {
@@ -327,6 +327,23 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     box-sizing: border-box;
     margin-inline: auto;
   }
+  @container insights (max-width: 21rem) {
+    .insightsHeaderControls {
+      .insightsLayerControls {
+        flex: 1 1 5rem;
+      }
+      .insightsPreset .MuiSelect-select {
+        padding-inline: 8px 1.5rem;
+      }
+    }
+    // Two pinned rows leave little room for the chart on a short sheet.
+    .insightsViewportSticky {
+      position: static;
+    }
+    .insightsNavigation ~ * :is(.insightsTrack, button, input, [tabindex]) {
+      scroll-margin-top: 0;
+    }
+  }
   .insightsViewportToolbar {
     height: auto;
     min-height: 3rem;
@@ -334,12 +351,15 @@ html[data-interface-scale]:not([data-interface-scale="1"]) {
     flex-wrap: wrap;
   }
   .insightsViewportButtons {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(44px, 1fr));
+    flex-basis: min(100%, 14.25rem);
     gap: 0.125rem;
     align-items: center;
     :is(.insightsViewportButton, .MuiIconButton-root) {
-      width: 2.75rem;
+      width: 100%;
       height: 2.75rem;
-      flex: 0 0 2.75rem;
+      padding-inline: 0;
     }
   }
 }

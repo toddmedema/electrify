@@ -22,6 +22,12 @@ for (const theme of ["dark"] as const) {
     await page.goto("/");
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expectSignInButtonsToFit(page);
+    // The narrower fallback font can shrink the account row while Inter loads.
+    const fallback = await page.addStyleTag({
+      content: ".settingsRow * { font-family: Arial, sans-serif !important; }",
+    });
+    await expectSignInButtonsToFit(page);
+    await fallback.evaluate((style) => style.parentNode?.removeChild(style));
     const mailingList = page.getByRole("checkbox", {
       name: "Join the Electrify mailing list",
     });
