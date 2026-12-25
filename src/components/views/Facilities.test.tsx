@@ -28,6 +28,7 @@ import {
 } from "../../Types";
 import Facilities from "./Facilities";
 import { FleetMapCueProvider, useFleetMapCue } from "../base/FleetMapCue";
+import { rememberToolInput, useToolFocusMemory } from "../base/GameToolMemory";
 import TransmissionPanel from "./TransmissionPanel";
 import TerritoryNetwork from "./TerritoryNetwork";
 import { CurrencyContext } from "../base/CurrencyContext";
@@ -1177,6 +1178,81 @@ describe("unified connections", () => {
     }));
     return game;
   }
+
+  it("gives the same intertie distinct Inspect IDs in Fleet and Agreements", () => {
+    const game = connectedGame();
+    renderFacilities(game, null, undefined, "FLEET");
+    renderFacilities(game, null, undefined, "AGREEMENTS");
+    const buttons = screen.getAllByRole("button", {
+      name: /Inspect .*idle, 210MW available/,
+    });
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0].id).toBeTruthy();
+    expect(buttons[1].id).toBeTruthy();
+    expect(buttons[0].id).not.toBe(buttons[1].id);
+  });
+
+  it("restores Inspect after flow changes but not to another corridor reusing the line number", async () => {
+    const memory = new Map<string, unknown>();
+    const store = configureStore({ reducer: { ui: uiReducer } });
+    function Workspace({ game }: { game?: GameType }) {
+      const ref = React.useRef<HTMLDivElement>(null);
+      useToolFocusMemory(ref, memory, game ? "AGREEMENTS" : "map");
+      return (
+        <div ref={ref}>
+          {game && (
+            <section data-game-tool="AGREEMENTS">
+              <TransmissionPanel
+                game={game}
+                onBuild={jest.fn()}
+                onBuyingRule={jest.fn()}
+                onSellingRule={jest.fn()}
+              />
+            </section>
+          )}
+        </div>
+      );
+    }
+    const game = connectedGame();
+    const [line, other] = game.transmission!.lines;
+    const stop = rememberToolInput(() => memory);
+    try {
+      const view = render(<Workspace game={game} />, {
+        wrapper: ({ children }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      });
+      const inspect = screen.getByRole("button", {
+        name: `Inspect ${line.name}, idle, 210MW available`,
+      });
+      act(() => inspect.focus());
+      fireEvent.keyDown(inspect, { key: "Escape" });
+      view.rerender(<Workspace />);
+      line.currentFlowW = 42e6;
+      fireEvent.keyDown(document, { key: "t" });
+      view.rerender(<Workspace game={game} />);
+      const updated = screen.getByRole("button", {
+        name: `Inspect ${line.name}, importing 42MW of 210MW`,
+      });
+      await waitFor(() => expect(updated).toHaveFocus());
+
+      fireEvent.keyDown(updated, { key: "Escape" });
+      view.rerender(<Workspace />);
+      game.transmission!.lines = [{ ...other, id: line.id }];
+      fireEvent.keyDown(document, { key: "t" });
+      view.rerender(<Workspace game={game} />);
+      const replacement = screen.getByRole("button", {
+        name: /Inspect .*building/i,
+      });
+      expect(replacement.id).not.toBe(updated.id);
+      await act(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      expect(replacement).not.toHaveFocus();
+    } finally {
+      stop();
+    }
+  });
 
   it("shows operating and unfinished interties in Agreements", async () => {
     const game = connectedGame();

@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import path from "node:path";
 import { expect, test, weatherRequestTest } from "./fixtures";
 import { foregroundContrast } from "./contrast";
@@ -206,6 +207,32 @@ weatherRequestTest(
   },
 );
 
+async function expectSectionHeadings(headings: Locator, name: string) {
+  await expect(headings.first()).toBeVisible();
+  const readings = await headings.evaluateAll((elements) =>
+    elements.map((heading) => {
+      const title = heading
+        .closest(".gameToolPanel")!
+        .querySelector(".gameToolTitle")!;
+      const style = getComputedStyle(heading);
+      return {
+        size: style.fontSize,
+        weight: style.fontWeight,
+        inset: Math.round(
+          heading.getBoundingClientRect().left +
+            parseFloat(style.paddingLeft) -
+            title.getBoundingClientRect().left,
+        ),
+      };
+    }),
+  );
+  for (const reading of readings) {
+    expect
+      .soft(reading, name)
+      .toEqual({ size: "16px", weight: "600", inset: 0 });
+  }
+}
+
 test("game tools share a section hierarchy and text inset @phone @minimum-phone", async ({
   page,
 }) => {
@@ -224,30 +251,34 @@ test("game tools share a section hierarchy and text inset @phone @minimum-phone"
     const pane = page.getByRole("region", { name, exact: true });
     await openPane(pane, page.getByRole("button", { name, exact: true }));
     const headings = pane.locator(selector);
-    await expect(headings.first()).toBeVisible();
-    const readings = await headings.evaluateAll((elements) =>
-      elements.map((heading) => {
-        const title = heading
-          .closest(".gameToolPanel")!
-          .querySelector(".gameToolTitle")!;
-        const style = getComputedStyle(heading);
-        return {
-          size: style.fontSize,
-          weight: style.fontWeight,
-          inset: Math.round(
-            heading.getBoundingClientRect().left +
-              parseFloat(style.paddingLeft) -
-              title.getBoundingClientRect().left,
-          ),
-        };
-      }),
-    );
-    for (const reading of readings) {
-      expect
-        .soft(reading, name)
-        .toEqual({ size: "16px", weight: "600", inset: 0 });
-    }
+    await expectSectionHeadings(headings, name);
   }
+});
+
+test("Agreements keeps the Interties heading aligned and restores Inspect on keyboard reopen @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=111");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  await openPane(
+    pane,
+    page.getByRole("button", { name: "Agreements", exact: true }),
+  );
+  const heading = pane
+    .locator(".transmissionFleet .facilitySectionLabel")
+    .and(pane.getByRole("heading", { name: /^Interties/ }));
+  await expect(heading).toBeVisible();
+  await expectSectionHeadings(heading, "Interties");
+
+  const inspect = pane
+    .locator('[data-corridor-id="california-north"]')
+    .getByRole("button", { name: /^Inspect / });
+  await inspect.focus();
+  await page.keyboard.press("Escape");
+  await expect(pane).toBeHidden();
+  await page.keyboard.press("t");
+  await expect(inspect).toBeFocused();
 });
 
 test("enlarged tool titles keep their scale beside Close @phone @minimum-phone", async ({
