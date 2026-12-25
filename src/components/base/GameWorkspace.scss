@@ -364,6 +364,10 @@ html:has(
   display: none !important;
 }
 
+.gameStatusToggle {
+  display: none;
+}
+
 // The dock floats on every screen; on a short or narrow screen only the stage around it gives
 // way.
 .gameWorkspace[data-compact-dock="true"] {
@@ -377,6 +381,37 @@ html:has(
     > #appbar {
       flex-shrink: 1;
       overflow-y: auto;
+
+      // Keep a visible route to status and navigation at enlarged phone sizes.
+      @container phone-appbar (max-width: 16rem) {
+        > .gameStatusToggle {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          justify-content: center;
+          min-height: 44px;
+          gap: 8px;
+          padding: 4px 8px;
+          border: 0;
+          border-top: 1px solid var(--border-subtle);
+          color: var(--interactive-blue);
+          background: var(--bg-raised);
+          font: inherit;
+          font-size: var(--font-size-body2);
+          cursor: pointer;
+
+          // Retain geometry for guided target scrolling and controller pane cycling.
+          &[aria-expanded="false"] + .gameStatusBar {
+            position: absolute;
+            inset-inline: 0;
+            top: 100%;
+          }
+        }
+      }
+    }
+
+    > #appbar:has(.gameStatusToggle[aria-expanded="true"]) ~ .gameStage {
+      min-height: var(--game-dock-clearance);
     }
 
     > .gameStage {

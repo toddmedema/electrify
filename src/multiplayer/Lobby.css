@@ -39,12 +39,12 @@
   margin-top: 12px;
 }
 
-.coopLobbyRoster li > span:first-child {
+.coopLobbyRoster li > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.coopLobbyRoster li > span:last-child {
+.coopLobbyRoster .coopSlotState:has(button) {
   flex-shrink: 0;
 }
 

@@ -1,4 +1,4 @@
-import { expect, Page, test } from "./fixtures";
+import { expect, Page, test, type TestInfo } from "./fixtures";
 import type { GameType } from "../src/Types";
 import path from "path";
 import { expectDialogToFit } from "./dialog-layout";
@@ -298,9 +298,47 @@ for (const theme of ["light"] as const) {
   });
 }
 
+test("Start exploring stays above map controls at 200% on a short phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
+  await page.goto("/?dataCenters=1");
+  await ready(page);
+  await startButton(page).click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Start tour", exact: true }).click();
+  await page.locator("#buildNav").click();
+  const tour = page.locator("[data-data-center-guide] .tutorialHud");
+  await expect(
+    tour.getByRole("heading", { name: "Step 2 of 8" }),
+  ).toBeVisible();
+  const body = tour.locator(".tutorialHudBody");
+  await expect(body).toBeInViewport({ ratio: 1 });
+  const visibleHeight = await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop > 0 ? element.clientHeight : 0;
+  });
+  expect(visibleHeight).toBeGreaterThanOrEqual(64);
+  await expect(tour.getByRole("button", { name: "Exit tour" })).toBeInViewport({
+    ratio: 1,
+  });
+});
+
 test("the first-time tour opens real tools and preserves the chosen grid", async ({
   page,
 }, testInfo) => {
+  await runFirstTour(page, testInfo);
+});
+
+test("the first-time tour keeps its counter and actions at 150% on a narrow phone", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem("interfaceScale", "1.5"));
+  await runFirstTour(page, testInfo);
+});
+
+async function runFirstTour(page: Page, testInfo: TestInfo) {
   test.setTimeout(120000);
   const theme = testInfo.project.name === "mobile-390px" ? "dark" : "light";
   await page.addInitScript(
@@ -440,7 +478,7 @@ test("the first-time tour opens real tools and preserves the chosen grid", async
   await expect(
     page.getByRole("dialog", { name: "New to Electrify?" }),
   ).toHaveCount(0);
-});
+}
 
 test("ignoring first-time tips prevents another offer", async ({
   page,

@@ -46,7 +46,13 @@ export default function SignInButtons({
         sx={{
           display: "grid",
           mt: 1,
+          // Keep both columns even when fallback fonts narrow the Settings row.
           gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          'html[data-interface-scale]:not([data-interface-scale="1"]) &': {
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr))",
+            gridAutoRows: "1fr",
+          },
           gap: 1,
         }}
       >
