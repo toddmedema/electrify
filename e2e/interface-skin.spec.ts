@@ -209,7 +209,8 @@ test("game tools share a section hierarchy and text inset @phone @minimum-phone"
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const sections = {
     Fleet: ".facilityDispatchHeader",
-    Agreements: ".powerAgreementSection > h3, .availableInterties > h3",
+    Agreements:
+      ".facilitySectionLabel, .powerAgreementSection > h3, .availableInterties > h3",
     Programs: ".programsPricingHeader h3, .customerProgramSection > h3",
     Insights: ".insightsTrackHeader > h3",
     Events: ".eventLogSectionHeader > h3",

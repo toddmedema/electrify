@@ -99,7 +99,7 @@ import {
   coalRepowerInProgress,
 } from "../../helpers/CoalRepower";
 import { resilienceName } from "../base/WeatherResilienceText";
-import TransmissionPanel, { TradingControls } from "./TransmissionPanel";
+import TransmissionPanel from "./TransmissionPanel";
 import { BuyingRuleType, SellingRuleType } from "../../Types";
 import { corridorsForLocation } from "../../data/AdjacentMarkets";
 import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../../Constants";
@@ -1292,6 +1292,26 @@ export default class Facilities extends React.Component<Props, SelectionState> {
         game.transmission &&
         (game.multiplayer || corridorsForLocation(game.location).length)
       );
+    const interties = showInterties &&
+      intertiesAvailable &&
+      !!game.transmission?.lines.length && (
+        <TransmissionPanel
+          game={game}
+          lineSelection={{
+            id: this.state.selectedIntertieId,
+            onChange: this.selectIntertie,
+          }}
+          onBuild={onTransmissionBuild}
+          onCancel={
+            showFleet && this.props.onTransmissionCancel
+              ? this.cancelFleetIntertie
+              : this.props.onTransmissionCancel
+          }
+          onPause={this.props.onTransmissionPause}
+          onBuyingRule={onBuyingRule}
+          onSellingRule={onSellingRule}
+        />
+      );
     const activeStoryEvents = showFleet
       ? game.worldEvents.active.filter(
           (event) =>
@@ -1335,25 +1355,12 @@ export default class Facilities extends React.Component<Props, SelectionState> {
           {!territorial && territoryView === "AGREEMENTS" && (
             <div className="scrollable territoryWorkspace" ref={this.tradeBody}>
               <div className="territoryAgreements">
-                {showInterties &&
-                  (intertiesAvailable ? (
-                    <section>
-                      <TradingControls
-                        game={game}
-                        onBuyingRule={onBuyingRule}
-                        onSellingRule={onSellingRule}
-                      />
-                      {!!game.transmission?.lines.length && (
-                        <Typography variant="body2">
-                          Open Fleet to manage existing interties.
-                        </Typography>
-                      )}
-                    </section>
-                  ) : (
-                    <Typography variant="body2">
-                      Interties are unavailable for this grid.
-                    </Typography>
-                  ))}
+                {interties}
+                {showInterties && !intertiesAvailable && (
+                  <Typography variant="body2" color="textSecondary">
+                    Interties are unavailable for this grid.
+                  </Typography>
+                )}
                 {powerContracts && <PowerAgreements game={game} />}
                 {showInterties && intertiesAvailable && (
                   <TransmissionPanel
@@ -1526,38 +1533,22 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     })
                   }
                 >
-                  {showInterties &&
-                    intertiesAvailable &&
-                    !!game.transmission?.lines.length && (
-                      <RemovalCollapse
-                        key="interties"
-                        onExited={() => {
-                          this.removingLastIntertie = false;
-                        }}
+                  {interties && (
+                    <RemovalCollapse
+                      key="interties"
+                      onExited={() => {
+                        this.removingLastIntertie = false;
+                      }}
+                    >
+                      <section
+                        aria-label="Intertie management"
+                        ref={this.intertiesAnchor}
+                        tabIndex={-1}
                       >
-                        <section
-                          aria-label="Intertie management"
-                          ref={this.intertiesAnchor}
-                          tabIndex={-1}
-                        >
-                          <TransmissionPanel
-                            game={game}
-                            lineSelection={{
-                              id: this.state.selectedIntertieId,
-                              onChange: this.selectIntertie,
-                            }}
-                            onBuild={onTransmissionBuild}
-                            onCancel={
-                              this.props.onTransmissionCancel &&
-                              this.cancelFleetIntertie
-                            }
-                            onPause={this.props.onTransmissionPause}
-                            onBuyingRule={onBuyingRule}
-                            onSellingRule={onSellingRule}
-                          />
-                        </section>
-                      </RemovalCollapse>
-                    )}
+                        {interties}
+                      </section>
+                    </RemovalCollapse>
+                  )}
                 </TransitionGroup>
               </List>
               {this.props.tutorialPauseFacilityAssetId && (

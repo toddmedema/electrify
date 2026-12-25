@@ -131,9 +131,19 @@ test("California players can build and understand an intertie @phone @minimum-ph
   ).toBeVisible();
   await expect(projects).toBeVisible();
   await expect(northernProject).toHaveCount(0);
+  const agreements = page.getByRole("region", {
+    name: "Agreements",
+    exact: true,
+  });
+  const project = agreements.locator(".transmissionLine");
+  await expect(project).toContainText(/Building 0% · 17 months left/);
+  await project.getByRole("button", { name: /^Inspect/ }).click();
+  await expect(
+    project.getByRole("button", { name: /^Cancel construction/ }),
+  ).toBeVisible();
   await openFleet(page);
   await expect(
-    facilities.locator("#your-interties-title", { hasText: "Interties" }),
+    facilities.getByRole("heading", { name: /^Interties/ }),
   ).toBeVisible();
   await expect(
     facilities.getByText(/Building \d+% · \d+ months? left/),

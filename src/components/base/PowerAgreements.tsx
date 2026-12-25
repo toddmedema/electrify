@@ -729,9 +729,11 @@ export default function PowerAgreements({
                       );
                     restore.current =
                       (line &&
-                        document.getElementById(
-                          `intertie-disclosure-${line.id}`,
-                        )) ||
+                        portfolio.current
+                          ?.closest(".transmissionLine")
+                          ?.querySelector<HTMLButtonElement>(
+                            ".facilityDisclosure",
+                          )) ||
                       portfolio.current;
                     close();
                     dispatch(

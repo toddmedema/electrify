@@ -497,7 +497,7 @@ export default function TransmissionPanel({
   const { formatMoneyConcise } = useMoney();
   const units = useUnits();
   const theme = useTheme();
-  const availableHeadingId = React.useId();
+  const headingId = React.useId();
   const [cancelLineId, setCancelLineId] = React.useState<number | null>(null);
   const [localLineId, setLocalLineId] = React.useState<number | null>(null);
   const selectedLine = lineSelection ? lineSelection.id : localLineId;
@@ -594,17 +594,18 @@ export default function TransmissionPanel({
           ? "transmissionPanel availableInterties"
           : "transmissionFleet"
       }
-      aria-labelledby={projectsOnly ? availableHeadingId : undefined}
+      aria-labelledby={projectsOnly ? headingId : undefined}
     >
       {projectsOnly && (
-        <Typography component="h3" variant="subtitle2" id={availableHeadingId}>
+        <Typography component="h3" variant="subtitle2" id={headingId}>
           Available Interties
         </Typography>
       )}
       {!projectsOnly && (
-        <section aria-labelledby="your-interties-title">
+        <section aria-labelledby={headingId}>
           <Typography
-            id="your-interties-title"
+            component="h3"
+            id={headingId}
             className="facilitySectionLabel"
             variant="subtitle2"
           >
@@ -768,7 +769,6 @@ export default function TransmissionPanel({
                       {!building && <FlowBar fraction={flowFraction} />}
                       <button
                         type="button"
-                        id={`intertie-disclosure-${line.id}`}
                         className="facilityDisclosure"
                         aria-label={`Inspect ${line.name}, ${flowDescription}`}
                         aria-expanded={selectedLine === line.id}
@@ -1060,7 +1060,7 @@ export default function TransmissionPanel({
       )}
 
       {projectsOnly && !unbuiltCorridors.length && (
-        <Typography sx={{ px: 1.5, pt: 1 }}>
+        <Typography variant="body2" color="textSecondary">
           {corridors.length
             ? "All available connections have been approved."
             : "No connections can be built yet."}
@@ -1101,7 +1101,6 @@ export default function TransmissionPanel({
           className="transmissionUpcoming"
           variant="body2"
           color="textSecondary"
-          sx={{ px: 1.5, py: 1 }}
         >
           Opens later:{" "}
           {upcomingCorridors
