@@ -1227,14 +1227,15 @@ describe("unified connections", () => {
           expect(inspect()).toHaveAttribute("aria-expanded", "true");
           const removed = gameReducer(game, cancelTransmissionLine(line.id));
           expect(removed.transmission!.lines).toHaveLength(0);
-          if (renderRemoval) {
-            rerenderGame(removed);
-            await waitFor(() =>
-              expect(
-                screen.queryByRole("button", { name: /^Inspect .*building/i }),
-              ).toBeNull(),
-            );
-          }
+          // A batched update replaces the original row directly. Otherwise wait
+          // for the removal animation to finish before rebuilding.
+          const beforeRebuild = renderRemoval ? null : inspect();
+          if (renderRemoval) rerenderGame(removed);
+          await waitFor(() =>
+            expect(
+              screen.queryByRole("button", { name: /^Inspect .*building/i }),
+            ).toBe(beforeRebuild),
+          );
           const rebuilt = gameReducer(
             removed,
             buildTransmissionLine({ corridorId, financed: true }),
