@@ -43,6 +43,7 @@ import { marketUtility } from "../../helpers/UtilityMarket";
 import {
   agreementMarketFor,
   regionalContractEndMinute,
+  regionalContractLine,
   REGIONAL_CONTRACT_PRODUCTS,
   type RegionalContractProduct,
 } from "../../helpers/RegionalPowerContracts";
@@ -331,6 +332,10 @@ export default function PowerAgreements({
   const corridorUtility =
     line && inheritedUtilityForCorridor(game, line.corridorId);
   const regionalLine = game.regionalContracts ? line : undefined;
+  // Acquired utilities can carry supply contracts without a physical intertie.
+  // Completed regional rows own their records and offers. The portfolio only
+  // fills the gaps, including expired terms from those suppliers.
+  const recordsOnly = !!game.regionalContracts && !line;
   const supplier =
     regionalLine && adjacentMarketForCorridor(regionalLine.corridorId)?.name;
   const utilities =
@@ -343,13 +348,13 @@ export default function PowerAgreements({
         );
   const sources = utilities.flatMap((utility) =>
     connectionAgreements(game, utility)
-      .filter(
-        (source) =>
-          !regionalLine ||
-          (market &&
-            agreementCorridorId(market, source.id, utility) ===
-              regionalLine.corridorId),
-      )
+      .filter((source) => {
+        if (!game.regionalContracts || !market) return true;
+        const corridor = agreementCorridorId(market, source.id, utility);
+        return regionalLine
+          ? corridor === regionalLine.corridorId
+          : !regionalContractLine(game, corridor);
+      })
       .map((source) => ({ source, utility })),
   );
   const active = sources.filter(
@@ -358,12 +363,15 @@ export default function PowerAgreements({
   const expired = sources.filter(
     ({ source }) => game.date.minute >= source.endMinute,
   );
-  const offers = (market?.agreementBlocks ?? []).flatMap((block) => {
-    if (regionalLine && block.corridorId !== regionalLine.corridorId) return [];
-    if (!utilities.includes(block.utilityId)) return [];
-    const quote = powerAgreementQuote(game, block.id);
-    return quote ? [quote] : [];
-  });
+  const offers = (recordsOnly ? [] : (market?.agreementBlocks ?? [])).flatMap(
+    (block) => {
+      if (regionalLine && block.corridorId !== regionalLine.corridorId)
+        return [];
+      if (!utilities.includes(block.utilityId)) return [];
+      const quote = powerAgreementQuote(game, block.id);
+      return quote ? [quote] : [];
+    },
+  );
   const renewal =
     regionalLine &&
     offers.length === 1 &&
@@ -426,7 +434,8 @@ export default function PowerAgreements({
       dispatch(closePolicyDecision(token));
     };
   }, [dispatch, token, reviewing, historyId]);
-  if (!market || utilities.length === 0) return null;
+  if (!market || utilities.length === 0 || (recordsOnly && !sources.length))
+    return null;
   const now = currentTick(game);
   const marketContext = intertieContextForGame(game);
   const marketPriceFor = (sourceId: string, utility: UtilityId) =>
@@ -485,7 +494,7 @@ export default function PowerAgreements({
       aria-label="Power agreements"
       className="powerAgreements"
     >
-      {(!regionalLine || active.length > 0) && (
+      {(!game.regionalContracts || active.length > 0) && (
         <section
           className="powerAgreementSection"
           aria-label={regionalLine ? "Signed agreements" : undefined}
@@ -624,7 +633,7 @@ export default function PowerAgreements({
             </Typography>
           )
         )
-      ) : (
+      ) : recordsOnly ? null : (
         <section
           className="powerAgreementSection"
           aria-labelledby={`${sectionId}-offers`}

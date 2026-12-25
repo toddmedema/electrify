@@ -1444,9 +1444,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     Interties are unavailable for this grid.
                   </Typography>
                 )}
-                {powerContracts && !game.regionalContracts && (
-                  <PowerAgreements game={game} />
-                )}
+                {powerContracts && <PowerAgreements game={game} />}
                 {showInterties && intertiesAvailable && (
                   <TransmissionPanel
                     game={game}
