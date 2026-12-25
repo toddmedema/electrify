@@ -189,6 +189,24 @@ it("keeps the live clock running through renewal after restoring the last pendin
   tickState(pending);
   expect(currentTick(next)!.cash).toBeCloseTo(currentTick(pending)!.cash);
   expect(next.facilities).toEqual(pending.facilities);
+  // A second renewal updates the existing record in place on a mutable simulation.
+  const earlier = cloneDeep(running);
+  const key = `renewal:${plant.id}`;
+  earlier.meaningfulDecisions.push({
+    key,
+    lever: key,
+    label: `Retrofit ${plant.name}`,
+    kind: "asset",
+    before: "aged",
+    after: "renewed",
+    month: 0,
+  });
+  const frozen = reducer(earlier, setSpeed("FAST"));
+  const repeated = reducer(frozen, tick());
+  expect(frozen.meaningfulDecisions[0].month).toBe(0);
+  expect(repeated.meaningfulDecisions).toEqual([
+    { ...frozen.meaningfulDecisions[0], month: repeated.date.monthsElapsed },
+  ]);
 });
 
 it("reopens pending work before the price index has loaded, as Continue does", () => {

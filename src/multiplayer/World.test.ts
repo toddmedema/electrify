@@ -1529,6 +1529,27 @@ test.each([false, true])(
     expect(hydrateWorld(checkpointWorld(reopened)).grids[0].facilities).toEqual(
       reopened.grids[0].facilities,
     );
+
+    for (const player of [0, 1]) command(reopened, player, { kind: "ready" });
+    for (let i = 1; i < TICKS_PER_MONTH; i++) stepWorld(reopened);
+    const restored = hydrateWorld(
+      nativeCodec.parse(nativeCodec.stringify(checkpointWorld(reopened))),
+    );
+    for (const match of [reopened, restored]) {
+      stepWorld(match);
+      stepWorld(match);
+      const grid = match.grids[0];
+      expect(grid.date.minute).toBeGreaterThan(
+        pending.upgradeInProgress!.completesMinute,
+      );
+      expect(
+        grid.facilities.find((f) => f.id === wind.id)?.renewal?.minute,
+      ).toBe(pending.upgradeInProgress!.completesMinute);
+    }
+    expect(restored.grids.map(currentTick)).toEqual(
+      reopened.grids.map(currentTick),
+    );
+    expect(restored.grids[0].facilities).toEqual(reopened.grids[0].facilities);
   },
 );
 
