@@ -217,7 +217,7 @@ it.each(
   },
 );
 
-it.each(["online", "offline", "stopped", "unchanged", "signed out"])(
+it.each(["online", "offline", "stopped", "unchanged", "signed out"] as const)(
   "coalesces a Steam switch during publication (%s)",
   async (mode) => {
     mockSync.mockResolvedValue({
@@ -250,19 +250,19 @@ it.each(["online", "offline", "stopped", "unchanged", "signed out"])(
       blocked.resolve();
       await settle();
       await settle();
-      if (mode === "signed out") {
-        expect(f.store.getState().saves).toMatchObject({
+      const expected = {
+        "signed out": {
           cloudUid: undefined,
           cloudState: "offline",
           cloudFailures: [],
           incompatibleCloudSaves: [],
-        });
-      } else
-        expect(f.store.getState().saves.cloudUid).toBe(
-          mode === "stopped" || mode === "unchanged" ? "steam:1" : "steam:3",
-        );
-      if (mode === "offline")
-        expect(f.store.getState().saves.cloudState).toBe("offline");
+        },
+        offline: { cloudUid: "steam:3", cloudState: "offline" },
+        online: { cloudUid: "steam:3" },
+        stopped: { cloudUid: "steam:1" },
+        unchanged: { cloudUid: "steam:1" },
+      };
+      expect(f.store.getState().saves).toMatchObject(expected[mode]);
       expect(mockSync.mock.calls.map(([uid]) => uid)).toEqual(
         mode === "online" ? ["steam:1", "steam:3"] : ["steam:1"],
       );
