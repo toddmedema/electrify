@@ -167,6 +167,9 @@ describe("SaveModel", () => {
       selectContinueSave([imported, { ...played, status: "bankrupt" }])?.id,
     ).toBe("z");
     expect(selectContinueSave([imported, summary("a")])?.id).toBe("z");
+    expect(
+      selectContinueSave([imported, { ...played, unsupported: true }])?.id,
+    ).toBe("z");
     expect(selectContinueSave([])).toBeUndefined();
     expect(
       sortSaves([

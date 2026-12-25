@@ -77,6 +77,7 @@ export default function CloudSyncIndicator(): React.JSX.Element | null {
     cloudState,
     cloudError,
     incompatibleCloudSaves = [],
+    entries,
   } = useAppSelector((state) => state.saves);
   const descriptionId = React.useId();
   const buttonRef = React.useRef<HTMLButtonElement>(null);
@@ -148,7 +149,8 @@ export default function CloudSyncIndicator(): React.JSX.Element | null {
   if (!state) return null;
   const message =
     state === "synced"
-      ? incompatibleCloudSaves.length
+      ? incompatibleCloudSaves.length ||
+        entries.some((entry) => entry.unsupported)
         ? "Compatible cloud backups are up to date. Games load from this device."
         : "Cloud backup up to date. Games load from this device."
       : state === "offline"

@@ -112,7 +112,9 @@ export function sortSaves(entries: SaveMetadata[]): SaveMetadata[] {
 export function selectContinueSave(
   entries: SaveMetadata[],
 ): SaveMetadata | undefined {
-  const resumable = entries.filter((entry) => isResumableStatus(entry.status));
+  const resumable = entries.filter(
+    (entry) => !entry.unsupported && isResumableStatus(entry.status),
+  );
   const played = resumable.filter((entry) => entry.lastPlayedAt);
   return sortSaves(played.length ? played : resumable)[0];
 }

@@ -429,6 +429,7 @@ describe("SaveRepository", () => {
       };
     });
     const original = await repository.readRaw("first");
+    expect((await repository.list())[0].unsupported).toBeUndefined();
     await expect(repository.read("first")).rejects.toMatchObject({
       code: "incompatible",
     });

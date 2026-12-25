@@ -2179,6 +2179,8 @@ export interface IncompatibleCloudSave {
 }
 
 export interface SaveMetadata {
+  /** Derived from the local payload index when listing saves. */
+  unsupported?: true;
   cloud?: {
     uid: string;
     id: string;

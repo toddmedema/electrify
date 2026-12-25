@@ -347,7 +347,7 @@ it("views a terminal result with only Close and no gameplay transition", async (
 });
 
 it("identifies an unsupported device save before Load and offers recovery", async () => {
-  const old = { ...entry(), unsupported: true };
+  const old = entry({ unsupported: true });
   renderLibrary({
     entries: [old, entry({ id: "new", name: "New game" })],
     cloudState: "signedOut",

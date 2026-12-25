@@ -136,6 +136,7 @@ describe("CloudSaveSync", () => {
         db.createObjectStore("saves", { keyPath: "id" }).add({
           id: "old",
           name: "Old",
+          createdAt: save.savedAt,
           revision: 1,
           savedAt: save.savedAt,
           scenarioId: save.game.scenarioId,

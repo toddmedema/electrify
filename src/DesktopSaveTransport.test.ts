@@ -431,7 +431,8 @@ it("captures offline checkpoints causally and retains pending deletion tombstone
 it("restores damaged saves for recovery and checkpoints the readable ones", async () => {
   const source = repository();
   const damagedId = "b".repeat(32);
-  for (const saveId of [id, damagedId])
+  const oldId = "c".repeat(32);
+  for (const saveId of [id, damagedId, oldId])
     await source.create({
       id: saveId,
       name: "Game",
@@ -442,16 +443,20 @@ it("restores damaged saves for recovery and checkpoints the readable ones", asyn
   backup.payloads = backup.payloads.map((payload) =>
     payload.id === damagedId
       ? { ...payload, save: { damaged: true } }
-      : payload,
+      : payload.id === oldId
+        ? { ...payload, save: { schemaVersion: 1 } }
+        : payload,
   );
   const restored = repository();
   await restored.restoreBackup(backup);
   expect((await restored.list()).map((entry) => entry.id).sort()).toEqual(
-    [id, damagedId].sort(),
+    [id, damagedId, oldId].sort(),
   );
   await expect(restored.read(damagedId)).rejects.toThrow();
+  const old = await restored.readRaw(oldId);
   const transport = new DesktopSaveTransport(nativeBridge(), restored);
   await transport.captureDevice("steam:1");
+  expect(await restored.readRaw(oldId)).toEqual(old);
   expect(
     (await transport.library()).records.map((entry) => entry.head.id),
   ).toEqual([id]);
