@@ -104,8 +104,6 @@ export interface UPlotChartProps<S> {
    * Show the full hover breakdown below the plot. Keyboard selection uses scrollable details.
    */
   tooltipBelow?: boolean;
-  /** Keep longer hover text clear of short plots and scroll pane clipping. */
-  tooltipOutside?: boolean;
   /**
    * Charts sharing this key share a cursor: hovering one puts a crosshair at the same x on all
    * of them. Only for charts drawn against the same x scale, one above another. Numbers stay
@@ -155,7 +153,6 @@ function tooltipPlugin<S>(
   keyboardSelected: () => boolean,
   dismissDetails: () => void,
   tooltipBelow: boolean,
-  outside: boolean,
   highlightLastLine?: (idx: number, state: S) => boolean,
 ): uPlot.Plugin {
   let el: HTMLDivElement | null = null;
@@ -190,7 +187,7 @@ function tooltipPlugin<S>(
         el = document.createElement("div");
         el.className = "chartTooltip";
         u.over.appendChild(el);
-        if (outside)
+        if (!tooltipBelow)
           document.addEventListener("scroll", hideOutsideHover, true);
         if (interactiveTooltip) {
           el.classList.add("chartTooltip-breakdown");
@@ -353,7 +350,7 @@ function tooltipPlugin<S>(
           }
         }
         el.style.display = "block";
-        if (outside && !keyboard) {
+        if (!tooltipBelow && !keyboard) {
           if (el.parentElement !== u.over) u.over.appendChild(el);
           el.removeAttribute("data-keyboard-details");
           showChartHover(
@@ -677,7 +674,6 @@ export default function UPlotChart<S>(
   const viewportRef = React.useRef(viewport);
   viewportRef.current = viewport;
   const viewportEnabled = !!viewport;
-  const tooltipOutside = viewportEnabled || !!props.tooltipOutside;
   // An easing viewport move would keep swinging on a reduced-motion screen, so it jumps.
   const reducedMotion = useReducedMotion();
   // The range the canvas last painted, and any in-flight move toward a newer one. The
@@ -931,7 +927,6 @@ export default function UPlotChart<S>(
             () => selectedPointRef.current !== null,
             closeDetails,
             !!props.tooltipBelow,
-            tooltipOutside,
             props.highlightLastLine,
           ),
         ],
@@ -1346,7 +1341,7 @@ export default function UPlotChart<S>(
       if (wheelTimer) clearTimeout(wheelTimer);
       releaseScroll();
     };
-  }, [viewportEnabled, tooltipOutside, plotLayout, anchorGestureScroll]);
+  }, [viewportEnabled, props.tooltipBelow, plotLayout, anchorGestureScroll]);
 
   const lastAnnotationDraw = React.useRef({
     data,
