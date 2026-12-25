@@ -117,6 +117,17 @@ export function startDesktopSaves(store: AppStore): () => void {
       const uid = state.steam.steamId
         ? `steam:${state.steam.steamId}`
         : undefined;
+      if (store.getState().saves.cloudUid !== uid) {
+        store.dispatch(
+          sessionChanged({
+            cloudUid: uid,
+            cloudFailures: [],
+            incompatibleCloudSaves: [],
+            cloudConflicts: false,
+            cloudError: undefined,
+          }),
+        );
+      }
       if (!uid || !state.steam.online || !state.steam.cloudEnabled) {
         store.dispatch(
           sessionChanged({
@@ -157,6 +168,7 @@ export function startDesktopSaves(store: AppStore): () => void {
                     : "synced",
             cloudConflicts:
               result.conflicts || store.getState().saves.cloudConflicts,
+            cloudFailures: result.cloudFailures || [],
             incompatibleCloudSaves: result.incompatibleCloudSaves || [],
             cloudError: partial
               ? `Steam Cloud read ${partial.readable.length} of ${partial.readable.length + partial.unreadable.length} device backups. Uploads are paused until all backups can be read.`

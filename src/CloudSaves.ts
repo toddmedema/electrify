@@ -1,4 +1,4 @@
-import type { IncompatibleCloudSave } from "./Types";
+import type { CloudSaveFailure, IncompatibleCloudSave } from "./Types";
 import type { AppStore } from "./Store";
 import { firebaseAppAuth } from "./Globals";
 import { sessionChanged } from "./SaveLibrary";
@@ -10,6 +10,14 @@ import { ForegroundSync } from "./ForegroundSync";
 import { isDesktopApp } from "./Desktop";
 
 let retry = () => {};
+export async function deleteCloudBackup(
+  uid: string,
+  issue: IncompatibleCloudSave,
+): Promise<void> {
+  await saveRepository.queueBackupDelete(uid, issue);
+  retryCloudSync();
+}
+
 export function retryCloudSync(): void {
   if (process.env.REACT_APP_DESKTOP === "true" && isDesktopApp()) {
     void import("./DesktopSaves").then(({ retryDesktopCloud }) =>
@@ -55,6 +63,7 @@ export function startCloudSaves(store: AppStore): () => void {
         cloudState: patch.cloudState,
         cloudError: patch.cloudError,
         cloudConflicts: store.getState().saves.cloudConflicts,
+        cloudFailures: store.getState().saves.cloudFailures,
         incompatibleCloudSaves: store.getState().saves.incompatibleCloudSaves,
       });
   };
@@ -133,6 +142,7 @@ export function startCloudSaves(store: AppStore): () => void {
           cloudError: result.failed
             ? "Some saves couldn't sync. Your device copies are still available. We'll retry automatically."
             : undefined,
+          cloudFailures: result.cloudFailures || [],
           incompatibleCloudSaves: result.incompatibleCloudSaves || [],
           cloudConflicts:
             result.conflicts || store.getState().saves.cloudConflicts,
@@ -237,6 +247,17 @@ export function startCloudSaves(store: AppStore): () => void {
             cloudState,
             cloudConflicts:
               "cloudConflicts" in value && value.cloudConflicts === true,
+            cloudFailures:
+              "cloudFailures" in value && Array.isArray(value.cloudFailures)
+                ? value.cloudFailures.filter(
+                    (issue): issue is CloudSaveFailure =>
+                      issue &&
+                      typeof issue.id === "string" &&
+                      typeof issue.reason === "string" &&
+                      (issue.name === undefined ||
+                        typeof issue.name === "string"),
+                  )
+                : [],
             incompatibleCloudSaves:
               "incompatibleCloudSaves" in value &&
               Array.isArray(value.incompatibleCloudSaves)
@@ -246,6 +267,11 @@ export function startCloudSaves(store: AppStore): () => void {
                       typeof issue === "object" &&
                       typeof issue.id === "string" &&
                       typeof issue.version === "string" &&
+                      (issue.name === undefined ||
+                        typeof issue.name === "string") &&
+                      (issue.savedAt === undefined ||
+                        (typeof issue.savedAt === "string" &&
+                          Number.isFinite(Date.parse(issue.savedAt)))) &&
                       (issue.code === "unsupported" ||
                         issue.code === "incompatible"),
                   )
@@ -277,6 +303,7 @@ export function startCloudSaves(store: AppStore): () => void {
           : "signedOut",
         cloudError: undefined,
         cloudConflicts: false,
+        cloudFailures: [],
         incompatibleCloudSaves: [],
       }),
     );

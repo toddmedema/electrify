@@ -294,6 +294,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     id: string,
     expected: string | undefined,
     record: SaveRecord | null,
+    backupOnly = false,
   ): Promise<string> {
     if (
       uid !== this.activeUid ||
@@ -309,6 +310,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       id,
       version,
       deleted: !record,
+      ...(!record && backupOnly ? { backupOnly: true } : {}),
       chunks: [],
       ancestors: [
         ...new Set([
@@ -438,6 +440,8 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       });
     }
     for (const deletion of await this.repository.pendingCloudDeletes(uid)) {
+      // Only reconciliation can verify an incompatible backup against the live version.
+      if (deletion.backupOnly) continue;
       const previous = this.records.get(deletion.id)?.head;
       if (previous?.deleted) continue;
       const sameWriter =

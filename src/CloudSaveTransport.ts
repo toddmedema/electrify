@@ -13,7 +13,7 @@ import {
 import { getDb } from "./Globals";
 import { encodeSaveFile, MAX_SAVE_FILE_BYTES } from "./SaveFile";
 import { parseSave } from "./SaveGame";
-import { validateSaveFileEnvelope } from "./SaveModel";
+import { SaveRepositoryError, validateSaveFileEnvelope } from "./SaveModel";
 import { newSaveId } from "./SaveRepository";
 import type { SaveFileType, SaveMetadata, SaveRecord } from "./Types";
 
@@ -26,6 +26,7 @@ export interface CloudSaveHead {
   id: string;
   version: string;
   deleted: boolean;
+  backupOnly?: boolean;
   chunks: string[];
   metadata?: SaveMetadata;
   garbage?: string[];
@@ -51,6 +52,7 @@ export interface CloudSaveTransport {
     id: string,
     expected: string | undefined,
     record: SaveRecord | null,
+    backupOnly?: boolean,
   ): Promise<string>;
 }
 
@@ -71,7 +73,8 @@ export function newShareId(): string {
 export function saveChunks(file: SaveFileType): string[] {
   const json = JSON.stringify(encodeSaveFile(file));
   if (new TextEncoder().encode(json).length > MAX_SAVE_FILE_BYTES)
-    throw new Error(
+    throw new SaveRepositoryError(
+      "invalid",
       "This save is too large for cloud backup. Your device copy is still available.",
     );
   const chunks: string[] = [];
@@ -115,7 +118,15 @@ function parseHead(id: string, raw: Record<string, unknown>): CloudSaveHead {
     version: raw.version,
     deleted: raw.deleted,
     chunks: raw.chunks as string[],
-    metadata,
+    // Deleted documents carry only the deletion scope in the existing metadata field.
+    ...(raw.deleted &&
+    metadata &&
+    typeof metadata === "object" &&
+    "backupOnly" in metadata &&
+    metadata.backupOnly === true
+      ? { backupOnly: true }
+      : {}),
+    metadata: raw.deleted ? undefined : metadata,
     garbage: (raw.garbage || []) as string[],
     writerDeviceId:
       typeof raw.writerDeviceId === "string" ? raw.writerDeviceId : undefined,
@@ -154,11 +165,14 @@ async function readFile(chunks: string[]): Promise<SaveFileType> {
   for (const snapshot of snapshots) {
     const data = snapshot.data()?.data;
     if (typeof data !== "string" || data.length > CHUNK_CHARACTERS)
-      throw new Error("This cloud save is incomplete.");
+      throw new SaveRepositoryError(
+        "invalid",
+        "This cloud save is incomplete.",
+      );
     json += data;
   }
   if (new TextEncoder().encode(json).length > MAX_SAVE_FILE_BYTES)
-    throw new Error("This cloud save is too large.");
+    throw new SaveRepositoryError("invalid", "This cloud save is too large.");
   return validateSaveFileEnvelope(JSON.parse(json), parseSave);
 }
 
@@ -281,7 +295,10 @@ export class FirebaseSaveTransport implements CloudSaveTransport {
         (date) => typeof date === "string" && Number.isFinite(Date.parse(date)),
       )
     )
-      throw new Error("This cloud save's details are invalid.");
+      throw new SaveRepositoryError(
+        "invalid",
+        "This cloud save's details are invalid.",
+      );
     return {
       save: file.save,
       result: file.result,
@@ -309,6 +326,7 @@ export class FirebaseSaveTransport implements CloudSaveTransport {
     id: string,
     expected: string | undefined,
     record: SaveRecord | null,
+    backupOnly = false,
   ): Promise<string> {
     const epoch = this.epoch;
     const ref = doc(getDb(), "users", uid, "cloudSaves", id);
@@ -348,6 +366,9 @@ export class FirebaseSaveTransport implements CloudSaveTransport {
           JSON.stringify({
             version,
             deleted: !record,
+            ...(!record && backupOnly
+              ? { metadata: { backupOnly: true } }
+              : {}),
             chunks: ids,
             garbage,
             writerDeviceId: record?.metadata.cloud?.writerDeviceId,
@@ -384,6 +405,7 @@ export class FirebaseSaveTransport implements CloudSaveTransport {
           id,
           version,
           deleted: !record,
+          ...(!record && backupOnly ? { backupOnly: true } : {}),
           chunks: ids,
           metadata: record?.metadata,
           writerDeviceId: record?.metadata.cloud?.writerDeviceId,

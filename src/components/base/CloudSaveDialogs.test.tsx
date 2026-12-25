@@ -496,7 +496,9 @@ it("identifies failed saves and asks before deleting an old backup", async () =>
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByText("South")).toBeVisible();
   expect(deleteCloudBackup).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: /delete.*South/i }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: /delete.*South/i }),
+  );
   await userEvent.click(screen.getByRole("button", { name: "Delete backup" }));
   expect(deleteCloudBackup).toHaveBeenCalledWith("alice", {
     id: "old",

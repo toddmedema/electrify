@@ -12,6 +12,7 @@ import {
   validateStatusResult,
 } from "./SaveModel";
 import type {
+  IncompatibleCloudSave,
   SaveGameType,
   SaveLease,
   SaveMetadata,
@@ -104,6 +105,8 @@ function continuesCampaign(previous: GameType, next: GameType): boolean {
 }
 
 export interface PendingCloudDelete {
+  name?: string;
+  backupOnly?: true;
   key: string;
   uid: string;
   id: string;
@@ -1152,6 +1155,7 @@ export class SaveRepository {
             id: cloudId,
             version,
             writerDeviceId,
+            name: metadata.name,
             writerLocalId: metadata.id,
           });
         }
@@ -1289,6 +1293,25 @@ export class SaveRepository {
         );
       },
     );
+  }
+
+  // Keep these separate from device deletions, which can follow an in-flight upload.
+  queueBackupDelete(
+    uid: string,
+    { id, version, name }: IncompatibleCloudSave,
+  ): Promise<void> {
+    return this.transaction(["sync"], "readwrite", (tx, done) => {
+      const deletion: PendingCloudDelete = {
+        key: JSON.stringify([uid, id, version]),
+        uid,
+        id,
+        version,
+        name,
+        backupOnly: true,
+      };
+      tx.objectStore("sync").put(deletion);
+      done(undefined);
+    });
   }
 
   pendingCloudDeletes(uid: string): Promise<PendingCloudDelete[]> {
