@@ -1,6 +1,6 @@
 import type { AppStore } from "./Store";
 import { flushShutdownCheckpoints } from "./desktop/Shutdown";
-import type { DesktopPowerState } from "./Desktop";
+import type { DesktopPowerState, DesktopState } from "./Desktop";
 import { getDesktop } from "./Desktop";
 import {
   DesktopSaveTransport,
@@ -109,11 +109,16 @@ export function startDesktopSaves(store: AppStore): () => void {
       ),
     );
   };
+  let notifiedSteam: DesktopState["steam"] | undefined;
+  let syncingSteam: DesktopState["steam"] | undefined;
   const run = (): Promise<void> => {
     if (running) return running;
+    notifiedSteam = undefined;
+    syncingSteam = undefined;
     running = (async () => {
       const state = await desktop.getState();
       if (stopped) return;
+      syncingSteam = state.steam;
       const uid = state.steam.steamId
         ? `steam:${state.steam.steamId}`
         : undefined;
@@ -150,11 +155,15 @@ export function startDesktopSaves(store: AppStore): () => void {
       try {
         const result = await sync.sync(uid, () => !stopped);
         if (stopped) return;
+        store.dispatch(
+          sessionChanged({ cloudFailures: result.cloudFailures || [] }),
+        );
         // Publish the merged catalog even when this pass only restored remote games.
         const committed = await currentTransport.publish(
           uid,
           await currentTransport.library(),
         );
+        if (stopped) return;
         const partial = currentTransport.incompleteRead;
         store.dispatch(
           sessionChanged({
@@ -168,7 +177,6 @@ export function startDesktopSaves(store: AppStore): () => void {
                     : "synced",
             cloudConflicts:
               result.conflicts || store.getState().saves.cloudConflicts,
-            cloudFailures: result.cloudFailures || [],
             incompatibleCloudSaves: result.incompatibleCloudSaves || [],
             cloudError: partial
               ? `Steam Cloud read ${partial.readable.length} of ${partial.readable.length + partial.unreadable.length} device backups. Uploads are paused until all backups can be read.`
@@ -196,12 +204,25 @@ export function startDesktopSaves(store: AppStore): () => void {
       })
       .finally(() => {
         running = undefined;
+        // Native status notifications also fire during publication. Only a changed
+        // account or change in cloud availability needs a follow-up pass.
+        if (
+          !stopped &&
+          notifiedSteam &&
+          (notifiedSteam.steamId !== syncingSteam?.steamId ||
+            notifiedSteam.online !== syncingSteam?.online ||
+            notifiedSteam.cloudEnabled !== syncingSteam?.cloudEnabled)
+        )
+          void run();
       });
     return running;
   };
   const unsubscribeRepository = saveRepository.subscribe(changed);
   const unsubscribeRequests = subscribeCloudSaveRequests(() => void run());
-  const unsubscribeState = desktop.onStateChanged(() => void run());
+  const unsubscribeState = desktop.onStateChanged(({ steam }) => {
+    if (running) notifiedSteam = steam;
+    else void run();
+  });
   let powerGeneration = -1;
   let powerTail = Promise.resolve();
   const powerChanged = (power: DesktopPowerState) => {

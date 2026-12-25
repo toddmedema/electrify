@@ -381,10 +381,16 @@ export class DesktopSaveTransport implements CloudSaveTransport {
   }
   /** Checkpoint this device without reading the network; other devices use separate files. */
   async captureDevice(uid: string): Promise<void> {
+    const deletions = await this.repository.pendingCloudDeletes(uid);
+    // Keep the exact head available for retry. The repository backup still saves local edits.
+    const pendingBackups = new Set(
+      deletions.filter((item) => item.backupOnly).map((item) => item.id),
+    );
     for (const entry of await this.repository.list()) {
       if (entry.unsupported) continue;
       if (entry.cloud && entry.cloud.uid !== uid) continue;
       const id = entry.cloud?.id || entry.id;
+      if (pendingBackups.has(id)) continue;
       // An unchanged restored save is already in the repository backup. Minting a
       // new cloud version here would fork it from an as-yet unreadable device.
       if (entry.cloud?.syncedRevision === entry.revision) continue;
@@ -439,7 +445,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
         }),
       });
     }
-    for (const deletion of await this.repository.pendingCloudDeletes(uid)) {
+    for (const deletion of deletions) {
       // Only reconciliation can verify an incompatible backup against the live version.
       if (deletion.backupOnly) continue;
       const previous = this.records.get(deletion.id)?.head;
