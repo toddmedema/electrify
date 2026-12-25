@@ -16,6 +16,7 @@ import cloneDeep from "lodash.clonedeep";
 import { MINUTES_PER_MONTH, getTimeFromTimeline } from "../../helpers/DateTime";
 import gameReducer, {
   buildTransmissionLine,
+  cancelTransmissionLine,
   tickState,
 } from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
@@ -142,6 +143,7 @@ function playedGame(ticks: number): GameType {
 }
 
 interface Handlers {
+  onTransmissionCancel: jest.Mock;
   onBuyingRule: jest.Mock;
   onSellingRule: jest.Mock;
   onTogglePause: jest.Mock;
@@ -190,6 +192,7 @@ function renderFacilities(
   rerenderGame: (game: GameType, arrivingFacilityId?: number) => void;
 } {
   const handlers: Handlers = {
+    onTransmissionCancel: jest.fn(),
     onBuyingRule: jest.fn(),
     onSellingRule: jest.fn(),
     onTogglePause: jest.fn(),
@@ -225,6 +228,7 @@ function renderFacilities(
 
         onStorageBuild={() => undefined}
         onTransmissionBuild={() => undefined}
+        onTransmissionCancel={handlers.onTransmissionCancel}
         onBuyingRule={handlers.onBuyingRule}
         onSellingRule={handlers.onSellingRule}
         onSell={handlers.onSell}
@@ -1178,6 +1182,85 @@ describe("unified connections", () => {
     }));
     return game;
   }
+
+  describe.each(["FLEET", "AGREEMENTS"] as const)(
+    "%s intertie selection",
+    (pane) => {
+      it.each([
+        ["california-north", true],
+        ["california-south", true],
+        ["california-south", false],
+      ] as const)(
+        "does not expand a rebuilt %s with a reused ID (render removal: %s)",
+        async (corridorId, renderRemoval) => {
+          const initial = createGame({ scenarioId: 100, seed: 61 });
+          currentTick(initial)!.cash = 1e9;
+          const game = gameReducer(
+            initial,
+            buildTransmissionLine({
+              corridorId: "california-north",
+              financed: true,
+            }),
+          );
+          const [line] = game.transmission!.lines;
+          const { rerenderGame, onTransmissionCancel } = renderFacilities(
+            game,
+            null,
+            undefined,
+            pane,
+          );
+          const inspect = () =>
+            screen.getByRole("button", { name: /^Inspect .*building/i });
+          await user.click(inspect());
+          const cancel = () =>
+            screen.getByRole("button", { name: /^Cancel construction of/ });
+          await user.click(cancel());
+          await user.click(screen.getByRole("button", { name: "Never mind" }));
+          expect(onTransmissionCancel).not.toHaveBeenCalled();
+          expect(inspect()).toHaveAttribute("aria-expanded", "true");
+          await user.click(cancel());
+          await user.click(
+            screen.getByRole("button", { name: "Cancel construction" }),
+          );
+          expect(onTransmissionCancel).toHaveBeenCalledWith(line.id);
+          // Sending the command alone must not collapse the row if the host refuses.
+          expect(inspect()).toHaveAttribute("aria-expanded", "true");
+          const removed = gameReducer(game, cancelTransmissionLine(line.id));
+          expect(removed.transmission!.lines).toHaveLength(0);
+          if (renderRemoval) {
+            rerenderGame(removed);
+            await waitFor(() =>
+              expect(
+                screen.queryByRole("button", { name: /^Inspect .*building/i }),
+              ).toBeNull(),
+            );
+          }
+          const rebuilt = gameReducer(
+            removed,
+            buildTransmissionLine({ corridorId, financed: true }),
+          );
+          expect(rebuilt.transmission!.lines).toMatchObject([
+            { id: line.id, corridorId },
+          ]);
+          rerenderGame(rebuilt);
+          expect(inspect()).toHaveAttribute("aria-expanded", "false");
+        },
+      );
+      it("keeps the active row through flow changes and removal of another line", async () => {
+        const game = connectedGame();
+        const [line, other] = game.transmission!.lines;
+        const { rerenderGame } = renderFacilities(game, null, undefined, pane);
+        await user.click(
+          screen.getByRole("button", { name: /^Inspect .*idle/ }),
+        );
+        line.currentFlowW = 42e6;
+        rerenderGame(gameReducer(game, cancelTransmissionLine(other.id)));
+        expect(
+          screen.getByRole("button", { name: /^Inspect .*importing 42MW/ }),
+        ).toHaveAttribute("aria-expanded", "true");
+      });
+    },
+  );
 
   it("gives the same intertie distinct Inspect IDs in Fleet and Agreements", () => {
     const game = connectedGame();
