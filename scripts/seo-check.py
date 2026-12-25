@@ -175,7 +175,7 @@ def check(base, hosting=False):
                 result(route, errors)
             except OSError as error:
                 result(route, [str(error)])
-        immutable = {"/fonts/inter/InterVariable.woff2"}
+        immutable = {"/fonts/plex/latin.e2291e84.woff2"}
         immutable.update(asset for asset in assets if re.match(r"/static/(js|css)/.*\.[a-f0-9]{8,}\.(js|css)$", asset))
         for route in sorted(immutable | {"/", "/sitemap.xml", "/data/FuelPricesRaw.csv"}):
             try:

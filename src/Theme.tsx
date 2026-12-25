@@ -9,8 +9,9 @@ import { focusInitialDialogAction } from "./components/base/dialogFocus";
 import DialogFade from "./components/base/DialogFade";
 import type { DemandTypeNameType, FuelNameType } from "./Types";
 
-// Also declared by --font-family in app.scss; bundled in public/fonts/inter.
-export const INTERFACE_FONT_FAMILY = 'Inter, "Segoe UI", Arial, sans-serif';
+// Also declared by --font-family in app.scss; bundled in public/fonts/plex.
+export const INTERFACE_FONT_FAMILY =
+  '"IBM Plex Sans", "Segoe UI", Arial, sans-serif';
 
 // Canvas strokes need concrete colors, not DOM variables. Every fuel clears
 // 3:1 against the plot; direct labels and dash patterns distinguish series

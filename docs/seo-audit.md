@@ -36,10 +36,10 @@ uses the distribution ETag to reject concurrent configuration changes.
 
 The deploy assigns cache lifetimes from `scripts/hosting/policy.js`:
 
-- Hashed JavaScript/CSS/fonts and InterVariable.woff2: one year, immutable. **Rename the
+- Hashed JavaScript/CSS/fonts: one year, immutable. **Rename the
   font and update its references if its bytes change**; an immutable URL cannot
   safely serve a replacement font.
-- Unhashed analytics.js and inter.css: one week.
+- Unhashed analytics.js and plex.css: one week.
 - Images and audio: six months.
 - HTML, sitemap, robots, llms, and other mutable files: five minutes with revalidation.
 - package.json: no-cache, retaining the update/version check's existing behavior.

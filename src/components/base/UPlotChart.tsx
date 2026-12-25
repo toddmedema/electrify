@@ -3,6 +3,7 @@ import { withoutNegativeZero } from "../../helpers/Format";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import {
+  CHART_FONT_FAMILY,
   chartScale,
   eventMarkersPlugin,
   expandedChartOptions,
@@ -714,14 +715,14 @@ export default function UPlotChart<S>(
     getInterfaceScale,
   );
   const [fontReady, setFontReady] = React.useState(
-    () => !document.fonts || document.fonts.check("14px Inter"),
+    () => !document.fonts || document.fonts.check(`14px ${CHART_FONT_FAMILY}`),
   );
   React.useEffect(() => {
     if (fontReady || !document.fonts) return;
     let active = true;
     // Re-measure canvas labels if the local font arrives after the first plot.
     document.fonts
-      .load("14px Inter")
+      .load(`14px ${CHART_FONT_FAMILY}`)
       .then(() => {
         if (active) setFontReady(true);
       })

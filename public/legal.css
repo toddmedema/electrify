@@ -1,4 +1,4 @@
-@import url("./fonts/inter/inter.css");
+@import url("./fonts/plex/plex.css");
 
 :root {
   color-scheme: dark;
@@ -38,7 +38,7 @@ body {
   background: var(--page);
   color: var(--text);
   font-family:
-    Inter,
+    "IBM Plex Sans",
     ui-sans-serif,
     -apple-system,
     BlinkMacSystemFont,

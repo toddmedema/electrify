@@ -687,9 +687,10 @@ describe("cacheBuild", () => {
     const shell = sw.addAll.mock.calls[0][0];
     expect(shell).toEqual(
       expect.arrayContaining([
-        "/fonts/inter/inter.css",
-        "/fonts/inter/InterVariable.woff2",
-        "/fonts/inter/InterVariable-latin.f222662c.woff2",
+        "/fonts/plex/plex.css",
+        ...readdirSync(resolve(process.cwd(), "public/fonts/plex"))
+          .filter((file) => file.endsWith(".woff2"))
+          .map((file) => `/fonts/plex/${file}`),
         "/images/logo-home.svg",
         "/images/logo-home-dark.svg",
       ]),

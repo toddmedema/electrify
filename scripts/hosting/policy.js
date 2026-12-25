@@ -13,11 +13,10 @@ function cacheControl(file) {
     /^static\/(?:js|css)\/[^/]+\.[a-f0-9]{8,}(?:\.chunk)?\.(?:js|css)(?:\.map|\.LICENSE\.txt)?$/.test(
       file,
     ) ||
-    /^fonts\/inter\/InterVariable-latin\.[a-f0-9]{8}\.woff2$/.test(file) ||
-    file === "fonts/inter/InterVariable.woff2"
+    /^fonts\/plex\/[a-z-]+\.[a-f0-9]{8}\.woff2$/.test(file)
   )
     return CACHE.immutable;
-  if (["analytics.js", "fonts/inter/inter.css"].includes(file))
+  if (["analytics.js", "fonts/plex/plex.css"].includes(file))
     return CACHE.moderate;
   if (/\.(?:mp3|wav|jpg|png|webp)$/.test(file)) return CACHE.media;
   return CACHE.short;
