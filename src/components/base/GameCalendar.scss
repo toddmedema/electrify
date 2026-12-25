@@ -206,6 +206,11 @@ html[data-couch-seat] #appbar #topbar {
       font-size: var(--font-size-caption);
       line-height: 1.1;
     }
+
+    // Plex needs room above the currency symbol in this stacked readout.
+    .gameBalance .gameStatusValue {
+      line-height: 1.25;
+    }
   }
 }
 

@@ -18,7 +18,13 @@ import {
 import { ChartAxisAlignment } from "./ChartAxisAlignment";
 import { applyInterfaceScale } from "../../InterfaceScale";
 import TutorialHud from "./TutorialHud";
-import { formatForecastWatts, formatWatts } from "../../helpers/Format";
+import { CurrencyContext } from "./CurrencyContext";
+import { currencyByCode } from "../../helpers/Currency";
+import {
+  formatForecastWatts,
+  formatMoneyStable,
+  formatWatts,
+} from "../../helpers/Format";
 
 jest.mock("uplot", () => {
   const MockUPlot = jest.fn();
@@ -33,6 +39,7 @@ jest.mock("uplot", () => {
 });
 
 jest.mock("./UPlotHelpers", () => ({
+  CHART_FONT_FAMILY: jest.requireActual("../../Theme").INTERFACE_FONT_FAMILY,
   showChartHover: jest.requireActual("./UPlotHelpers").showChartHover,
   chartScale: (width: number) => Math.min(width / 350, 1.4),
   expandedChartOptions: (options: uPlot.Options) => options,
@@ -870,40 +877,65 @@ describe("UPlotChart resizing", () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it("remeasures a plot when the bundled font finishes loading after its first draw", async () => {
-    const previous = Object.getOwnPropertyDescriptor(document, "fonts");
-    let finishLoading!: (fonts: FontFace[]) => void;
-    const loaded = new Promise<FontFace[]>((resolve) => {
-      finishLoading = resolve;
-    });
-    Object.defineProperty(document, "fonts", {
-      configurable: true,
-      value: { check: () => false, load: () => loaded },
-    });
-    try {
-      render(
-        <UPlotChart
-          ariaLabel="Delayed font chart"
-          state={{}}
-          data={[
-            [0, 1],
-            [2, 3],
-          ]}
-          buildOptions={() => ({ width: 0, height: 0, series: [{}, {}] })}
-        />,
-      );
-      expect(uPlot).toHaveBeenCalledTimes(1);
-      await act(async () => {
-        finishLoading([]);
-        await loaded;
+  it.each([
+    { code: "USD", delayed: "0", fails: false },
+    { code: "INR", delayed: "₹", fails: false },
+    { code: "INR", delayed: "₹", fails: true },
+  ])(
+    "handles a delayed $code axis face on a paused chart (failure: $fails)",
+    async ({ code, delayed, fails }) => {
+      const currency = currencyByCode(code);
+      const previous = Object.getOwnPropertyDescriptor(document, "fonts");
+      let finishLoading!: () => void;
+      const loaded = new Promise<void>((resolve) => {
+        finishLoading = resolve;
       });
-      expect(uPlotPrototype.destroy).toHaveBeenCalledTimes(1);
-      expect(uPlot).toHaveBeenCalledTimes(2);
-    } finally {
-      if (previous) Object.defineProperty(document, "fonts", previous);
-      else Reflect.deleteProperty(document, "fonts");
-    }
-  });
+      const needsFace = (text = " ") =>
+        delayed === "0" ? /[0-9 ]/.test(text) : text.includes(delayed);
+      const load = jest.fn(async (_font: string, text?: string) => {
+        if (needsFace(text)) {
+          await loaded;
+          if (fails) throw new Error("Font offline");
+        }
+        return [];
+      });
+      Object.defineProperty(document, "fonts", {
+        configurable: true,
+        value: {
+          check: (_font: string, text?: string) => !needsFace(text),
+          load,
+        },
+      });
+      try {
+        render(
+          <CurrencyContext.Provider value={currency}>
+            <UPlotChart
+              ariaLabel="Delayed font chart"
+              state={{}}
+              data={[
+                [0, 1],
+                [2, 3],
+              ]}
+              formatSummaryValue={(value) => formatMoneyStable(value, currency)}
+              buildOptions={() => ({ width: 0, height: 0, series: [{}, {}] })}
+            />
+          </CurrencyContext.Provider>,
+        );
+        await act(async () => jest.runAllTicks());
+        expect(uPlot).toHaveBeenCalledTimes(1);
+        await act(async () => {
+          finishLoading();
+          await loaded;
+        });
+        expect(uPlot).toHaveBeenCalledTimes(fails ? 1 : 2);
+        expect(uPlotPrototype.destroy).toHaveBeenCalledTimes(fails ? 0 : 1);
+        expect(load).toHaveBeenCalledTimes(1);
+      } finally {
+        if (previous) Object.defineProperty(document, "fonts", previous);
+        else Reflect.deleteProperty(document, "fonts");
+      }
+    },
+  );
 
   it("resizes the live canvas and rebuilds scaled options only after resizing settles", () => {
     render(

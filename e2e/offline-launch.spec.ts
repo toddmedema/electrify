@@ -85,7 +85,10 @@ test("one online visit stores everything a styled offline launch needs", async (
 
   await expect(play).toBeVisible();
   // The stored fonts and stylesheet replace browser defaults; only app styles hide this heading.
-  await expect(page.locator("body")).toHaveCSS("font-family", /Inter/);
+  await expect(page.locator("body")).toHaveCSS(
+    "font-family",
+    /^"IBM Plex Sans"/,
+  );
   const heading = await page.locator("h1").boundingBox();
   expect(heading!.width).toBeLessThanOrEqual(1);
   // The local runtime survives an offline launch, then initializes when connectivity returns.

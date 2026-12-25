@@ -101,7 +101,7 @@ class SmokeTest(unittest.TestCase):
             "/index.html": (301, "", {"Location": "/"}),
             "/scenarios/deep-freeze/": (301, "", {"Location": "/scenarios/deep-freeze.html"}),
             "/seo-check-does-not-exist.html": (404, '<meta name="robots" content="noindex">'),
-            "/fonts/inter/InterVariable.woff2": (200, "", {"Cache-Control": "public, max-age=31536000, immutable"}),
+            "/fonts/plex/latin.e2291e84.woff2": (200, "", {"Cache-Control": "public, max-age=31536000, immutable"}),
             "/data/FuelPricesRaw.csv": (200, "", {"X-Robots-Tag": "noindex"}),
         }
         responses.update(overrides or {})
@@ -135,7 +135,7 @@ class SmokeTest(unittest.TestCase):
                 self.assertIn("HTML needs short cache lifetime", result.stdout)
 
     def test_hosting_compares_the_complete_immutable_lifetime_and_directive(self):
-        route = "/fonts/inter/InterVariable.woff2"
+        route = "/fonts/plex/latin.e2291e84.woff2"
         for cache, expected in [
             ("public,max-age=31536000,immutable", 0),
             ("public, max-age=315360000, immutable", 1),
