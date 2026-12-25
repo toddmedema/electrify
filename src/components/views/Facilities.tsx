@@ -1140,27 +1140,28 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     return null;
   }
 
-  public getSnapshotBeforeUpdate(previous: Props) {
-    // The last removal unmounts both the confirmation dialog and its trigger.
+  public getSnapshotBeforeUpdate(previous: Props, state: SelectionState) {
+    const selected = state.selectedIntertie;
     if (
       previous.territoryView !== "AGREEMENTS" ||
       this.props.territoryView !== "AGREEMENTS" ||
-      previous.game.transmission?.lines.length !== 1 ||
-      this.props.game.transmission?.lines.length !== 0
-    )
-      return null;
-    const active = document.activeElement;
-    if (
-      !active?.matches(":focus-visible") ||
-      !(
-        active.closest('[role="dialog"]') ||
-        this.tradeBody.current
-          ?.querySelector(".transmissionFleet")
-          ?.contains(active)
+      !selected ||
+      this.props.game.transmission?.lines.some(
+        (line) =>
+          line.id === selected.id && line.corridorId === selected.corridorId,
       )
     )
       return null;
-    return previous.game.transmission.lines[0].corridorId;
+    // The confirmation is portalled. Never take focus from another dialog or row.
+    const active = document.activeElement;
+    if (!active?.matches(":focus-visible")) return null;
+    const row = this.tradeBody.current?.querySelector(
+      ".transmissionLine.selected",
+    );
+    const confirmation = active
+      .closest('[role="dialog"]')
+      ?.querySelector(`[data-cancel-intertie="${selected.id}"]`);
+    return row?.contains(active) || confirmation ? selected.corridorId : null;
   }
 
   public componentDidUpdate(
@@ -1168,16 +1169,26 @@ export default class Facilities extends React.Component<Props, SelectionState> {
     _state: SelectionState,
     removedCorridor: string | null,
   ) {
-    if (removedCorridor && document.activeElement === document.body) {
-      const projects = this.tradeBody.current?.querySelector(
-        ".availableInterties",
+    // A departing row can still be mounted, but inert, during the exit animation.
+    if (
+      removedCorridor &&
+      (document.activeElement === document.body ||
+        document.activeElement?.closest("[inert]"))
+    ) {
+      const pane = this.tradeBody.current;
+      const inspect = pane?.querySelector<HTMLButtonElement>(
+        ".transmissionLine:not([inert] *) .facilityDisclosure:enabled",
       );
+      const projects = pane?.querySelector(".availableInterties");
       const card = projects?.querySelector(
         `[data-corridor-id="${CSS.escape(removedCorridor)}"]`,
       );
-      (card ?? projects)
-        ?.querySelector<HTMLButtonElement>("button:enabled[aria-expanded]")
-        ?.focus();
+      (
+        inspect ??
+        (card ?? projects)?.querySelector<HTMLButtonElement>(
+          "button:enabled[aria-expanded]",
+        )
+      )?.focus();
     }
     if (
       this.props.selectedFacilityId !== previous.selectedFacilityId &&

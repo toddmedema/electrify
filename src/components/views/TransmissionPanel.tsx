@@ -1166,7 +1166,7 @@ export default function TransmissionPanel({
             onCancel?.(cancelLine.id);
           }}
         >
-          <Typography>
+          <Typography data-cancel-intertie={cancelLine.id}>
             Receive{" "}
             {formatMoneyConcise(
               cancelLine.buildCost - cancelLine.loanAmountLeft,
