@@ -14,7 +14,7 @@ import savesReducer, {
   SaveLibraryState,
   sessionChanged,
 } from "../../SaveLibrary";
-import { retryCloudSync } from "../../CloudSaves";
+import { deleteCloudBackup, retryCloudSync } from "../../CloudSaves";
 import { refreshToUpdate } from "../../helpers/Cache";
 import { SaveRepositoryError } from "../../SaveModel";
 import ShareSaveDialog from "./ShareSaveDialog";
@@ -45,7 +45,10 @@ jest.mock("../../CloudSaveTransport", () => ({
   loadSharedSave: jest.fn(),
 }));
 jest.mock("../../helpers/Cache", () => ({ refreshToUpdate: jest.fn() }));
-jest.mock("../../CloudSaves", () => ({ retryCloudSync: jest.fn() }));
+jest.mock("../../CloudSaves", () => ({
+  retryCloudSync: jest.fn(),
+  deleteCloudBackup: jest.fn(),
+}));
 jest.mock("../../reducers/Card", () => ({
   navigate: (payload: string) => ({ type: "card/navigate", payload }),
 }));
@@ -492,6 +495,18 @@ it("identifies failed saves and asks before deleting an old backup", async () =>
   expect(screen.getByRole("dialog")).toHaveTextContent(/South/);
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByText("South")).toBeVisible();
+  expect(deleteCloudBackup).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: /delete.*South/i }));
+  await userEvent.click(screen.getByRole("button", { name: "Delete backup" }));
+  expect(deleteCloudBackup).toHaveBeenCalledWith("alice", {
+    id: "old",
+    name: "South",
+    version: "1",
+    code: "unsupported",
+  });
+  expect(
+    await screen.findByRole("button", { name: /deletion queued.*South/i }),
+  ).toBeDisabled();
 });
 
 it("explains older backups without offering an update", () => {

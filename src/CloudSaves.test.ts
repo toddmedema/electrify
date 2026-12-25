@@ -234,7 +234,11 @@ it("does not apply stale status after an account switch and syncs the new accoun
 });
 
 it("surfaces partial failures while preserving normal local save state", async () => {
+  const cloudFailures = [
+    { id: "north", name: "North", reason: "Incomplete backup" },
+  ];
   mockSync.mockResolvedValueOnce({
+    cloudFailures,
     failed: true,
     conflicts: false,
     deferred: false,
@@ -243,6 +247,9 @@ it("surfaces partial failures while preserving normal local save state", async (
   await settle();
   expect(store.getState().saves.cloudState).toBe("failed");
   expect(store.getState().saves.saveState).toBe("idle");
+  expect(store.getState().saves.cloudFailures).toEqual(cloudFailures);
+  mockAuth(null);
+  expect(store.getState().saves.cloudFailures).toEqual([]);
 });
 
 it("shows incompatible backups separately and clears them on account changes", async () => {

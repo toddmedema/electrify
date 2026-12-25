@@ -56,6 +56,7 @@ class MemoryCloud implements CloudSaveTransport {
     id: string,
     expected: string | undefined,
     record: SaveRecord | null,
+    backupOnly = false,
   ): Promise<string> {
     await this.beforeWrite?.(id, record);
     if (this.heads.get(id)?.version !== expected) throw new CloudConflict();
@@ -64,6 +65,7 @@ class MemoryCloud implements CloudSaveTransport {
       id,
       version,
       deleted: !record,
+      ...(!record && backupOnly ? { backupOnly: true } : {}),
       chunks: [],
       writerDeviceId: record?.metadata.cloud?.writerDeviceId,
       writerLocalId: record?.metadata.id,
@@ -264,6 +266,15 @@ describe("CloudSaveSync", () => {
       "alice",
       next.incompatibleCloudSaves![0],
     );
+    cloud.beforeWrite = async () => {
+      throw new Error("private cloud error");
+    };
+    const failed = await sync.sync("alice");
+    expect(failed.cloudFailures).toMatchObject([
+      { name: "first", reason: expect.stringMatching(/delete/) },
+    ]);
+    expect(failed.incompatibleCloudSaves).toMatchObject([{ queued: true }]);
+    cloud.beforeWrite = undefined;
     const deleted = await sync.sync("alice");
     expect(deleted.incompatibleCloudSaves).toBeUndefined();
     expect(cloud.heads.get("first")?.deleted).toBe(true);
@@ -274,6 +285,24 @@ describe("CloudSaveSync", () => {
     other.close();
     expect((await repository.read("first")).save).toEqual(progress);
     expect(cloud.records.size).toBe(0);
+  });
+
+  it("cancels a queued deletion when an update can open the backup", async () => {
+    await create();
+    await sync.sync("alice");
+    const other = new SaveRepository(parseSave, {
+      databaseName: databaseName + "-updated",
+    });
+    await other.queueBackupDelete("alice", {
+      id: "first",
+      version: "1",
+      code: "incompatible",
+    });
+    await new CloudSaveSync(other, cloud).sync("alice");
+    expect(await other.pendingCloudDeletes("alice")).toEqual([]);
+    expect(cloud.records.has("first")).toBe(true);
+    expect((await other.read("first")).metadata.name).toBe("first");
+    other.close();
   });
 
   it("retains the clean device copy when a newer cloud version is incompatible", async () => {

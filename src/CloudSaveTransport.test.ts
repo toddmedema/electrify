@@ -452,6 +452,27 @@ describe("CloudSaveTransport", () => {
     });
   });
 
+  it("preserves the scope of a backup-only deletion after reloading Firestore", async () => {
+    documents.set("users/creator/cloudSaves/save-one", {
+      version: OLD_VERSION,
+      chunks: [BLOB_ID],
+    });
+    await new FirebaseSaveTransport().write(
+      "creator",
+      "save-one",
+      OLD_VERSION,
+      null,
+      true,
+    );
+    const manifest = documents.get("users/creator/cloudSaves/save-one");
+    (getDocsFromServer as jest.Mock).mockResolvedValue({
+      docs: [{ id: "save-one", data: () => manifest }],
+    });
+    expect(await new FirebaseSaveTransport().list("creator")).toMatchObject([
+      { deleted: true, backupOnly: true, chunks: [] },
+    ]);
+  });
+
   it("backs up private chunks without expiry or local account bookkeeping", async () => {
     const file = fakeSaveFile();
     const record: SaveRecord = {
