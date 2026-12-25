@@ -1297,6 +1297,7 @@ export default class Facilities extends React.Component<Props, SelectionState> {
       !!game.transmission?.lines.length && (
         <TransmissionPanel
           game={game}
+          territoryView={territoryView}
           lineSelection={{
             id: this.state.selectedIntertieId,
             onChange: this.selectIntertie,
