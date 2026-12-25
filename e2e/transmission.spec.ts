@@ -70,46 +70,67 @@ test("Available Interties clears its heading at full desktop height", async ({
   await expectIntertieHeadingGap(await openAvailableInterties(page));
 });
 
-test("Agreements keeps keyboard focus after cancelling its last intertie @phone @minimum-phone", async ({
-  page,
-}) => {
-  await page.goto("/?scenario=100");
-  await page.getByRole("button", { name: "Start game" }).click();
-  const projects = await openAvailableInterties(page);
-  await projects
-    .getByRole("button", {
-      name: "Review purchase of Pacific Northwest intertie",
-    })
-    .first()
-    .click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Take loan" }).click();
-  await expect(dialog).toHaveCount(0);
-  const pane = page.getByRole("region", { name: "Agreements", exact: true });
-  const line = pane.locator(".transmissionLine");
-  await line.getByRole("button", { name: /^Inspect/ }).press("Enter");
-  const cancel = line.getByRole("button", { name: /^Cancel construction/ });
-  await cancel.press("Enter");
-  await dialog.getByRole("button", { name: "Never mind" }).press("Enter");
-  await expect(cancel).toBeFocused();
-  await cancel.press("Enter");
-  await dialog
-    .getByRole("button", { name: "Cancel construction" })
-    .press("Enter");
-  await expect(dialog).toHaveCount(0);
-  await expect(line).toHaveCount(0);
-  await expect
-    .poll(() =>
-      pane.evaluate((element) => {
-        const active = document.activeElement;
-        return element.contains(active) ? "inside" : active?.tagName;
-      }),
-    )
-    .toBe("inside");
-  const focused = pane.getByRole("button").and(page.locator(":focus"));
-  await expect(focused).toBeVisible();
-  await expect(focused).toBeEnabled();
-});
+for (const motion of [undefined, "reduce", "no-preference"] as const) {
+  const remaining = motion ? 1 : 0;
+  const target = remaining
+    ? `one of two interties (${motion})`
+    : "its last intertie";
+  test(`Agreements keeps keyboard focus after cancelling ${target} @phone @minimum-phone`, async ({
+    page,
+  }) => {
+    if (motion) await page.emulateMedia({ reducedMotion: motion });
+    await page.goto("/?scenario=100");
+    await page.getByRole("button", { name: "Start game" }).click();
+    const projects = await openAvailableInterties(page);
+    await projects
+      .getByRole("button", {
+        name: "Review purchase of Pacific Northwest intertie",
+      })
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Take loan" }).click();
+    await expect(dialog).toHaveCount(0);
+    const pane = page.getByRole("region", { name: "Agreements", exact: true });
+    if (remaining) {
+      await openAvailableInterties(page);
+      await projects
+        .getByTestId("transmission-project-california-south")
+        .getByRole("button", { name: /Review purchase/ })
+        .click();
+      await dialog.getByRole("button", { name: "Take loan" }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    const lines = pane.locator(".transmissionLine");
+    await expect(lines).toHaveCount(remaining + 1);
+    const line = pane.locator(
+      '.transmissionLine[data-corridor-id="california-north"]',
+    );
+    await line.getByRole("button", { name: /^Inspect/ }).press("Enter");
+    const cancel = line.getByRole("button", { name: /^Cancel construction/ });
+    await cancel.press("Enter");
+    await dialog.getByRole("button", { name: "Never mind" }).press("Enter");
+    await expect(cancel).toBeFocused();
+    await cancel.press("Enter");
+    await dialog
+      .getByRole("button", { name: "Cancel construction" })
+      .press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(line).toHaveCount(0);
+    await expect(lines).toHaveCount(remaining);
+    await expect
+      .poll(() =>
+        pane.evaluate((element) => {
+          const active = document.activeElement;
+          return element.contains(active) ? "inside" : active?.tagName;
+        }),
+      )
+      .toBe("inside");
+    const focused = pane.getByRole("button").and(page.locator(":focus"));
+    await expect(focused).toBeVisible();
+    await expect(focused).toBeEnabled();
+  });
+}
 
 test("California players can build and understand an intertie @phone @minimum-phone", async ({
   page,
