@@ -99,6 +99,7 @@ export function startCloudSaves(store: AppStore): () => void {
       if (!options.automatic || options.forceIds.size) {
         for (const entry of await saveRepository.list()) {
           if (
+            !entry.unsupported &&
             (!entry.cloud || entry.cloud.uid === account) &&
             (!options.automatic || options.forceIds.has(entry.id))
           )

@@ -164,6 +164,25 @@ it("retries a failed explicit save even when automatic progress limits have not 
   expect(mockSync.mock.calls[2][2].forceIds).toEqual(new Set(["A"]));
 });
 
+it("excludes unsupported device saves when retrying a partial failure", async () => {
+  mockAuth({ uid: "alice" });
+  await settle();
+  mockList.mockResolvedValue([
+    { id: "old", revision: 1, unsupported: true },
+    { id: "healthy", revision: 1 },
+  ]);
+  mockSync.mockResolvedValueOnce({
+    conflicts: false,
+    deferred: false,
+    failed: true,
+  });
+  retryCloudSync();
+  await settle();
+  jest.advanceTimersByTime(300_000);
+  await settle();
+  expect(mockSync.mock.calls[2][2].forceIds).toEqual(new Set(["healthy"]));
+});
+
 it("waits while offline and retries on reconnection without blocking local saves", async () => {
   Object.defineProperty(navigator, "onLine", {
     configurable: true,

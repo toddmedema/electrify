@@ -346,6 +346,30 @@ it("views a terminal result with only Close and no gameplay transition", async (
   expect(resumeSavedGame).not.toHaveBeenCalled();
 });
 
+it("identifies an unsupported device save before Load and offers recovery", async () => {
+  const old = entry({ unsupported: true });
+  renderLibrary({
+    entries: [old, entry({ id: "new", name: "New game" })],
+    cloudState: "signedOut",
+  });
+  const row = within(screen.getByRole("article", { name: old.name }));
+  expect(row.getByText(/unsupported save format/i)).toBeVisible();
+  expect(row.getByRole("button", { name: "Load" })).toBeDisabled();
+  expect(
+    within(screen.getByRole("article", { name: "New game" })).getByRole(
+      "button",
+      { name: "Load" },
+    ),
+  ).toBeEnabled();
+  await userEvent.click(
+    row.getByRole("button", { name: "Actions for Wind experiment" }),
+  );
+  await userEvent.click(
+    screen.getByRole("menuitem", { name: "Download recovery data" }),
+  );
+  expect(exportSaveRecovery).toHaveBeenCalledWith(old.id);
+});
+
 it("keeps a corrupt entry visible with recovery and deletion while healthy games remain playable", async () => {
   renderLibrary({
     entries: [entry(), entry({ id: "healthy", name: "Healthy game" })],

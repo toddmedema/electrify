@@ -7,6 +7,7 @@ import type { CloudSaveHead, CloudSaveTransport } from "./CloudSaveTransport";
 import { SaveRepository } from "./SaveRepository";
 import { SaveRepositoryError } from "./SaveModel";
 import { parseSave, serializeSave } from "./SaveGame";
+import { SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import { fakeSaveGame } from "./testing/SaveTestHelpers";
 import type { SaveRecord } from "./Types";
 import { getDateFromMinute } from "./helpers/DateTime";
@@ -119,6 +120,57 @@ describe("CloudSaveSync", () => {
     );
     await repository.release(lease);
   }
+
+  it("skips an unsupported device save after upgrading an existing library", async () => {
+    // Seed the previous database layout before the repository opens it.
+    const save = {
+      ...serializeSave(fakeSaveGame()),
+      schemaVersion: SAVE_SCHEMA_VERSION - 1,
+    };
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open(databaseName, 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore("sessions", { keyPath: "saveId" });
+        db.createObjectStore("sync", { keyPath: "key" });
+        db.createObjectStore("saves", { keyPath: "id" }).add({
+          id: "old",
+          name: "Old",
+          createdAt: save.savedAt,
+          revision: 1,
+          savedAt: save.savedAt,
+          scenarioId: save.game.scenarioId,
+          difficulty: save.game.difficulty,
+          status: "inProgress",
+        });
+        db.createObjectStore("payloads", { keyPath: "id" }).add({
+          id: "old",
+          save,
+        });
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+    });
+    await create("healthy");
+    const original = await repository.readRaw("old");
+    for (const automatic of [true, false]) {
+      expect(await sync.sync("alice", () => true, { automatic })).toMatchObject(
+        {
+          failed: false,
+          deferred: false,
+          conflicts: false,
+        },
+      );
+      expect([...cloud.records.keys()]).toEqual(["healthy"]);
+      expect(await repository.readRaw("old")).toEqual(original);
+      expect(await repository.list()).toContainEqual(
+        expect.objectContaining({ id: "old", unsupported: true }),
+      );
+    }
+  });
 
   it.each(["unsupported", "incompatible"] as const)(
     "caches %s backups by version while uploading healthy saves",

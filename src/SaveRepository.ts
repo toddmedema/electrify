@@ -1,3 +1,4 @@
+import { isOlderSave, SAVE_SCHEMA_VERSION } from "./SaveSchema";
 import { encodeSave } from "./SaveEncoding";
 import { canonicalRuleJson } from "./helpers/RuleIdentity";
 import { saveOperationAborted, waitForSaveOperation } from "./SaveOperation";
@@ -22,7 +23,7 @@ import type {
 
 export { SaveRepositoryError } from "./SaveModel";
 export const SAVE_DATABASE_NAME = "electrify-saves";
-export const SAVE_DATABASE_VERSION = 2;
+export const SAVE_DATABASE_VERSION = 3;
 export const SAVE_LEASE_MS = 30_000;
 // Keep former full-board records at their original key; this is not a migration.
 export const TUTORIAL_CHAPTER_KEY = "tutorial-chapter";
@@ -202,7 +203,11 @@ export class SaveRepository {
           database.createObjectStore("payloads", { keyPath: "id" });
           database.createObjectStore("sessions", { keyPath: "saveId" });
         }
-        database.createObjectStore("sync", { keyPath: "key" });
+        if (!database.objectStoreNames.contains("sync"))
+          database.createObjectStore("sync", { keyPath: "key" });
+        request
+          .transaction!.objectStore("payloads")
+          .createIndex("schemaVersion", "save.schemaVersion");
       };
       request.onerror = () => reject(databaseError(request.error));
       request.onblocked = () => {
@@ -371,12 +376,36 @@ export class SaveRepository {
 
   list(): Promise<SaveMetadata[]> {
     return this.transaction<SaveMetadata[]>(
-      ["saves"],
+      ["saves", "payloads"],
       "readonly",
-      (tx, done, request) =>
-        request(tx.objectStore("saves").getAll(), (entries: SaveMetadata[]) =>
-          done(sortSaves(entries)),
-        ),
+      (tx, done, request) => {
+        // Read only index keys, even for saves created before the index existed.
+        const older = new Set<IDBValidKey>();
+        const index = tx.objectStore("payloads").index("schemaVersion");
+        request(
+          index.openKeyCursor(
+            IDBKeyRange.bound(0, SAVE_SCHEMA_VERSION, false, true),
+          ),
+          (cursor) => {
+            if (cursor) {
+              if (isOlderSave({ schemaVersion: cursor.key }))
+                older.add(cursor.primaryKey);
+              cursor.continue();
+              return;
+            }
+            request(
+              tx.objectStore("saves").getAll(),
+              (entries: SaveMetadata[]) => {
+                for (const entry of entries) {
+                  if (older.has(entry.id)) entry.unsupported = true;
+                  else delete entry.unsupported;
+                }
+                done(sortSaves(entries));
+              },
+            );
+          },
+        );
+      },
     );
   }
 

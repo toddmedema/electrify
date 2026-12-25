@@ -380,6 +380,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
   /** Checkpoint this device without reading the network; other devices use separate files. */
   async captureDevice(uid: string): Promise<void> {
     for (const entry of await this.repository.list()) {
+      if (entry.unsupported) continue;
       if (entry.cloud && entry.cloud.uid !== uid) continue;
       const id = entry.cloud?.id || entry.id;
       // An unchanged restored save is already in the repository backup. Minting a

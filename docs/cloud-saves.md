@@ -11,6 +11,10 @@ see the optional sign-in invitation only after their first successful Save & Qui
 
 Backups must pass current-format validation before restore; see [save formats](saves.md).
 
+Saved games marks unsupported older device saves in their rows, even offline. An IndexedDB
+index on the stored schema version lets the library identify them without loading game data.
+Continue and sync skip these saves. The row menu still offers a recovery download.
+
 Backups in older or newer formats stay untouched in the account. Saved games explains
 when backups use an older format and offers **Refresh to update** only for newer formats.
 Both warnings can appear together. Neither blocks healthy backups or triggers an automatic

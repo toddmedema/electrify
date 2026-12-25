@@ -98,6 +98,10 @@ export default function SavedGames(): React.JSX.Element {
     name: string;
     result: SavedRunResult;
   }>();
+  const unavailableMessage = (save: SaveMetadata) =>
+    save.unsupported
+      ? "Unsupported save format. This older game stays on this device and won’t sync."
+      : saves.unavailable?.[save.id]?.message;
   const [unavailable, setUnavailable] = React.useState<Record<string, string>>(
     {},
   );
@@ -462,6 +466,7 @@ export default function SavedGames(): React.JSX.Element {
                   timeStyle: "short",
                 },
               );
+              const message = unavailableMessage(save) || unavailable[save.id];
               const title = save.name;
               const subtitle = `${save.date.month} ${save.date.year} · ${difficultyLabel(save.difficulty)} · ${save.locationName}`;
               return (
@@ -520,8 +525,7 @@ export default function SavedGames(): React.JSX.Element {
                             variant="contained"
                             data-dialog-primary
                             disabled={
-                              busy ||
-                              (!current && !!saves.unavailable?.[save.id])
+                              busy || (!current && !!unavailableMessage(save))
                             }
                             onClick={() =>
                               resumable ? loadSave(save) : viewResult(save)
@@ -570,15 +574,17 @@ export default function SavedGames(): React.JSX.Element {
                           {STATUS_LABELS[save.status]}
                         </Typography>
                       )}
-                      {(saves.unavailable?.[save.id]?.message ||
-                        unavailable[save.id]) && (
+                      {message && (
                         <Typography
                           variant="body2"
-                          color="error.main"
-                          sx={{ mt: 0.5 }}
+                          sx={{
+                            mt: 0.5,
+                            color: save.unsupported
+                              ? "var(--warning-icon)"
+                              : "error.main",
+                          }}
                         >
-                          {saves.unavailable?.[save.id]?.message ||
-                            unavailable[save.id]}
+                          {message}
                         </Typography>
                       )}
                     </Paper>
@@ -636,27 +642,24 @@ export default function SavedGames(): React.JSX.Element {
         </MenuItem>
         <MenuItem
           onClick={() => {
-            const id = menu?.save.id;
+            if (!menu) return;
+            const { id } = menu.save;
             setMenu(undefined);
-            if (id)
-              if (saves.unavailable?.[id])
-                void perform(() => exportSaveRecovery(id));
-              else if (
-                process.env.REACT_APP_DESKTOP === "true" &&
-                isDesktopApp()
-              )
-                void perform(() => exportSavedGame(id));
-              else setSharing(id);
+            if (unavailableMessage(menu.save))
+              void perform(() => exportSaveRecovery(id));
+            else if (process.env.REACT_APP_DESKTOP === "true" && isDesktopApp())
+              void perform(() => exportSavedGame(id));
+            else setSharing(id);
           }}
         >
-          {menu && saves.unavailable?.[menu.save.id]
+          {menu && unavailableMessage(menu.save)
             ? "Download recovery data"
             : process.env.REACT_APP_DESKTOP === "true" && isDesktopApp()
               ? "Export save"
               : "Share"}
         </MenuItem>
         {menu?.save.status === "completed" &&
-          !saves.unavailable?.[menu.save.id] && (
+          !unavailableMessage(menu.save) && (
             <MenuItem
               onClick={() => {
                 const save = menu.save;

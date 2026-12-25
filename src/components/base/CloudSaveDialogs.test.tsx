@@ -529,6 +529,16 @@ const existingSave = {
   date: { month: "Jun" as const, year: 2035 },
 };
 
+it("limits backup success to compatible games when a device save was skipped", () => {
+  renderWithSaves(<CloudSyncIndicator />, {
+    cloudState: "synced",
+    entries: [{ ...existingSave, unsupported: true }],
+  });
+  expect(
+    screen.getByLabelText("Cloud backup up to date"),
+  ).toHaveAccessibleDescription(/Compatible cloud backups are up to date/);
+});
+
 it("offers optional cloud sign-in only once after Save & Quit", async () => {
   const view = renderWithSaves(<CloudSavePrompt />, {
     cloudState: "signedOut",

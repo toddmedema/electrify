@@ -143,6 +143,8 @@ export class CloudSaveSync {
         failed = true;
         continue;
       }
+      // Keep both copies untouched. A matching remote must not be restored over this row.
+      if (entry.unsupported) continue;
       try {
         // Another tab may observe our committed upload before its acknowledgement.
         // Recognize that exact local source instead of forking the same progress.
