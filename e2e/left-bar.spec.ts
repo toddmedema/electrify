@@ -499,7 +499,7 @@ test.describe(() => {
     await catalogue.getByRole("tab", { name: "Storage", exact: true }).click();
     const storage = catalogue.getByRole("tabpanel", { name: "Storage" });
     await expect(storage.getByRole("status")).toContainText(
-      "No storage projects available in 2005",
+      "Try Generators while storage is unavailable in Burlington, VT (2005).",
     );
     await expect(storage.getByRole("slider")).toHaveCount(0);
     await expect(storage.getByLabel(/Sort facilities/)).toHaveCount(0);

@@ -90,7 +90,7 @@ function checkLimits(game: GameType, tileId?: TerritoryTileId) {
     const { unmount } = render(view);
     if (expected === undefined) {
       expect(screen.getByRole("status")).toHaveTextContent(
-        /No storage projects/,
+        `Try Generators while storage is unavailable in ${game.location.name} (${game.date.year}).`,
       );
       expect(screen.queryByRole("slider")).not.toBeInTheDocument();
       expect(
