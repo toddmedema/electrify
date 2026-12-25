@@ -199,12 +199,28 @@ describe("replacing the page shell while the screen's code downloads", () => {
 });
 
 it("shows an empty library without search", () => {
-  renderLibrary({ entries: [] });
+  renderLibrary({ entries: [], cloudState: "synced" });
   expect(
     screen.queryByRole("textbox", { name: "Search saves" }),
   ).not.toBeInTheDocument();
   expect(screen.queryAllByRole("article")).toHaveLength(0);
   expect(screen.getByText("No saved games yet")).toBeVisible();
+  expect(screen.getByRole("button", { name: "New game" })).toBeVisible();
+  expect(screen.queryByText(/sign in/i)).not.toBeInTheDocument();
+});
+
+it("clears an empty search and returns focus without opening a save", async () => {
+  renderLibrary({
+    entries: ["a", "b", "c", "d"].map((id) => entry({ id, name: id })),
+  });
+  const search = screen.getByRole("textbox", { name: "Search saves" });
+  await userEvent.type(search, "absent");
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(screen.getAllByRole("article")).toHaveLength(4);
+  expect(resumeSavedGame).not.toHaveBeenCalled();
 });
 
 it("searches names and scenarios without opening a save", async () => {

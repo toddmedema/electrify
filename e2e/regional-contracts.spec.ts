@@ -16,7 +16,7 @@ test("regional intertie offers three tradeoffs and signing survives a restart @m
   await openAvailableInterties(page);
   const trade = page.getByRole("region", { name: "Agreements", exact: true });
   await expect(
-    trade.getByText("Build or resume an intertie to see offers."),
+    trade.getByText("Build an intertie to see offers."),
   ).toBeVisible();
   await trade
     .getByRole("button", {

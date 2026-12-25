@@ -538,7 +538,7 @@ function regionalFixture(monthsLeft: number) {
   for (const tick of game.timeline) tick.minute += shift;
   return game;
 }
-function showRegionalOffers(monthsLeft: number) {
+function showRegionalOffers(game: GameType) {
   render(
     <Provider
       store={configureStore({
@@ -551,13 +551,63 @@ function showRegionalOffers(monthsLeft: number) {
         },
       })}
     >
-      <PowerAgreements game={regionalFixture(monthsLeft)} />
+      <PowerAgreements game={game} />
     </Provider>,
   );
 }
 
+it("waits for the existing intertie instead of suggesting a second build", () => {
+  const game = regionalFixture(60);
+  game.transmission!.lines[0].yearsToBuildLeft = 1;
+  showRegionalOffers(game);
+  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
+    /when.*intertie opens/i,
+  );
+  expect(screen.queryByText(/review an offer/i)).not.toBeInTheDocument();
+});
+
+it("points to Fleet when the only intertie is paused", () => {
+  const game = regionalFixture(60);
+  game.transmission!.lines[0].paused = true;
+  showRegionalOffers(game);
+  expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
+    /resume an intertie in Fleet/i,
+  );
+});
+
+it.each([6, 12])(
+  "explains why a new offer cannot fit with %i months left",
+  (monthsLeft) => {
+    const game = regionalFixture(monthsLeft);
+    expect(
+      powerAgreementQuote(game, "regional:california-north:firm"),
+    ).toBeUndefined();
+    showRegionalOffers(game);
+    expect(screen.getByRole("region", { name: "Offers" })).toHaveTextContent(
+      /at least a year/i,
+    );
+  },
+);
+
+it("still offers a year of supply starting next month with 13 months left", () => {
+  const game = regionalFixture(13);
+  expect(
+    powerAgreementQuote(game, "regional:california-north:firm")?.receipt
+      .startMinute,
+  ).toBe(game.date.minute + MINUTES_PER_MONTH);
+  showRegionalOffers(game);
+  expect(
+    screen.getByRole("button", {
+      name: "Review Pacific Northwest: Firm supply agreement",
+    }),
+  ).toBeVisible();
+});
+
 it("shows the share players must pay for before opening a regional offer", () => {
-  showRegionalOffers(60);
+  showRegionalOffers(regionalFixture(60));
+  expect(screen.getByRole("region", { name: "Active" })).toHaveTextContent(
+    /review an offer/i,
+  );
   for (const [name, minimum] of [
     ["Seasonal surplus", "None"],
     ["Firm supply", "10%"],
@@ -569,7 +619,7 @@ it("shows the share players must pay for before opening a regional offer", () =>
 });
 
 function reviewRegional(product: string, monthsLeft: number) {
-  showRegionalOffers(monthsLeft);
+  showRegionalOffers(regionalFixture(monthsLeft));
   fireEvent.click(
     screen.getByRole("button", {
       name: `Review Pacific Northwest: ${product} agreement`,

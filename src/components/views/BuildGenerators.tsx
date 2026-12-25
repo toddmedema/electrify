@@ -1654,7 +1654,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
           (generator) => generator.fuel === props.focusFuel,
         ) && (
           <Typography role="status" sx={{ px: 2, py: 1 }}>
-            No generator matches this fuel and size. Showing other options.
+            Try another fuel or size to find a matching generator.
           </Typography>
         )}
       {!buildGuide && (

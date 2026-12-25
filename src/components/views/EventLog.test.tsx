@@ -492,7 +492,13 @@ describe("EventLog", () => {
       await user.click(screen.getByRole("menuitemcheckbox", { name }));
     }
 
+    await user.click(screen.getByRole("menuitem", { name: "Done" }));
     expect(screen.getByText("No project events yet.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show all events" }));
+    expect(screen.getByText("A scenario event happened.")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Filter event history, All events" }),
+    ).toHaveFocus();
   });
 
   it.each([undefined, "expired"])(

@@ -16,6 +16,7 @@ import {
   Typography,
   useMediaQuery,
 } from "@mui/material";
+import EmptyResults from "../base/EmptyResults";
 import { Tooltip } from "../base/ThemedTooltip";
 import { TransitionGroup } from "react-transition-group";
 import { OverflowMenuGlyph } from "../base/Glyphs";
@@ -70,6 +71,7 @@ export default function SavedGames(): React.JSX.Element {
   }, []);
   const saves = useAppSelector((state) => state.saves);
   const inGame = useAppSelector((state) => state.game.inGame);
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const [search, setSearch] = React.useState("");
   const [sharing, setSharing] = React.useState<string>();
   const [error, setError] = React.useState("");
@@ -319,6 +321,7 @@ export default function SavedGames(): React.JSX.Element {
                     fullWidth
                     size="small"
                     className="saveSearch"
+                    inputRef={searchInput}
                     label="Search saves"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
@@ -594,8 +597,7 @@ export default function SavedGames(): React.JSX.Element {
                   No saved games yet
                 </Typography>
                 <Typography color="text.secondary" sx={{ my: 1 }}>
-                  Games save automatically when you start playing. Sign in to
-                  restore cloud backups from another device.
+                  Start a game to save your progress automatically.
                 </Typography>
                 <Button
                   variant="contained"
@@ -607,7 +609,14 @@ export default function SavedGames(): React.JSX.Element {
               </Paper>
             )}
           {!removal && entries.length > 0 && !filtered.length && (
-            <Typography role="status">No saves match “{search}”.</Typography>
+            <EmptyResults
+              message="No saved games match your search."
+              action="Clear search"
+              onReset={() => {
+                setSearch("");
+                searchInput.current?.focus();
+              }}
+            />
           )}
         </Stack>
       </Box>

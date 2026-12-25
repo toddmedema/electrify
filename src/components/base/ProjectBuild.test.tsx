@@ -477,9 +477,7 @@ it("sizes up to Nuclear and still chooses the Wind maximum before choosing sites
 it("explains a project with no compatible sites", () => {
   const { choose, store, game } = show(false, undefined, 0);
   choose();
-  expect(
-    screen.getByText(/No compatible sites are available for this project/),
-  ).toBeVisible();
+  expect(screen.getByText(/try a different technology or size/i)).toBeVisible();
   expect(
     screen.queryByText("Choose a highlighted site."),
   ).not.toBeInTheDocument();

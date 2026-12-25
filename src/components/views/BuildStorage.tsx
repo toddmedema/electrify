@@ -664,8 +664,9 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       )}
       {storage.length === 0 && (
         <Typography role="status" sx={{ px: 2, py: 2 }}>
-          No storage projects available in {game.date.year} in{" "}
-          {game.location.name}.
+          {buildGuide
+            ? "This storage project is unavailable."
+            : `Try Generators while storage is unavailable in ${game.location.name} (${game.date.year}).`}
         </Typography>
       )}
       <List ref={listRef} dense className="scrollable cardList">
