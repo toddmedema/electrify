@@ -741,7 +741,7 @@ describe("the fleet list", () => {
 });
 
 function renderProjects(game: GameType, onBuild = jest.fn()) {
-  return render(
+  render(
     <Provider store={configureStore({ reducer: { ui: uiReducer } })}>
       <TransmissionPanel
         game={game}
@@ -753,6 +753,7 @@ function renderProjects(game: GameType, onBuild = jest.fn()) {
       />
     </Provider>,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Build an intertie" }));
 }
 
 const startingGrid = (game: GameType): GameType => ({
@@ -992,6 +993,7 @@ describe("the interties view", () => {
         </Provider>
       </CurrencyContext.Provider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Build an intertie" }));
     const warnings = screen.getAllByText(/^Need .* down payment · you have/);
     expect(warnings.length).toBeGreaterThan(0);
     for (const warning of warnings) {
@@ -1191,6 +1193,14 @@ describe("unified connections", () => {
     expect(
       screen.getByRole("button", { name: /Inspect .*building/i }),
     ).toHaveTextContent("Building 0% · 12 months left");
+    expect(
+      screen.getByRole("button", { name: "Compare offers" }),
+    ).toBeVisible();
+    expect(screen.getByText("Pacific Northwest")).toBeVisible();
+    expect(screen.queryByText("Desert Southwest")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Build an intertie" }),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByText(building.name));
     expect(screen.getByText("Refund if canceled")).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Buying" })).toBeVisible();

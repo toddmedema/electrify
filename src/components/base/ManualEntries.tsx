@@ -1134,9 +1134,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <GameNavigationLabel destination="AGREEMENTS">
             Agreements
           </GameNavigationLabel>{" "}
-          to see <strong>Active</strong> agreements and review{" "}
-          <strong>Offers</strong>. In co-op, set buying and selling in
-          Agreements after connecting to another player.
+          to see each intertie’s agreements. Select{" "}
+          <strong>Compare offers</strong> under an open intertie to review
+          prices and terms. In co-op, set buying and selling in Agreements after
+          connecting to another player.
         </p>
         <p>
           In <strong>Fleet</strong>, the Agreements section shows current
@@ -1150,8 +1151,8 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           <GameNavigationLabel destination="AGREEMENTS">
             Agreements
           </GameNavigationLabel>{" "}
-          and scroll to <strong>Available Interties</strong> to compare costs
-          and capacities. Manage approved interties in <strong>Fleet</strong>.
+          and select <strong>Build an intertie</strong> to compare costs and
+          capacities. Select an intertie in Agreements or Fleet to manage it.
         </p>
         <p>
           Choose one offer per operating intertie. Firm and long-term agreements

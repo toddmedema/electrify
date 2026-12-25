@@ -131,12 +131,18 @@ test("California players can build and understand an intertie @phone @minimum-ph
   ).toBeVisible();
   await expect(projects).toBeVisible();
   await expect(northernProject).toHaveCount(0);
+  await expect(
+    projects.getByRole("button", { name: "Build an intertie" }),
+  ).toHaveAttribute("aria-expanded", "false");
   const agreements = page.getByRole("region", {
     name: "Agreements",
     exact: true,
   });
   const project = agreements.locator(".transmissionLine");
   await expect(project).toContainText("Building 0% · 18 months left");
+  await expect(
+    project.getByRole("button", { name: "Compare offers" }),
+  ).toHaveCount(0);
   const construction = await project.locator(".facilityText").innerText();
   for (const name of ["Buying", "Selling"]) {
     const field = agreements.getByRole("combobox", { name, exact: true });

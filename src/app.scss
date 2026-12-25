@@ -6548,6 +6548,94 @@ option {
   }
 }
 
+.territoryAgreements {
+  .intertieBuildToggle {
+    margin: 12px 8px 0;
+    min-height: 44px;
+    &[aria-expanded="true"] svg {
+      transform: rotate(180deg);
+    }
+  }
+  .transmissionLine > .powerAgreements {
+    padding: 0 16px 12px;
+    gap: 8px;
+    .powerAgreementCards {
+      margin-inline: -8px;
+    }
+  }
+  .intertieOffer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    > div {
+      flex: 1 1 8rem;
+      overflow-wrap: anywhere;
+    }
+    button {
+      min-height: 44px;
+    }
+  }
+}
+
+.intertieComparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+  article {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    row-gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-raised);
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-body2);
+    overflow-wrap: anywhere;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h3,
+  p,
+  dl,
+  dd {
+    margin: 0;
+  }
+  h3 {
+    font-size: var(--font-size-subtitle);
+  }
+  p,
+  dt {
+    color: var(--font-color-faded);
+  }
+  .powerAgreementAvatar {
+    width: 32px;
+    height: 32px;
+    background: transparent;
+    .utilityLogoIcon {
+      width: 100%;
+      height: 100%;
+    }
+  }
+  dl {
+    display: grid;
+    gap: 8px 12px;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    font-variant-numeric: tabular-nums;
+  }
+  dd {
+    font-weight: var(--font-weight-emphasis);
+  }
+  button {
+    min-height: 44px;
+  }
+}
+
 .powerAgreements {
   display: grid;
   gap: var(--space-3);
@@ -6651,9 +6739,10 @@ option {
     }
   }
 
-  > .transmissionFleet + *,
-  > .powerAgreements + .availableInterties {
-    margin-top: $space-4;
+  // Keep the full-width build list inside the catalog's scroll bounds.
+  > .availableInterties {
+    margin-inline: -$space-2;
+    padding-inline: $space-2;
   }
 
   > .powerAgreements {

@@ -974,6 +974,7 @@ test("Mission 6 · read a shortage forecast and finish a new generator", async (
 
 async function signValleyAgreement(page: Page) {
   await action(page, "Agreements");
+  await page.getByRole("button", { name: "Compare offers" }).click();
   const logo = page
     .getByRole("article", {
       name: "Valley Electric: Long-term supply",

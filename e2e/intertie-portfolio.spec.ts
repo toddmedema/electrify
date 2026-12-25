@@ -1,6 +1,8 @@
 import { startIntertieBuildFixture } from "./intertie-build-fixture";
 import { expectContinuousDialogSurface } from "./dialog-surface";
 import path from "path";
+import { getCostTableDeflator } from "../src/data/Economy";
+import { formatPurchasePrice } from "../src/helpers/Format";
 import { expect, test } from "./fixtures";
 import { openAvailableInterties, openFleet } from "./layout";
 
@@ -22,7 +24,9 @@ test.describe(() => {
       name: "Review purchase of Pacific Northwest intertie",
     });
     const card = page.locator(".transmissionProject").filter({ has: review });
-    await expect(card).toContainText("$18M");
+    // Wildfire Emergency orders this $18M project in 2022 dollars.
+    const price = formatPurchasePrice(18e6 * getCostTableDeflator(2022));
+    await expect(card.getByText(price, { exact: true })).toBeVisible();
     const metrics = card.locator(".buildOptionMetrics");
     const cells = metrics.locator(":scope > .buildOptionMetric");
     await expect(cells).toHaveCount(5);
@@ -172,7 +176,7 @@ test.describe(() => {
       .locator(".decisionImpactFact")
       .filter({ hasText: "Cash purchase" });
     await expect(cashFact.locator(".decisionImpactFactValue")).toHaveText(
-      "$18M now",
+      `${price} now`,
     );
     await expect(dialog).not.toContainText("Payments start now");
     await expect(dialog).toContainText("$26k/mo");
