@@ -184,3 +184,23 @@ test("the production fleet skips superseded country and regional solar and wind 
   assert.equal(shipped.global.Wind, undefined);
   assert.deepEqual(shipped, expected);
 });
+
+test("production capacity data compresses without changing any location, year or fuel", () => {
+  const { gzipSync } = require("node:zlib");
+  const file = require.resolve("../../src/data/DataCenterPowerCapacity.json");
+  const { rules } = productionCompression(createConfig("production")).module;
+  const rule = rules.find(({ test }) => test?.test(file));
+  const snapshot = require(file);
+  const json = JSON.stringify(snapshot);
+  const source = rule?.loader
+    ? require(rule.loader)(json)
+    : `module.exports = JSON.parse(${JSON.stringify(json)})`;
+  const module = {};
+  vm.runInNewContext(source, { module });
+  assert.deepEqual(structuredClone(module.exports), snapshot);
+  const bytes = (text) => gzipSync(text, { level: 9 }).length;
+  assert.ok(
+    bytes(source) < bytes(json),
+    "the capacity payload including its decoder must beat plain gzipped JSON",
+  );
+});
