@@ -22,6 +22,7 @@ import { formatForecastWatts, formatWatts } from "../../helpers/Format";
 
 jest.mock("uplot", () => {
   const MockUPlot = jest.fn();
+  Object.assign(MockUPlot, { paths: { spline: jest.fn() } });
   MockUPlot.prototype.cursor = {};
   MockUPlot.prototype.setData = jest.fn();
   MockUPlot.prototype.setSize = jest.fn();
@@ -32,6 +33,7 @@ jest.mock("uplot", () => {
 });
 
 jest.mock("./UPlotHelpers", () => ({
+  showChartHover: jest.requireActual("./UPlotHelpers").showChartHover,
   chartScale: (width: number) => Math.min(width / 350, 1.4),
   expandedChartOptions: (options: uPlot.Options) => options,
   eventMarkersPlugin: () => ({ hooks: {} }),
@@ -63,6 +65,7 @@ describe("UPlotChart resizing", () => {
     (uPlot as unknown as jest.Mock).mockImplementation(
       (_options: uPlot.Options, data: uPlot.AlignedData) =>
         Object.assign(Object.create(uPlotPrototype), {
+          root: document.createElement("div"),
           over: document.createElement("div"),
           data,
           posToVal: jest.fn((position: number) => position),
@@ -773,7 +776,9 @@ describe("UPlotChart resizing", () => {
     fireEvent.pointerDown(chart);
     plot.setCursor({ left: 20, top: 20 });
     expect(plot.over).toContainElement(values);
-    expect(values).toHaveStyle({ maxHeight: "160px" });
+    expect(values).toHaveAttribute("popover", "manual");
+    expect(values.style.maxHeight).toBe("");
+    expect(values.style.overflowY).toBe("");
   });
 
   it("lets an ordinary chart hand keyboard inspection to a mouse over its tooltip", () => {

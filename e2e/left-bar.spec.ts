@@ -498,7 +498,7 @@ test.describe(() => {
     const catalogue = await openMapProjectCatalogue(page);
     await catalogue.getByRole("tab", { name: "Storage", exact: true }).click();
     const storage = catalogue.getByRole("tabpanel", { name: "Storage" });
-    await expect(storage.getByRole("status")).toContainText(
+    await expect(storage.getByRole("status")).toHaveText(
       "Try Generators while storage is unavailable in Burlington, VT (2005).",
     );
     await expect(storage.getByRole("slider")).toHaveCount(0);

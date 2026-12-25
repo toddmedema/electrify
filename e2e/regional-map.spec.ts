@@ -320,6 +320,38 @@ test("the selected storage card keeps its output and energy gauge together", asy
   await expect(inspector).toBeHidden();
 });
 
+test("city demand hover shows all rows outside the chart @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startRegionalGame(page);
+  const city = regionalMap(page).getByRole("button", {
+    name: "Inspect San Francisco on map",
+  });
+  await city.focus();
+  await city.click();
+  const chart = page
+    .getByRole("dialog", { name: "San Francisco", exact: true })
+    .locator(".uplot");
+  await chart.locator(".u-over").hover();
+  const tooltip = chart.locator(".chartTooltip");
+  await expect(tooltip).toContainText("Transportation:");
+  const plot = (await chart.boundingBox())!;
+  const tip = (await tooltip.boundingBox())!;
+  expect(
+    tip.y >= plot.y + plot.height || tip.y + tip.height <= plot.y,
+    "tooltip clears the plot",
+  ).toBe(true);
+  expect(tip.y).toBeGreaterThanOrEqual(0);
+  expect(tip.y + tip.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(
+    await tooltip.evaluate((el) => [
+      el.scrollWidth - el.clientWidth,
+      el.scrollHeight - el.clientHeight,
+    ]),
+  ).toEqual([0, 0]);
+});
+
 test("regional map starts with two connected sites and keeps Fleet and intertie builds reachable", async ({
   page,
 }, info) => {
