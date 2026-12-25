@@ -445,7 +445,8 @@ export class DesktopSaveTransport implements CloudSaveTransport {
         }),
       });
     }
-    for (const deletion of deletions) {
+    // Reconciliation may have cleared an ordinary deletion during the reads above.
+    for (const deletion of await this.repository.pendingCloudDeletes(uid)) {
       // Only reconciliation can verify an incompatible backup against the live version.
       if (deletion.backupOnly) continue;
       const previous = this.records.get(deletion.id)?.head;
