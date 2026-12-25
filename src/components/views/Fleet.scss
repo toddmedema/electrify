@@ -36,6 +36,8 @@
     min-height: 40px;
   }
   .MuiSelect-select {
+    font-size: var(--font-size-body2);
+    padding-right: 2rem;
     white-space: normal;
     text-overflow: clip;
   }
