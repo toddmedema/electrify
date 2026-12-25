@@ -1070,12 +1070,24 @@ export function showChartHover(
   }
   const above = chart.top;
   const below = window.innerHeight - chart.bottom;
-  el.style.maxWidth = `${Math.min(chart.width, window.innerWidth - 16)}px`;
+  // Clear any constraints left by keyboard inspection. Hover has no scroll target.
+  el.style.maxHeight = "";
+  el.style.overflowY = "";
+  const availableWidth = window.innerWidth - 16;
+  el.style.maxWidth = `${Math.min(chart.width, availableWidth)}px`;
   const space = Math.max(above, below) - gap;
-  el.style.maxHeight = `${Math.max(0, Math.floor(space))}px`;
-  el.style.overflowY = "auto";
+  el.removeAttribute("data-compact");
+  if (el.offsetHeight > space) {
+    // Let long labels use the space beyond a narrow pane before wrapping.
+    el.style.maxWidth = `${availableWidth}px`;
+    el.setAttribute("data-compact", "");
+  }
   const width = el.offsetWidth;
-  el.style.left = `${Math.max(chart.left, Math.min(chart.right - width, x - width / 2))}px`;
+  const left = Math.max(
+    chart.left,
+    Math.min(chart.right - width, x - width / 2),
+  );
+  el.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, left))}px`;
   const top =
     above > below ? chart.top - gap - el.offsetHeight : chart.bottom + gap;
   el.style.top = `${top}px`;
