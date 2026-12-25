@@ -60,6 +60,8 @@ function worker() {
   const open = jest.fn().mockResolvedValue({ put, match: cacheMatch });
   runInNewContext(workerSource, {
     URL,
+    setTimeout,
+    clearTimeout,
     crypto: webcrypto,
     btoa: (value: string) => Buffer.from(value, "binary").toString("base64"),
     Request: function (url: string, { integrity }: { integrity: string }) {
@@ -680,6 +682,69 @@ describe("cacheBuild", () => {
       expect(await sw.entries.get("/")?.text()).toBe("old page");
     }
   });
+
+  it.each(["fetch", "write"])(
+    "finishes installation while an optional Plex %s is pending",
+    async (stage) => {
+      const realTimeout = setTimeout;
+      const nextTurn = () =>
+        new Promise<void>((resolve) => realTimeout(resolve, 0));
+      jest.useFakeTimers();
+      const sw = buildWorker();
+      sw.entries.clear();
+      const path = "/fonts/plex/greek.f598dd07.woff2";
+      let fail!: () => void;
+      const stalled = new Promise<never>((_, reject) => {
+        fail = () => reject(new Error("late font failure"));
+      });
+      let pageCached!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        pageCached = resolve;
+      });
+      const fetch = sw.fetch.getMockImplementation()!;
+      const put = sw.put.getMockImplementation()!;
+      sw.fetch.mockImplementation((request, options) =>
+        stage === "fetch" && sw.path(request) === path
+          ? stalled
+          : fetch(request, options),
+      );
+      sw.put.mockImplementation(
+        async (request: FetchRequest, value: WorkerResponse) => {
+          if (stage === "write" && sw.path(request) === path) return stalled;
+          await put(request, value);
+          if (sw.path(request) === "/") pageCached();
+        },
+      );
+
+      let installed = false;
+      const installation = Promise.all(sw.install()).then(() => {
+        installed = true;
+      });
+      try {
+        await ready;
+        await nextTurn();
+        expect(fetched(sw)).toContain(path);
+        if (stage === "write")
+          expect(
+            sw.put.mock.calls.some(([request]) => sw.path(request) === path),
+          ).toBe(true);
+        expect(sw.entries.has(path)).toBe(false);
+        expect([css, js, chunk].every((file) => sw.entries.has(file))).toBe(
+          true,
+        );
+        jest.advanceTimersByTime(3000);
+        await nextTurn();
+        expect(installed).toBe(true);
+        sw.fetch.mockRejectedValueOnce(new Error("offline"));
+        const navigation = sw.request("navigate", "/");
+        expect(await (await navigation.result).text()).toBe(newPage);
+      } finally {
+        fail();
+        jest.useRealTimers();
+        await installation;
+      }
+    },
+  );
 
   it("installs a fresh offline build when one Plex subset is unavailable", async () => {
     const missing = "/fonts/plex/greek.f598dd07.woff2";
