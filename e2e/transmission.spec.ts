@@ -3,6 +3,7 @@ import type { Locator } from "@playwright/test";
 import { reviewScreenshot } from "./review-screenshot";
 import { expect, test } from "./fixtures";
 import {
+  expectSectionHeadings,
   openAvailableInterties,
   openBuild,
   openPane,
@@ -33,6 +34,32 @@ async function expectIntertieHeadingGap(projects: Locator) {
   expect(headingGap).toBeGreaterThanOrEqual(0);
   expect(headingGap).toBeLessThanOrEqual(cardGap + 1);
 }
+
+test("Agreements keeps the Interties heading aligned and restores Inspect on keyboard reopen @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=111");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  await openPane(
+    pane,
+    page.getByRole("button", { name: "Agreements", exact: true }),
+  );
+  const heading = pane
+    .locator(".transmissionFleet .facilitySectionLabel")
+    .and(pane.getByRole("heading", { name: /^Interties/ }));
+  await expect(heading).toBeVisible();
+  await expectSectionHeadings(heading, "Interties");
+
+  const inspect = pane
+    .locator('[data-corridor-id="california-north"]')
+    .getByRole("button", { name: /^Inspect / });
+  await inspect.focus();
+  await page.keyboard.press("Escape");
+  await expect(pane).toBeHidden();
+  await page.keyboard.press("t");
+  await expect(inspect).toBeFocused();
+});
 
 test("Available Interties clears its heading at full desktop height", async ({
   page,
