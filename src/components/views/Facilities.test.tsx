@@ -13,7 +13,11 @@ import userEvent from "@testing-library/user-event";
 import * as React from "react";
 import { Provider } from "react-redux";
 import cloneDeep from "lodash.clonedeep";
-import { MINUTES_PER_MONTH, getTimeFromTimeline } from "../../helpers/DateTime";
+import {
+  getDateFromMinute,
+  MINUTES_PER_MONTH,
+  getTimeFromTimeline,
+} from "../../helpers/DateTime";
 import gameReducer, {
   buildTransmissionLine,
   cancelTransmissionLine,
@@ -44,7 +48,10 @@ import {
 import { formatMoneyConcise, formatPurchasePrice } from "../../helpers/Format";
 import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../../Constants";
 import { modScenario } from "../../mods/ModScenario";
-import { expandFacility } from "../../reducers/GameActions";
+import { borderingGame } from "../../testing/AcquisitionFixtures";
+import { acquisitionQuote, ownedUtility } from "../../helpers/Expansion";
+import { connectionAgreements } from "../../helpers/PowerAgreements";
+import { acquireUtility, expandFacility } from "../../reducers/GameActions";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
@@ -980,6 +987,51 @@ describe("weather hazards in the fleet", () => {
 });
 
 describe("the interties view", () => {
+  it.each(["Active", "History"])(
+    "keeps inherited terms without a supplier intertie in %s",
+    (section) => {
+      const targetId = "valley-electric";
+      const opening = borderingGame([targetId]);
+      const { quoteKey } = acquisitionQuote(opening, targetId)!;
+      const game = cloneDeep(
+        gameReducer(
+          opening,
+          acquireUtility({ targetId, financed: true, quoteKey }),
+        ),
+      );
+      expect(ownedUtility(game, targetId)).toBe(true);
+      expect(game.transmission!.lines.map((line) => line.corridorId)).toEqual([
+        "vt-champlain-regional",
+      ]);
+      const terms = connectionAgreements(game, targetId);
+      expect(terms.map((term) => term.id)).toEqual([
+        "valley-nuclear",
+        "valley-quebec",
+      ]);
+      if (section === "History") {
+        const end = Math.max(...terms.map((term) => term.endMinute));
+        for (const tick of game.timeline) tick.minute += end - game.date.minute;
+        game.date = getDateFromMinute(end, game.startingYear);
+      }
+      renderFacilities(game, null, undefined, "AGREEMENTS");
+      if (section === "History") {
+        for (const summary of screen.getAllByText("History", { exact: true }))
+          fireEvent.click(summary);
+      }
+      // Champlain has terms with the same names. Each company must appear exactly once.
+      for (const term of terms) {
+        const cards = screen.getAllByRole("article", { name: term.name });
+        expect(cards).toHaveLength(2);
+        expect(
+          cards.filter((card) => card.textContent?.includes("Valley Electric")),
+        ).toHaveLength(1);
+      }
+      expect(
+        screen.queryByRole("heading", { name: "Offers" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("shows the active local currency in an unaffordable intertie build warning", () => {
     const game = createGame({ scenarioId: 115 });
     game.transmission!.lines = [];
