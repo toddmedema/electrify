@@ -97,7 +97,7 @@ async function fixture(steamId?: string) {
   const stop = startDesktopSaves(store);
   return {
     desktop,
-    changeSteam: (id: string, online = true) => {
+    changeSteam: (id: string | undefined, online = true) => {
       state.steam = { ...state.steam, steamId: id, online };
       stateChanged(state);
     },
@@ -217,10 +217,17 @@ it.each(
   },
 );
 
-it.each(["online", "offline", "stopped", "unchanged"])(
+it.each(["online", "offline", "stopped", "unchanged", "signed out"])(
   "coalesces a Steam switch during publication (%s)",
   async (mode) => {
-    mockSync.mockResolvedValue({ conflicts: false, deferred: false });
+    mockSync.mockResolvedValue({
+      conflicts: false,
+      deferred: false,
+      cloudFailures: [{ id: "failed", reason: "offline" }],
+      incompatibleCloudSaves: [
+        { id: "old", code: "unsupported", version: "v1" },
+      ],
+    });
     const blocked = deferred();
     const publish = jest
       .spyOn(DesktopSaveTransport.prototype, "publish")
@@ -233,6 +240,7 @@ it.each(["online", "offline", "stopped", "unchanged"])(
       await settle();
       expect(publish).toHaveBeenCalledTimes(1);
       if (mode === "unchanged") f.changeSteam("1");
+      else if (mode === "signed out") f.changeSteam(undefined);
       else {
         f.changeSteam("2");
         f.changeSteam("3", mode !== "offline");
@@ -242,9 +250,17 @@ it.each(["online", "offline", "stopped", "unchanged"])(
       blocked.resolve();
       await settle();
       await settle();
-      expect(f.store.getState().saves.cloudUid).toBe(
-        mode === "stopped" || mode === "unchanged" ? "steam:1" : "steam:3",
-      );
+      if (mode === "signed out") {
+        expect(f.store.getState().saves).toMatchObject({
+          cloudUid: undefined,
+          cloudState: "offline",
+          cloudFailures: [],
+          incompatibleCloudSaves: [],
+        });
+      } else
+        expect(f.store.getState().saves.cloudUid).toBe(
+          mode === "stopped" || mode === "unchanged" ? "steam:1" : "steam:3",
+        );
       if (mode === "offline")
         expect(f.store.getState().saves.cloudState).toBe("offline");
       expect(mockSync.mock.calls.map(([uid]) => uid)).toEqual(

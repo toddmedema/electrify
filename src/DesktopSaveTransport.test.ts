@@ -480,6 +480,34 @@ it("keeps a failed backup deletion retryable through a dirty desktop checkpoint"
   expect((await restored.read(localId)).metadata.name).toBe("Edited");
 });
 
+it("does not checkpoint a stale deletion cleared while another save is read", async () => {
+  const source = repository();
+  const uid = "steam:1";
+  for (const saveId of [id, "b".repeat(32)])
+    await source.create({
+      id: saveId,
+      name: "Game",
+      scenarioName: "Game",
+      save: serializeSave(fakeSaveGame()),
+    });
+  await source.bindCloud(id, uid);
+  await source.delete(id);
+  const [deletion] = await source.pendingCloudDeletes(uid);
+  const transport = new DesktopSaveTransport(nativeBridge(), source);
+  transport.seed(library([await cloudRecord(v2)]));
+  const read = source.read.bind(source);
+  jest.spyOn(source, "read").mockImplementationOnce(async (saveId) => {
+    await source.clearCloudDelete(deletion.key);
+    return read(saveId);
+  });
+  await transport.captureDevice(uid);
+  expect(await source.pendingCloudDeletes(uid)).toEqual([]);
+  expect(
+    (await transport.library()).records.find((entry) => entry.head.id === id)
+      ?.head,
+  ).toMatchObject({ version: v2, deleted: false });
+});
+
 it("captures offline checkpoints causally and retains pending deletion tombstones", async () => {
   const source = repository();
   await source.create({
