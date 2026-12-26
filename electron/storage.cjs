@@ -155,7 +155,10 @@ class DesktopSaveStore {
   async commit(library, syncCloud) {
     if (typeof syncCloud !== "boolean")
       throw new Error("Invalid cloud sync flag");
-    const json = libraryJson(library);
+    // A scoped removal is a proposal until Steam accepts it. Keep the prior
+    // record and durable retry intent on disk, including on a failed upload.
+    const { stagedDeletion, ...mirror } = library;
+    const json = libraryJson(mirror);
     // A fresh process can checkpoint before opening the library. Inspect it once
     // inside the write queue so recovery never rotates damaged bytes into the backup.
     if (this.recovered === undefined) this.readLocal();
@@ -170,7 +173,17 @@ class DesktopSaveStore {
       if (this.cloudReadState === undefined) this.readCloud();
       if (this.cloudReadState !== "ready") return { cloudState: "failed" };
       try {
-        if (!this.steam.writeCloudLibrary(this.cloudName, json))
+        const upload = stagedDeletion
+          ? libraryJson({
+              ...mirror,
+              records: mirror.records.map((record) =>
+                record.head.id === stagedDeletion.head.id
+                  ? stagedDeletion
+                  : record,
+              ),
+            })
+          : json;
+        if (!this.steam.writeCloudLibrary(this.cloudName, upload))
           cloudState = "failed";
       } catch {
         cloudState = "failed";

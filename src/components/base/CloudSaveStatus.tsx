@@ -86,10 +86,12 @@ function BackupRow({
         <DialogTitle id="delete-backup-title">Delete cloud backup?</DialogTitle>
         <DialogContent sx={{ overflowWrap: "anywhere" }}>
           <Typography id="delete-backup-details">
-            “{name}”{date && ` (${date})`} will be permanently deleted from your
-            account on the next sync. Games on this device will stay. Older
-            versions of Electrify may also delete synced copies on other
-            devices.
+            “{name}”{date && ` (${date})`}{" "}
+            {isDesktopApp()
+              ? "will leave your Steam Cloud backup list on the next sync. Other devices’ backup files may still contain it."
+              : "will be permanently deleted from your account on the next sync."}{" "}
+            Games on this device will stay. Older versions of Electrify may also
+            delete synced copies on other devices.
           </Typography>
           {error && (
             <Alert severity="error">

@@ -1320,6 +1320,30 @@ export class SaveRepository {
     });
   }
 
+  /** Replace the in-memory desktop head synchronously while the sync store's
+   * read transaction still excludes a concurrent queueBackupDelete commit. */
+  captureUnlessDeletingBackup(
+    uid: string,
+    id: string,
+    capture: () => void,
+  ): Promise<void> {
+    return this.transaction(["sync"], "readonly", (tx, done, request) => {
+      request(
+        tx.objectStore("sync").getAll(),
+        (entries: PendingCloudDelete[]) => {
+          if (
+            !entries.some(
+              (entry) =>
+                entry.uid === uid && entry.id === id && entry.backupOnly,
+            )
+          )
+            capture();
+          done(undefined);
+        },
+      );
+    });
+  }
+
   pendingCloudDeletes(uid: string): Promise<PendingCloudDelete[]> {
     return this.transaction(["sync"], "readonly", (tx, done, request) => {
       request(

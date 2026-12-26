@@ -109,10 +109,12 @@ export function startDesktopSaves(store: AppStore): () => void {
       ),
     );
   };
+  let requested = false;
   let notifiedSteam: DesktopState["steam"] | undefined;
   let syncingSteam: DesktopState["steam"] | undefined;
   const run = (): Promise<void> => {
     if (running) return running;
+    requested = false;
     notifiedSteam = undefined;
     syncingSteam = undefined;
     running = (async () => {
@@ -204,21 +206,26 @@ export function startDesktopSaves(store: AppStore): () => void {
       })
       .finally(() => {
         running = undefined;
-        // Native status notifications also fire during publication. Only a changed
-        // account or change in cloud availability needs a follow-up pass.
+        // A player request may have missed this pass's queue snapshot.
+        // Unchanged native publication notifications must not cause a loop.
         if (
           !stopped &&
-          notifiedSteam &&
-          (notifiedSteam.steamId !== syncingSteam?.steamId ||
-            notifiedSteam.online !== syncingSteam?.online ||
-            notifiedSteam.cloudEnabled !== syncingSteam?.cloudEnabled)
+          (requested ||
+            (notifiedSteam &&
+              (notifiedSteam.steamId !== syncingSteam?.steamId ||
+                notifiedSteam.online !== syncingSteam?.online ||
+                notifiedSteam.cloudEnabled !== syncingSteam?.cloudEnabled)))
         )
           void run();
       });
     return running;
   };
   const unsubscribeRepository = saveRepository.subscribe(changed);
-  const unsubscribeRequests = subscribeCloudSaveRequests(() => void run());
+  const request = () => {
+    if (running) requested = true;
+    else void run();
+  };
+  const unsubscribeRequests = subscribeCloudSaveRequests(request);
   const unsubscribeState = desktop.onStateChanged(({ steam }) => {
     if (running) notifiedSteam = steam;
     else void run();
@@ -305,7 +312,7 @@ export function startDesktopSaves(store: AppStore): () => void {
   const timer = setInterval(() => void run(), AUTO_CLOUD_SAVE_MS);
   const wake = () => void run();
   window.addEventListener("focus", wake);
-  retry = wake;
+  retry = request;
   void run();
   return () => {
     stopped = true;

@@ -58,14 +58,24 @@ export function startCloudSaves(store: AppStore): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const publishState = (patch: Parameters<typeof sessionChanged>[0]) => {
     store.dispatch(sessionChanged(patch));
-    if (patch.cloudState)
-      coordinator.report({
+    if (patch.cloudState) {
+      const { cloudFailures, incompatibleCloudSaves } = store.getState().saves;
+      const status = {
         cloudState: patch.cloudState,
         cloudError: patch.cloudError,
         cloudConflicts: store.getState().saves.cloudConflicts,
-        cloudFailures: store.getState().saves.cloudFailures,
-        incompatibleCloudSaves: store.getState().saves.incompatibleCloudSaves,
+        // Without BroadcastChannel a follower can still identify an incompatible
+        // version. Names, dates and failure details stay in the live account.
+        incompatibleCloudSaves: incompatibleCloudSaves?.map(
+          ({ id, version, code, queued }) => ({ id, version, code, queued }),
+        ),
+      };
+      coordinator.report(status, {
+        ...status,
+        cloudFailures,
+        incompatibleCloudSaves,
       });
+    }
   };
   const run = async () => {
     if (!uid || stopped || !coordinator.isOwner()) return;
@@ -283,6 +293,7 @@ export function startCloudSaves(store: AppStore): () => void {
           }),
         );
     },
+    true,
   );
   const auth = firebaseAppAuth.onAuthStateChanged((user) => {
     generation++;
@@ -344,6 +355,9 @@ export function startCloudSaves(store: AppStore): () => void {
     unsubscribeRequests();
     clearTimeout(timer);
     coordinator.stop();
+    store.dispatch(
+      sessionChanged({ cloudFailures: [], incompatibleCloudSaves: [] }),
+    );
     stopRemote?.();
     window.removeEventListener("online", wake);
     window.removeEventListener("offline", offline);
