@@ -300,15 +300,22 @@ describe("CloudSaveSync", () => {
     const head = cloud.heads.get("first")!;
     head.version = "incompatible";
     head.writerDeviceId = "other";
+    // Both discovery and the destructive recheck see the unsupported payload.
+    const unsupported = new SaveRepositoryError("unsupported", "old");
     jest
       .spyOn(cloud, "read")
-      .mockRejectedValueOnce(new SaveRepositoryError("unsupported", "old"));
+      .mockRejectedValueOnce(unsupported)
+      .mockRejectedValueOnce(unsupported);
     const result = await sync.sync("alice");
     await repository.queueBackupDelete(
       "alice",
       result.incompatibleCloudSaves![0],
     );
     await sync.sync("alice");
+    expect(cloud.heads.get("first")).toMatchObject({
+      deleted: true,
+      backupOnly: true,
+    });
     await replicaSync.sync("alice");
     expect((await replica.read("first")).save).toEqual(original.save);
     return { replica, replicaSync, original };
