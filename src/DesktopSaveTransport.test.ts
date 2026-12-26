@@ -276,6 +276,126 @@ it("merges concurrent Steam game deletions without broadening the backup marker"
   });
 });
 
+it.each(["sync", "checkpoint"])(
+  "retains a settled ordinary deletion through a concurrent backup removal (%s first)",
+  async (first) => {
+    const uid = "steam:1";
+    const original = library([await cloudRecord(v1)]);
+    const source = repository();
+    const desktop = nativeBridge(original);
+    const transport = new DesktopSaveTransport(desktop, source);
+    const sync = new CloudSaveSync(source, transport);
+    await sync.sync(uid);
+    await source.delete(id);
+    if (first === "checkpoint") {
+      await transport.checkpoint(uid, true);
+      jest.mocked(desktop.readSaveLibrary).mockResolvedValue({
+        local: await transport.library(),
+        cloud: null,
+        cloudCopies: [original],
+        cloudState: "ready",
+      });
+    }
+    await sync.sync(uid);
+    expect(await source.pendingCloudDeletes(uid)).toEqual([]);
+    await transport.checkpoint(uid);
+    const settled = parseDesktopLibrary(
+      JSON.parse(JSON.stringify(await transport.library())),
+    );
+    const stale = library([{ head: settled.records[0].head }]);
+    const scoped = library([
+      {
+        head: {
+          id,
+          version: v3,
+          deleted: true,
+          backupOnly: true,
+          ancestors: [v1, v2],
+          chunks: [],
+        },
+      },
+    ]);
+    const ordinary = library(mergeDesktopLibraries([settled, stale]));
+    for (const order of [
+      [ordinary, scoped],
+      [scoped, ordinary],
+    ]) {
+      const merged = library(mergeDesktopLibraries(order));
+      const replayed = mergeDesktopLibraries([merged, scoped, stale]);
+      expect(replayed).toMatchObject([
+        { head: { backupOnly: true, deleteVersions: [v1] } },
+      ]);
+      expect(replayed[0]).not.toHaveProperty("linkedVersions");
+    }
+    const reloaded = parseDesktopLibrary(
+      JSON.parse(
+        JSON.stringify(library(mergeDesktopLibraries([ordinary, scoped]))),
+      ),
+    );
+    for (const mode of [
+      "clean",
+      "dirty",
+      "divergent",
+      "unverified",
+      "leased",
+      "other account",
+    ]) {
+      const local = repository();
+      const owner = mode === "other account" ? "steam:2" : uid;
+      const initial =
+        mode === "divergent" ? library([await cloudRecord(v2)]) : original;
+      await new CloudSaveSync(
+        local,
+        new DesktopSaveTransport(nativeBridge(initial), local),
+      ).sync(owner);
+      if (mode === "dirty") await local.rename(id, "Edited");
+      if (mode === "unverified") {
+        await local.bindCloud(id, uid, v3);
+        await local.bindCloud(id, uid, id);
+      }
+      const lease =
+        mode === "leased"
+          ? (await local.prepareResume(id, "playing")).lease
+          : undefined;
+      const before = await local.readRaw(id);
+      await new CloudSaveSync(
+        local,
+        new DesktopSaveTransport(nativeBridge(reloaded), local),
+      ).sync(owner);
+      const retained = (await local.list()).map((entry) => entry.id);
+      expect(retained).toEqual(mode === "clean" ? [] : [id]);
+      if (lease) await local.release(lease);
+      expect(
+        await Promise.all(
+          retained.map(async (saveId) => (await local.readRaw(saveId)).payload),
+        ),
+      ).toEqual(mode === "clean" ? [] : [before.payload]);
+    }
+  },
+);
+
+it("rejects invalid ordinary deletion evidence and unscoped Steam targets", () => {
+  const head = { id, version: v2, deleted: true, ancestors: [v1], chunks: [] };
+  const valid = { head, deletionUid: "steam:1", linkedVersions: [v1] };
+  for (const invalid of [
+    { ...valid, deletionUid: undefined },
+    { ...valid, deletionUid: false },
+    { ...valid, linkedVersions: [] },
+    { ...valid, linkedVersions: [v3] },
+    { ...valid, linkedVersions: ["bad"] },
+    { ...valid, head: { ...head, backupOnly: true } },
+    { ...valid, head: { ...head, deleted: false } },
+    { head: { ...head, deleteVersions: [v1] } },
+    { head: { ...head, backupOnly: false, deleteVersions: [v1] } },
+  ])
+    expect(() =>
+      parseDesktopLibrary({ version: 1, records: [invalid] }),
+    ).toThrow("invalid backup");
+  expect(parseDesktopLibrary({ version: 1, records: [valid] }).records).toEqual(
+    [valid],
+  );
+});
+
 it("rejects Steam deletion targets without a literal backup-only scope", () => {
   expect(() =>
     parseDesktopLibrary({
@@ -940,6 +1060,50 @@ describe("Steam backup removal across an interrupted checkpoint", () => {
     await transport.checkpoint(uid, true);
     expect(writeFile).toHaveBeenCalledTimes(1);
     expect(uploaded()).toMatchObject(marker);
+  });
+
+  it("rechecks cached incompatibility against readable bytes at the same Steam version", async () => {
+    const source = repository();
+    const { open, writeFile, files, dormant, original } =
+      await steamFixture(true);
+    const transport = new DesktopSaveTransport(open(), source);
+    const sync = new CloudSaveSync(source, transport);
+    const issue = (await sync.sync(uid)).incompatibleCloudSaves![0];
+    expect(issue).toMatchObject({ id, version: v1 });
+    await source.queueBackupDelete(uid, issue);
+    files.set(dormant, JSON.stringify(library([original])));
+    const result = await sync.sync(uid);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(result.incompatibleCloudSaves).toBeUndefined();
+    expect(await source.pendingCloudDeletes(uid)).toEqual([]);
+    expect((await source.read(id)).metadata.cloud?.version).toBe(v1);
+    expect((await sync.sync(uid)).incompatibleCloudSaves).toBeUndefined();
+  });
+
+  it("retries a failed removal check and only deletes after a fresh incompatible read", async () => {
+    const source = repository();
+    const { open, writeFile } = await steamFixture(true);
+    const transport = new DesktopSaveTransport(open(), source);
+    const read = jest.spyOn(transport, "read");
+    const sync = new CloudSaveSync(source, transport);
+    const issue = (await sync.sync(uid)).incompatibleCloudSaves![0];
+    await sync.sync(uid);
+    expect(read).toHaveBeenCalledTimes(1);
+    await source.queueBackupDelete(uid, issue);
+    read.mockRejectedValueOnce(new Error("temporarily unavailable"));
+    const failed = await sync.sync(uid);
+    expect(failed.failed).toBe(true);
+    expect(failed.incompatibleCloudSaves).toBeUndefined();
+    expect(await source.pendingCloudDeletes(uid)).toHaveLength(1);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect((await sync.sync(uid)).failed).toBe(false);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    expect(await source.pendingCloudDeletes(uid)).toEqual([]);
+    expect((await transport.library()).records[0].head).toMatchObject({
+      deleted: true,
+      backupOnly: true,
+    });
   });
 
   async function restart(
