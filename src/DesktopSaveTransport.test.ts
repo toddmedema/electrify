@@ -480,6 +480,62 @@ it("keeps a failed backup deletion retryable through a dirty desktop checkpoint"
   expect((await restored.read(localId)).metadata.name).toBe("Edited");
 });
 
+it("persists the targeted game deletion through an offline Steam checkpoint and retry", async () => {
+  const uid = "steam:1";
+  const source = repository();
+  const replica = repository();
+  const newer = repository();
+  const original = library([await cloudRecord(v1)]);
+  for (const local of [source, replica])
+    await new CloudSaveSync(
+      local,
+      new DesktopSaveTransport(nativeBridge(original), local),
+    ).sync(uid);
+  await new CloudSaveSync(
+    newer,
+    new DesktopSaveTransport(
+      nativeBridge(library([await cloudRecord(v2)])),
+      newer,
+    ),
+  ).sync(uid);
+  const before = await newer.readRaw(id);
+  const marker = library([
+    {
+      head: {
+        id,
+        version: v3,
+        ancestors: [v1, v2],
+        deleted: true,
+        backupOnly: true,
+        chunks: [],
+      },
+    },
+  ]);
+  const transport = new DesktopSaveTransport(nativeBridge(marker), source);
+  await new CloudSaveSync(source, transport).sync(uid);
+  await source.delete(id);
+  await transport.checkpoint(uid);
+  const checkpoint = await transport.library();
+  expect(checkpoint.records[0].head).toMatchObject({
+    version: v3,
+    backupOnly: true,
+  });
+  const restarted = repository();
+  await restarted.restoreBackup(checkpoint.repository!);
+  const retry = new DesktopSaveTransport(nativeBridge(checkpoint), restarted);
+  await new CloudSaveSync(restarted, retry).sync(uid);
+  const reloaded = parseDesktopLibrary(
+    JSON.parse(JSON.stringify(await retry.library())),
+  );
+  for (const local of [replica, newer])
+    await new CloudSaveSync(
+      local,
+      new DesktopSaveTransport(nativeBridge(reloaded), local),
+    ).sync(uid);
+  expect(await newer.readRaw(id)).toEqual(before);
+  expect((await replica.list()).map((entry) => entry.id)).toEqual([]);
+});
+
 it("does not checkpoint a stale deletion cleared while another save is read", async () => {
   const source = repository();
   const uid = "steam:1";

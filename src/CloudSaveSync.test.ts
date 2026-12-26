@@ -57,6 +57,7 @@ class MemoryCloud implements CloudSaveTransport {
     expected: string | undefined,
     record: SaveRecord | null,
     backupOnly = false,
+    deleteVersions?: string[],
   ): Promise<string> {
     await this.beforeWrite?.(id, record);
     if (this.heads.get(id)?.version !== expected) throw new CloudConflict();
@@ -65,7 +66,7 @@ class MemoryCloud implements CloudSaveTransport {
       id,
       version,
       deleted: !record,
-      ...(!record && backupOnly ? { backupOnly: true } : {}),
+      ...(!record && backupOnly ? { backupOnly: true, deleteVersions } : {}),
       chunks: [],
       writerDeviceId: record?.metadata.cloud?.writerDeviceId,
       writerLocalId: record?.metadata.id,
@@ -286,6 +287,154 @@ describe("CloudSaveSync", () => {
     expect((await repository.read("first")).save).toEqual(progress);
     expect(cloud.records.size).toBe(0);
   });
+
+  async function removedBackup() {
+    await create();
+    await sync.sync("alice");
+    const original = await repository.read("first");
+    const replica = new SaveRepository(parseSave, {
+      databaseName: databaseName + "-replica",
+    });
+    const replicaSync = new CloudSaveSync(replica, cloud);
+    await replicaSync.sync("alice");
+    const head = cloud.heads.get("first")!;
+    head.version = "incompatible";
+    head.writerDeviceId = "other";
+    jest
+      .spyOn(cloud, "read")
+      .mockRejectedValueOnce(new SaveRepositoryError("unsupported", "old"));
+    const result = await sync.sync("alice");
+    await repository.queueBackupDelete(
+      "alice",
+      result.incompatibleCloudSaves![0],
+    );
+    await sync.sync("alice");
+    await replicaSync.sync("alice");
+    expect((await replica.read("first")).save).toEqual(original.save);
+    return { replica, replicaSync, original };
+  }
+
+  it("removes an unchanged linked game on another device only after the later ordinary deletion", async () => {
+    const { replica, replicaSync } = await removedBackup();
+    try {
+      await repository.delete("first");
+      await sync.sync("alice");
+      await replicaSync.sync("alice");
+      expect((await replica.list()).map((entry) => entry.id)).toEqual([]);
+    } finally {
+      replica.close();
+    }
+  });
+
+  it("deletes the matching unchanged replica only after Delete game follows Delete backup", async () => {
+    const { replica, replicaSync, original } = await removedBackup();
+    try {
+      await repository.delete("first");
+      await sync.sync("alice");
+      expect(await repository.pendingCloudDeletes("alice")).toEqual([]);
+      const marker = structuredClone(cloud.heads.get("first"));
+      const before = await replica.readRaw("first");
+      await replicaSync.sync("bob");
+      expect(await replica.readRaw("first")).toEqual(before);
+      const { lease } = await replica.prepareResume("first", "playing");
+      expect((await replicaSync.sync("alice")).deferred).toBe(true);
+      expect((await replica.read("first")).save).toEqual(original.save);
+      await replica.release(lease);
+      await replicaSync.sync("alice");
+      expect(await replica.list()).toEqual([]);
+      await expect(replica.readRaw("first")).rejects.toMatchObject({
+        code: "missing",
+      });
+      await sync.sync("alice");
+      expect(cloud.heads.get("first")).toEqual(marker);
+    } finally {
+      replica.close();
+    }
+  });
+
+  it("retries the exact backup marker without overwriting a racing live edit", async () => {
+    const { replica, original } = await removedBackup();
+    try {
+      const version = cloud.heads.get("first")!.version;
+      await repository.delete("first");
+      cloud.beforeWrite = async () => {
+        throw new Error("offline");
+      };
+      expect((await sync.sync("alice")).failed).toBe(true);
+      expect(await repository.pendingCloudDeletes("alice")).toHaveLength(1);
+      cloud.beforeWrite = async () => {
+        cloud.beforeWrite = undefined;
+        await cloud.write("alice", "first", version, {
+          ...original,
+          metadata: {
+            ...original.metadata,
+            cloud: undefined,
+            name: "New progress",
+          },
+        });
+      };
+      expect((await sync.sync("alice")).deferred).toBe(true);
+      expect(await repository.pendingCloudDeletes("alice")).toHaveLength(1);
+      await sync.sync("alice");
+      expect((await repository.read("first")).metadata.name).toBe(
+        "New progress",
+      );
+      expect(cloud.heads.get("first")?.deleted).toBe(false);
+    } finally {
+      replica.close();
+    }
+  });
+
+  it.each([
+    "divergent",
+    "edited",
+    "unverified",
+    "edited source",
+    "concurrent edit",
+  ])(
+    "keeps %s progress when propagating a later game deletion",
+    async (mode) => {
+      const { replica, replicaSync, original } = await removedBackup();
+      try {
+        if (mode === "divergent")
+          await replica.acknowledgeCloud(
+            "first",
+            "alice",
+            "first",
+            1,
+            "another-version",
+          );
+        if (mode === "unverified") {
+          await replica.bindCloud("first", "alice", "temporary");
+          await replica.bindCloud("first", "alice", "first");
+        }
+        if (mode === "edited") await replica.rename("first", "Edited");
+        if (mode === "edited source")
+          await repository.rename("first", "Edited here");
+        await repository.delete("first");
+        await sync.sync("alice");
+        const before = await replica.readRaw("first");
+        if (mode === "concurrent edit") {
+          const apply = replica.applyCloud.bind(replica);
+          jest
+            .spyOn(replica, "applyCloud")
+            .mockImplementationOnce(async (...args) => {
+              await replica.rename("first", "During sync");
+              return apply(...args);
+            });
+        }
+        await replicaSync.sync("alice");
+        const after = await replica.readRaw("first");
+        expect(after.payload).toEqual(before.payload);
+        expect(after.metadata.name).toBe(
+          mode === "concurrent edit" ? "During sync" : before.metadata.name,
+        );
+        expect((await replica.read("first")).save).toEqual(original.save);
+      } finally {
+        replica.close();
+      }
+    },
+  );
 
   it("cancels a queued deletion when an update can open the backup", async () => {
     await create();

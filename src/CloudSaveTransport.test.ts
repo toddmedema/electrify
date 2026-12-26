@@ -473,6 +473,31 @@ describe("CloudSaveTransport", () => {
     ]);
   });
 
+  it("reloads only the versions explicitly targeted after backup removal", async () => {
+    const path = "users/creator/cloudSaves/save-one";
+    documents.set(path, {
+      version: OLD_VERSION,
+      deleted: true,
+      chunks: [],
+      metadata: { backupOnly: true },
+    });
+    const target = "c".repeat(32);
+    await new FirebaseSaveTransport().write(
+      "creator",
+      "save-one",
+      OLD_VERSION,
+      null,
+      true,
+      [target],
+    );
+    (getDocsFromServer as jest.Mock).mockResolvedValue({
+      docs: [{ id: "save-one", data: () => documents.get(path) }],
+    });
+    expect(await new FirebaseSaveTransport().list("creator")).toMatchObject([
+      { deleted: true, backupOnly: true, deleteVersions: [target], chunks: [] },
+    ]);
+  });
+
   it("backs up private chunks without expiry or local account bookkeeping", async () => {
     const file = fakeSaveFile();
     const record: SaveRecord = {
