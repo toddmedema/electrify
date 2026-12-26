@@ -51,6 +51,12 @@ export interface CloudSaveTransport {
     failed: (error: Error) => void,
   ): () => void;
   read(head: CloudSaveHead): Promise<SaveRecord>;
+  /** Steam merges local and remote markers. Confirm the target remotely before clearing its intent. */
+  ensureDeletionTarget?(
+    uid: string,
+    listed: CloudSaveHead,
+    linkedVersion: string,
+  ): Promise<CloudSaveHead>;
   write(
     uid: string,
     id: string,
@@ -58,6 +64,8 @@ export interface CloudSaveTransport {
     record: SaveRecord | null,
     backupOnly?: boolean,
     deleteVersions?: string[],
+    /** Verified clean link for an ordinary game deletion, independent of CAS. */
+    linkedVersion?: string,
   ): Promise<string>;
 }
 

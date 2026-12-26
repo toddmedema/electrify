@@ -109,6 +109,13 @@ export class CloudSaveSync {
         this.incompatible.delete(id);
       else incompatibleCloudSaves.push(issue);
     }
+    const forgetIssue = (id: SaveId) => {
+      this.incompatible.delete(id);
+      const index = incompatibleCloudSaves.findIndex(
+        (issue) => issue.id === id,
+      );
+      if (index >= 0) incompatibleCloudSaves.splice(index, 1);
+    };
     let conflicts = false;
     let deferred = false;
     const recoveryOnly = !!this.transport.recoveryOnly;
@@ -161,7 +168,17 @@ export class CloudSaveSync {
           continue;
         }
         try {
-          if (await this.read(head, incompatibleCloudSaves)) {
+          // A listed version can have different bytes on another Steam mirror.
+          // Cached failures are useful for display but cannot authorize deletion.
+          forgetIssue(head.id);
+          const ownsSync = () => current() && this.incompatibleUid === uid;
+          const readable = await this.read(
+            head,
+            incompatibleCloudSaves,
+            ownsSync,
+          );
+          if (!ownsSync()) return { conflicts, deferred };
+          if (readable) {
             await this.repository.clearCloudDelete(deletion.key);
             continue;
           }
@@ -187,22 +204,36 @@ export class CloudSaveSync {
         target && !head?.deleteVersions?.includes(target)
           ? [...(head?.deleteVersions || []), target]
           : undefined;
-      if (!head?.deleted || deleteVersions) {
+      if (
+        head &&
+        !head.deleted &&
+        deletion.version &&
+        deletion.version !== head.version &&
+        (!deletion.writerDeviceId ||
+          deletion.writerDeviceId !== head.writerDeviceId ||
+          deletion.writerLocalId !== head.writerLocalId)
+      ) {
+        // A newer remote edit wins over an older deletion; keep that progress locally.
+        conflicts = true;
+        await this.repository.clearCloudDelete(deletion.key);
+        continue;
+      }
+      try {
         if (
-          head &&
-          !head.deleted &&
-          deletion.version &&
-          deletion.version !== head.version &&
-          (!deletion.writerDeviceId ||
-            deletion.writerDeviceId !== head.writerDeviceId ||
-            deletion.writerLocalId !== head.writerLocalId)
+          head?.deleted &&
+          !deletion.backupOnly &&
+          deletion.linkedVersion &&
+          this.transport.ensureDeletionTarget
         ) {
-          // A newer remote edit wins over an older deletion; keep that progress locally.
-          conflicts = true;
-          await this.repository.clearCloudDelete(deletion.key);
-          continue;
-        }
-        try {
+          const accepted = await this.transport.ensureDeletionTarget(
+            uid,
+            head,
+            deletion.linkedVersion,
+          );
+          if (!current() || this.incompatibleUid !== uid)
+            return { conflicts, deferred };
+          remote.set(deletion.id, accepted);
+        } else if (!head?.deleted || deleteVersions) {
           const version = await this.transport.write(
             uid,
             deletion.id,
@@ -210,14 +241,10 @@ export class CloudSaveSync {
             null,
             deletion.backupOnly || !!deleteVersions,
             deleteVersions,
+            deletion.linkedVersion,
           );
-          if (deletion.backupOnly) {
-            this.incompatible.delete(deletion.id);
-            const index = incompatibleCloudSaves.findIndex(
-              (issue) => issue.id === deletion.id,
-            );
-            if (index >= 0) incompatibleCloudSaves.splice(index, 1);
-          }
+          if (deletion.backupOnly && current() && this.incompatibleUid === uid)
+            forgetIssue(deletion.id);
           remote.set(deletion.id, {
             id: deletion.id,
             version,
@@ -226,22 +253,22 @@ export class CloudSaveSync {
             deleteVersions,
             chunks: [],
           });
-        } catch (error) {
-          if (!(error instanceof CloudConflict)) {
-            cloudFailures.push({
-              id: deletion.id,
-              name,
-              reason: failureReason(error, "Couldn’t delete the cloud backup."),
-            });
-            block(deletion.id);
-            continue;
-          }
-          // The list became stale, or a first upload raced this tombstone. Retry the
-          // durable deletion after reading the committed version; don't restore it yet.
+        }
+      } catch (error) {
+        if (!(error instanceof CloudConflict)) {
+          cloudFailures.push({
+            id: deletion.id,
+            name,
+            reason: failureReason(error, "Couldn’t delete the cloud backup."),
+          });
           block(deletion.id);
-          deferred = true;
           continue;
         }
+        // The list became stale, or a first upload raced this tombstone. Retry the
+        // durable deletion after reading the committed version; don't restore it yet.
+        block(deletion.id);
+        deferred = true;
+        continue;
       }
       if (!current()) return { conflicts, deferred };
       await this.repository.clearCloudDelete(deletion.key);
@@ -448,6 +475,7 @@ export class CloudSaveSync {
   private async read(
     head: CloudSaveHead,
     issues: IncompatibleCloudSave[],
+    current?: () => boolean,
   ): Promise<SaveRecord | null> {
     let issue = this.incompatible.get(head.id);
     if (!issue || issue.version !== head.version) {
@@ -459,6 +487,7 @@ export class CloudSaveSync {
           (error.code !== "incompatible" && error.code !== "unsupported")
         )
           throw error;
+        if (current && !current()) return null;
         issue = {
           ...backupDetails(head),
           id: head.id,
