@@ -147,7 +147,7 @@ export class CloudSaveSync {
         continue;
       }
       const head = remote.get(deletion.id);
-      const name = deletion.name || backupDetails(head).name;
+      const name = backupDetails(head).name;
       if (head?.invalid) {
         cloudFailures.push({ id: deletion.id, name, reason: invalid });
         block(deletion.id);

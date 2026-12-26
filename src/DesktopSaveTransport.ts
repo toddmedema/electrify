@@ -211,6 +211,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
   private records = new Map<string, DesktopCloudRecord>();
   private activeUid?: string;
   private stagingDeletion = false;
+  private acceptedRemovals = 0;
   // Recovery reads never replace the catalog used for this device's own checkpoints.
   private recovery?: {
     records: Map<string, DesktopCloudRecord>;
@@ -383,6 +384,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
             "Steam Cloud couldn't finish. The local game is safe; sync will retry.",
           );
         this.records.set(id, candidate);
+        this.acceptedRemovals++;
         return version;
       } finally {
         this.stagingDeletion = false;
@@ -416,10 +418,16 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     // Don't let an overlapping quit upload restore the pre-removal catalog
     // behind an in-flight marker. The local checkpoint still saves every edit.
     const canUpload = upload && !this.stagingDeletion;
+    const removals = this.acceptedRemovals;
     const library = await this.library();
+    // A removal can start and finish during backup(). Keep the accepted
+    // catalog on disk and leave Steam's newer upload in place.
+    const stale = removals !== this.acceptedRemovals;
+    if (stale) library.records = [...this.records.values()];
     await this.desktop.writeSaveLibrary(
       library,
       canUpload &&
+        !stale &&
         !this.stagingDeletion &&
         uid !== undefined &&
         this.activeUid === uid,

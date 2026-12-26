@@ -105,7 +105,6 @@ function continuesCampaign(previous: GameType, next: GameType): boolean {
 }
 
 export interface PendingCloudDelete {
-  name?: string;
   backupOnly?: true;
   // Unlike the upload CAS version, this never follows a later acknowledgement.
   linkedVersion?: string;
@@ -1161,7 +1160,6 @@ export class SaveRepository {
                 ? version
                 : undefined,
             writerDeviceId,
-            name: metadata.name,
             writerLocalId: metadata.id,
           });
         }
@@ -1304,7 +1302,7 @@ export class SaveRepository {
   // Keep these separate from device deletions, which can follow an in-flight upload.
   queueBackupDelete(
     uid: string,
-    { id, version, name }: IncompatibleCloudSave,
+    { id, version }: IncompatibleCloudSave,
   ): Promise<void> {
     return this.transaction(["sync"], "readwrite", (tx, done) => {
       const deletion: PendingCloudDelete = {
@@ -1312,7 +1310,6 @@ export class SaveRepository {
         uid,
         id,
         version,
-        name,
         backupOnly: true,
       };
       tx.objectStore("sync").put(deletion);

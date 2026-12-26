@@ -89,7 +89,7 @@ function BackupRow({
             “{name}”{date && ` (${date})`}{" "}
             {isDesktopApp()
               ? "will leave your Steam Cloud backup list on the next sync. Other devices’ backup files may still contain it."
-              : "will be permanently deleted from your account on the next sync."}{" "}
+              : "will leave your cloud backup list after the next successful sync. Deleting the stored data may take longer."}{" "}
             Games on this device will stay. Older versions of Electrify may also
             delete synced copies on other devices.
           </Typography>
