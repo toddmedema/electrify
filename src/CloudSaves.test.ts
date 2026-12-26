@@ -379,3 +379,94 @@ it("followers consume account-scoped status and backup warnings without a second
   });
   stopFollower();
 });
+
+it.each(["sign out", "switch", "stop"])(
+  "keeps named sync details transient across %s",
+  async (mode) => {
+    const name = "Private game 749";
+    const savedAt = "2025-08-11T12:23:00Z";
+    const reason = "Private failure 754";
+    const details = {
+      incompatibleCloudSaves: [
+        { id: "old", version: "1", code: "unsupported", name, savedAt },
+      ],
+      cloudFailures: [{ id: "other", name, reason }],
+    };
+    mockSync.mockResolvedValueOnce({
+      ...details,
+      failed: true,
+      conflicts: false,
+      deferred: false,
+    });
+    mockAuth({ uid: "alice" });
+    await settle();
+    expect(store.getState().saves).toMatchObject(details);
+    const key = "electrify-sync:cloud-saves:alice:status";
+    const intent = "electrify-sync:cloud-saves:alice:request:123";
+    localStorage.setItem(intent, "{}");
+    let finish!: (value: unknown) => void;
+    mockSync.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    mockRemoteChanged();
+    await settle();
+    if (mode === "stop") stop();
+    else mockAuth(mode === "switch" ? { uid: "bob" } : null);
+    finish({ ...details, failed: true });
+    await settle();
+    expect(localStorage.getItem(key)).not.toContain(name);
+    expect(localStorage.getItem(key)).not.toContain(savedAt);
+    expect(localStorage.getItem(key)).not.toContain(reason);
+    expect(localStorage.getItem(intent)).toBe("{}");
+    expect(store.getState().saves.cloudFailures).toEqual([]);
+    expect(store.getState().saves.incompatibleCloudSaves).toEqual([]);
+  },
+);
+
+it("shares named failures only with a live same-account follower", async () => {
+  const original = globalThis.BroadcastChannel;
+  const channels = new Set<Channel>();
+  class Channel {
+    onmessage?: (event: { data: unknown }) => void;
+    constructor(public name: string) {
+      channels.add(this);
+    }
+    postMessage(data: unknown) {
+      for (const peer of channels)
+        if (peer !== this && peer.name === this.name)
+          peer.onmessage?.({ data });
+    }
+    close() {
+      channels.delete(this);
+    }
+  }
+  globalThis.BroadcastChannel = Channel as unknown as typeof BroadcastChannel;
+  let stopFollower = () => {};
+  try {
+    const cloudFailures = [
+      { id: "old", name: "Private game", reason: "Unavailable" },
+    ];
+    mockSync.mockResolvedValueOnce({ cloudFailures, failed: true });
+    mockAuth({ uid: "alice" });
+    await settle();
+    const follower = configureTestStore();
+    stopFollower = startCloudSaves(follower as unknown as AppStore);
+    mockAuth({ uid: "alice" });
+    await settle();
+    expect(follower.getState().saves.cloudFailures).toEqual(cloudFailures);
+    expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    expect(
+      localStorage.getItem("electrify-sync:cloud-saves:alice:status"),
+    ).not.toContain("Private game");
+    mockAuth({ uid: "bob" });
+    await settle();
+    expect(follower.getState().saves.cloudFailures).toEqual([]);
+  } finally {
+    stopFollower();
+    stop();
+    globalThis.BroadcastChannel = original;
+  }
+});

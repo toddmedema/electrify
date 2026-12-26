@@ -811,3 +811,176 @@ it("restores damaged saves for recovery and checkpoints the readable ones", asyn
     (await transport.library()).records.map((entry) => entry.head.id),
   ).toEqual([id]);
 });
+
+it.each(["readable", "incompatible", "new version", "accepted", "partial"])(
+  "rechecks a Steam removal after interruption with a %s backup",
+  async (mode) => {
+    const directory = mkdtempSync(join(tmpdir(), "electrify-removal-"));
+    try {
+      const uid = "steam:1";
+      const source = repository();
+      const cloud = new SteamService();
+      cloud.cloudState = () => "ready";
+      const original = await cloudRecord();
+      const dormant = "electrify/device-" + "d".repeat(32) + ".json";
+      const old = JSON.stringify(
+        library([
+          {
+            ...original,
+            file: {
+              name: "Old",
+              status: "inProgress",
+              save: { schemaVersion: 1 },
+            },
+          },
+        ]),
+      );
+      const files = new Map([[dormant, old]]);
+      let accepted = mode === "accepted";
+      const writeFile = jest.fn((key: string, content: string) => {
+        if (accepted) files.set(key, content);
+        return accepted;
+      });
+      cloud.client = {
+        cloud: {
+          listFiles: () =>
+            [...files].map(([name, text]) => ({ name, size: text.length })),
+          readFile: (key: string) => files.get(key),
+          writeFile,
+        },
+      };
+      const open = () => {
+        const store = new DesktopSaveStore(directory, cloud);
+        return {
+          readSaveLibrary: () => store.read(),
+          writeSaveLibrary: (value: unknown, sync: boolean) =>
+            store.write(value, sync),
+        } as DesktopBridge;
+      };
+      const transport = new DesktopSaveTransport(open(), source);
+      await source.queueBackupDelete(uid, {
+        id,
+        version: v1,
+        code: "unsupported",
+      });
+      await new CloudSaveSync(source, transport).sync(uid);
+      expect(writeFile).toHaveBeenCalledTimes(1);
+      // Crash before the renderer's cleanup/checkpoint. Restore only actual disk bytes.
+      const desktop = open();
+      const disk = parseDesktopLibrary((await desktop.readSaveLibrary()).local);
+      const restored = repository();
+      await restored.restoreBackup(disk.repository!);
+      expect(await restored.pendingCloudDeletes(uid)).toMatchObject([
+        { id, version: v1, backupOnly: true },
+      ]);
+      const retry = new DesktopSaveTransport(desktop, restored);
+      retry.seed(disk);
+      writeFile.mockClear();
+      accepted = true;
+      if (mode === "readable")
+        files.set(dormant, JSON.stringify(library([original])));
+      if (mode === "new version")
+        files.set(
+          dormant,
+          JSON.stringify(library([await cloudRecord(v2, [v1])])),
+        );
+      if (mode === "partial")
+        files.set("electrify/device-" + "e".repeat(32) + ".json", "{");
+      const result = await new CloudSaveSync(restored, retry).sync(uid);
+      if (mode === "partial") {
+        expect(result.failed).toBe(true);
+        expect(await restored.pendingCloudDeletes(uid)).toHaveLength(1);
+        expect(writeFile).not.toHaveBeenCalled();
+        expect(
+          (await retry.library()).records.some((r) => r.head.deleted),
+        ).toBe(false);
+        return;
+      }
+      expect(await restored.pendingCloudDeletes(uid)).toEqual([]);
+      if (mode === "readable" || mode === "new version") {
+        expect(
+          (await retry.library()).records.map((r) => r.head),
+        ).toMatchObject([
+          { id, deleted: false, version: mode === "readable" ? v1 : v2 },
+        ]);
+        expect((await restored.read(id)).metadata.name).toBe("My game");
+        await retry.publish(uid, await retry.library());
+        expect(
+          writeFile.mock.calls.every(
+            ([, json]) =>
+              !parseDesktopLibrary(JSON.parse(json)).records.some(
+                (r) => r.head.deleted,
+              ),
+          ),
+        ).toBe(true);
+      } else {
+        expect(writeFile).toHaveBeenCalledTimes(mode === "accepted" ? 0 : 1);
+        expect(files.get(dormant)).toBe(old);
+        expect(files.size).toBe(2);
+        expect(
+          mergeDesktopLibraries(
+            [...files.values()].map((json) =>
+              parseDesktopLibrary(JSON.parse(json)),
+            ),
+          ),
+        ).toMatchObject([{ head: { id, deleted: true, backupOnly: true } }]);
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+it.each(["before", "during"])(
+  "keeps a deletion queued %s a dirty desktop read across restart",
+  async (order) => {
+    const source = repository();
+    const uid = "steam:1";
+    const other = "c".repeat(32);
+    for (const saveId of [id, other])
+      await source.create({
+        id: saveId,
+        name: "Game",
+        scenarioName: "Game",
+        save: serializeSave(fakeSaveGame()),
+      });
+    await source.bindCloud(id, uid, id);
+    await source.rename(id, "Raw edit");
+    const original = await cloudRecord();
+    original.file = {
+      name: "Old",
+      status: "inProgress",
+      save: { schemaVersion: 1 },
+    };
+    const transport = new DesktopSaveTransport(nativeBridge(), source);
+    transport.seed(library([original]));
+    const queue = () =>
+      source.queueBackupDelete(uid, { id, version: v1, code: "unsupported" });
+    const read = source.read.bind(source);
+    if (order === "before") await queue();
+    else
+      jest.spyOn(source, "read").mockImplementation(async (key, ...args) => {
+        const record = await read(key, ...args);
+        if (key === id) await queue();
+        return record;
+      });
+    await transport.captureDevice(uid);
+    const checkpoint = await transport.library();
+    expect(checkpoint.records.find((r) => r.head.id === id)?.head.version).toBe(
+      v1,
+    );
+    expect(checkpoint.records.some((r) => r.head.id === other)).toBe(true);
+    const restored = repository();
+    await restored.restoreBackup(checkpoint.repository!);
+    expect((await restored.read(id)).metadata.name).toBe("Raw edit");
+    expect(await restored.pendingCloudDeletes(uid)).toMatchObject([
+      { id, version: v1, backupOnly: true },
+    ]);
+    const retry = new DesktopSaveTransport(nativeBridge(checkpoint), restored);
+    await new CloudSaveSync(restored, retry).sync(uid);
+    expect(
+      (await retry.library()).records.find((r) => r.head.id === id)?.head,
+    ).toMatchObject({ deleted: true, backupOnly: true, ancestors: [v1] });
+    expect((await restored.read(id)).metadata.name).toBe("Raw edit");
+  },
+);

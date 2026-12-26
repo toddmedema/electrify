@@ -5,7 +5,11 @@ import savesReducer, {
   SaveLibraryState,
 } from "./SaveLibrary";
 import { waitFor } from "@testing-library/react";
-import { initializeDesktopSaves, startDesktopSaves } from "./DesktopSaves";
+import {
+  retryDesktopCloud,
+  initializeDesktopSaves,
+  startDesktopSaves,
+} from "./DesktopSaves";
 import type { DesktopBridge, DesktopPowerState, DesktopState } from "./Desktop";
 import type { AppStore } from "./Store";
 import {
@@ -265,6 +269,42 @@ it.each(["online", "offline", "stopped", "unchanged", "signed out"] as const)(
       expect(f.store.getState().saves).toMatchObject(expected[mode]);
       expect(mockSync.mock.calls.map(([uid]) => uid)).toEqual(
         mode === "online" ? ["steam:1", "steam:3"] : ["steam:1"],
+      );
+    } finally {
+      f.stop();
+    }
+  },
+);
+
+it.each(["current", "stopped", "switched"])(
+  "coalesces explicit Steam retries after the queue snapshot (%s)",
+  async (mode) => {
+    const blocked = deferred();
+    const queue: string[] = [];
+    const snapshots: string[][] = [];
+    mockSync.mockImplementation(async (uid) => {
+      snapshots.push(uid === "steam:1" ? [...queue] : []);
+      await blocked.promise;
+      return { conflicts: false, deferred: false };
+    });
+    const f = await fixture("1");
+    try {
+      await settle();
+      expect(snapshots).toEqual([[]]);
+      queue.push("confirmed");
+      retryDesktopCloud();
+      retryDesktopCloud();
+      f.changeSteam(mode === "switched" ? "2" : "1");
+      if (mode === "stopped") f.stop();
+      blocked.resolve();
+      await settle();
+      await settle();
+      expect(snapshots).toEqual(
+        mode === "current"
+          ? [[], ["confirmed"]]
+          : mode === "switched"
+            ? [[], []]
+            : [[]],
       );
     } finally {
       f.stop();

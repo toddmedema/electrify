@@ -20,9 +20,14 @@ import { SaveRepositoryError } from "../../SaveModel";
 import ShareSaveDialog from "./ShareSaveDialog";
 import SharedGameDialog from "./SharedGameDialog";
 import CloudSavePrompt, { CLOUD_PROMPT_KEY } from "./CloudSavePrompt";
+import { isDesktopApp } from "../../Desktop";
 import CloudSaveStatus from "./CloudSaveStatus";
 import CloudSyncIndicator from "./CloudSyncIndicator";
 
+jest.mock("../../Desktop", () => ({
+  ...jest.requireActual("../../Desktop"),
+  isDesktopApp: jest.fn(() => false),
+}));
 jest.mock("../../Store", () => {
   const redux = jest.requireActual("react-redux");
   return {
@@ -665,5 +670,37 @@ it.each([false, true])(
       screen.getByRole("button", { name: "Sign in with Google" }),
     );
     expect(mockLogin).toHaveBeenCalledWith({ provider: "google", mailingList });
+  },
+);
+
+it.each([true, false])(
+  "describes the actual removal scope (Steam %s)",
+  async (desktop) => {
+    (isDesktopApp as jest.Mock).mockReturnValue(desktop);
+    try {
+      renderWithSaves(<CloudSaveStatus />, {
+        cloudState: "synced",
+        cloudUid: desktop ? "steam:1" : "alice",
+        incompatibleCloudSaves: [
+          { id: "old", name: "South", version: "1", code: "unsupported" },
+        ],
+      });
+      await userEvent.click(
+        screen.getByRole("button", { name: /delete.*South/i }),
+      );
+      const confirmation = screen.getByRole("dialog");
+      expect(confirmation).toHaveTextContent(/Games on this device will stay/);
+      if (desktop) {
+        expect(confirmation).toHaveTextContent(
+          /Steam Cloud.*list|list.*Steam Cloud/,
+        );
+        expect(confirmation).not.toHaveTextContent(/permanently deleted/);
+      } else
+        expect(confirmation).toHaveTextContent(
+          /permanently deleted from your account/,
+        );
+    } finally {
+      (isDesktopApp as jest.Mock).mockReturnValue(false);
+    }
   },
 );
