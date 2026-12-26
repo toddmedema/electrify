@@ -161,9 +161,18 @@ export class CloudSaveSync {
         }
       }
       if (!current()) return { conflicts, deferred };
-      if (!head || !head.deleted) {
+      // The removed backup and the game kept on a device have different versions.
+      // CAS the marker itself, and extend its scope only to a verified clean link.
+      const target =
+        head?.deleted && head.backupOnly ? deletion.linkedVersion : undefined;
+      const deleteVersions =
+        target && !head?.deleteVersions?.includes(target)
+          ? [...(head?.deleteVersions || []), target]
+          : undefined;
+      if (!head?.deleted || deleteVersions) {
         if (
           head &&
+          !head.deleted &&
           deletion.version &&
           deletion.version !== head.version &&
           (!deletion.writerDeviceId ||
@@ -181,7 +190,8 @@ export class CloudSaveSync {
             deletion.id,
             head?.version,
             null,
-            deletion.backupOnly,
+            deletion.backupOnly || !!deleteVersions,
+            deleteVersions,
           );
           if (deletion.backupOnly) {
             this.incompatible.delete(deletion.id);
@@ -194,7 +204,8 @@ export class CloudSaveSync {
             id: deletion.id,
             version,
             deleted: true,
-            backupOnly: deletion.backupOnly,
+            backupOnly: deletion.backupOnly || !!deleteVersions,
+            deleteVersions,
             chunks: [],
           });
         } catch (error) {
@@ -290,10 +301,26 @@ export class CloudSaveSync {
             continue;
           }
         }
-        // Removing an unreadable backup must never erase a playable copy, even on
-        // another device. Leave unchanged progress local until a player edits it.
+        // Backup removal alone keeps the device game. A later explicit game
+        // deletion can target an unchanged copy of the same acknowledged version.
         if (head?.deleted && head.backupOnly) {
           if (
+            !dirty &&
+            entry.cloud?.version &&
+            head.deleteVersions?.includes(entry.cloud.version)
+          ) {
+            if (!current()) return { conflicts, deferred };
+            if (
+              !(await this.repository.applyCloud(
+                uid,
+                cloudId,
+                head.version,
+                null,
+                entry,
+              ))
+            )
+              deferred = true;
+          } else if (
             dirty &&
             !(await this.upload(uid, entry, newSaveId(), undefined, current))
           )

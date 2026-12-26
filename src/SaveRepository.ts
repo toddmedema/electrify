@@ -107,6 +107,8 @@ function continuesCampaign(previous: GameType, next: GameType): boolean {
 export interface PendingCloudDelete {
   name?: string;
   backupOnly?: true;
+  // Unlike the upload CAS version, this never follows a later acknowledgement.
+  linkedVersion?: string;
   key: string;
   uid: string;
   id: string;
@@ -1154,6 +1156,10 @@ export class SaveRepository {
             uid,
             id: cloudId,
             version,
+            linkedVersion:
+              metadata.cloud.syncedRevision === metadata.revision
+                ? version
+                : undefined,
             writerDeviceId,
             name: metadata.name,
             writerLocalId: metadata.id,
@@ -1371,6 +1377,17 @@ export class SaveRepository {
                 current?.cloud?.id !== expected.cloud?.id ||
                 current?.cloud?.uid !== expected.cloud?.uid
               : !!current
+          ) {
+            done(false);
+            return;
+          }
+          // Deletion is only valid for the exact clean link observed by reconciliation.
+          if (
+            !record &&
+            (!current?.cloud ||
+              current.cloud.uid !== uid ||
+              current.cloud.id !== cloudId ||
+              current.cloud.syncedRevision !== current.revision)
           ) {
             done(false);
             return;

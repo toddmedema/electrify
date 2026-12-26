@@ -37,6 +37,13 @@ function recordProblem(
     !/^[a-f0-9]{32}$/.test(head.id) ||
     !/^[a-f0-9]{32}$/.test(head.version) ||
     typeof head.deleted !== "boolean" ||
+    (head.deleteVersions !== undefined &&
+      (!head.deleted ||
+        !head.backupOnly ||
+        !Array.isArray(head.deleteVersions) ||
+        head.deleteVersions.some(
+          (v) => typeof v !== "string" || !/^[a-f0-9]{32}$/.test(v),
+        ))) ||
     ids.has(head.id) ||
     (head.ancestors !== undefined &&
       (!Array.isArray(head.ancestors) ||
@@ -111,8 +118,20 @@ export function mergeDesktopLibraries(
   libraries: DesktopSaveLibrary[],
 ): DesktopCloudRecord[] {
   const groups = new Map<string, Map<string, DesktopCloudRecord>>();
+  const targets = new Map<string, Set<string>>();
   for (const library of libraries)
     for (const entry of library.records) {
+      // Each device can explicitly remove a different retained game. Preserve
+      // those decisions even when the same marker arrives from a stale mirror.
+      if (
+        entry.head.deleted &&
+        entry.head.backupOnly &&
+        entry.head.deleteVersions
+      ) {
+        const versions = targets.get(entry.head.id) ?? new Set<string>();
+        for (const version of entry.head.deleteVersions) versions.add(version);
+        targets.set(entry.head.id, versions);
+      }
       if (!groups.has(entry.head.id)) groups.set(entry.head.id, new Map());
       const previous = groups.get(entry.head.id)!.get(entry.head.version);
       groups.get(entry.head.id)!.set(entry.head.version, {
@@ -140,6 +159,8 @@ export function mergeDesktopLibraries(
     current.sort(
       (a, b) =>
         Number(b.head.deleted) - Number(a.head.deleted) ||
+        // A concurrent offline tombstone must not broaden a scoped removal.
+        Number(!!b.head.backupOnly) - Number(!!a.head.backupOnly) ||
         b.head.version.localeCompare(a.head.version),
     );
     const primary = current[0];
@@ -173,8 +194,12 @@ export function mergeDesktopLibraries(
       });
     }
     // Publish ancestry on the primary: after all branches are retained, replicas converge.
+    const versions = targets.get(id);
     primary.head = {
       ...primary.head,
+      ...(primary.head.backupOnly && versions
+        ? { deleteVersions: [...versions].sort() }
+        : {}),
       id,
       ancestors: [
         ...new Set([
@@ -295,6 +320,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     expected: string | undefined,
     record: SaveRecord | null,
     backupOnly = false,
+    deleteVersions?: string[],
   ): Promise<string> {
     if (
       uid !== this.activeUid ||
@@ -310,7 +336,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       id,
       version,
       deleted: !record,
-      ...(!record && backupOnly ? { backupOnly: true } : {}),
+      ...(!record && backupOnly ? { backupOnly: true, deleteVersions } : {}),
       chunks: [],
       ancestors: [
         ...new Set([

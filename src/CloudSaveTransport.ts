@@ -27,6 +27,8 @@ export interface CloudSaveHead {
   version: string;
   deleted: boolean;
   backupOnly?: boolean;
+  /** Explicitly deleted linked game versions on a backup-only marker. */
+  deleteVersions?: string[];
   chunks: string[];
   metadata?: SaveMetadata;
   garbage?: string[];
@@ -53,6 +55,7 @@ export interface CloudSaveTransport {
     expected: string | undefined,
     record: SaveRecord | null,
     backupOnly?: boolean,
+    deleteVersions?: string[],
   ): Promise<string>;
 }
 
@@ -124,7 +127,16 @@ function parseHead(id: string, raw: Record<string, unknown>): CloudSaveHead {
     typeof metadata === "object" &&
     "backupOnly" in metadata &&
     metadata.backupOnly === true
-      ? { backupOnly: true }
+      ? {
+          backupOnly: true,
+          ...("deleteVersions" in metadata &&
+          Array.isArray(metadata.deleteVersions) &&
+          metadata.deleteVersions.every(
+            (v) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v),
+          )
+            ? { deleteVersions: metadata.deleteVersions }
+            : {}),
+        }
       : {}),
     metadata: raw.deleted ? undefined : metadata,
     garbage: (raw.garbage || []) as string[],
@@ -327,6 +339,7 @@ export class FirebaseSaveTransport implements CloudSaveTransport {
     expected: string | undefined,
     record: SaveRecord | null,
     backupOnly = false,
+    deleteVersions?: string[],
   ): Promise<string> {
     const epoch = this.epoch;
     const ref = doc(getDb(), "users", uid, "cloudSaves", id);
@@ -367,7 +380,7 @@ export class FirebaseSaveTransport implements CloudSaveTransport {
             version,
             deleted: !record,
             ...(!record && backupOnly
-              ? { metadata: { backupOnly: true } }
+              ? { metadata: { backupOnly: true, deleteVersions } }
               : {}),
             chunks: ids,
             garbage,
@@ -405,7 +418,9 @@ export class FirebaseSaveTransport implements CloudSaveTransport {
           id,
           version,
           deleted: !record,
-          ...(!record && backupOnly ? { backupOnly: true } : {}),
+          ...(!record && backupOnly
+            ? { backupOnly: true, deleteVersions }
+            : {}),
           chunks: ids,
           metadata: record?.metadata,
           writerDeviceId: record?.metadata.cloud?.writerDeviceId,
