@@ -91,14 +91,38 @@ export function saveChunks(file: SaveFileType): string[] {
   return chunks;
 }
 
+// Invalid scope must never fall through to an unrestricted deletion.
+export function validBackupScope(
+  deleted: boolean,
+  scope?: Pick<CloudSaveHead, "backupOnly" | "deleteVersions">,
+): boolean {
+  if (scope?.backupOnly === undefined && scope?.deleteVersions === undefined)
+    return true;
+  return (
+    deleted &&
+    scope?.backupOnly === true &&
+    (scope.deleteVersions === undefined ||
+      (Array.isArray(scope.deleteVersions) &&
+        scope.deleteVersions.every(
+          (version) =>
+            typeof version === "string" && /^[a-f0-9]{32}$/.test(version),
+        )))
+  );
+}
+
 function parseHead(id: string, raw: Record<string, unknown>): CloudSaveHead {
   const metadata = raw.metadata as
-    | (SaveMetadata & { uploadedAt?: unknown; uploadedMinute?: unknown })
+    | (SaveMetadata &
+        Pick<CloudSaveHead, "backupOnly" | "deleteVersions"> & {
+          uploadedAt?: unknown;
+          uploadedMinute?: unknown;
+        })
     | undefined;
   if (
     typeof raw.version !== "string" ||
     !/^[a-f0-9]{32}$/.test(raw.version) ||
     typeof raw.deleted !== "boolean" ||
+    !validBackupScope(raw.deleted, metadata) ||
     !Array.isArray(raw.chunks) ||
     raw.chunks.length > 60 ||
     raw.chunks.some(
@@ -122,21 +146,8 @@ function parseHead(id: string, raw: Record<string, unknown>): CloudSaveHead {
     deleted: raw.deleted,
     chunks: raw.chunks as string[],
     // Deleted documents carry only the deletion scope in the existing metadata field.
-    ...(raw.deleted &&
-    metadata &&
-    typeof metadata === "object" &&
-    "backupOnly" in metadata &&
-    metadata.backupOnly === true
-      ? {
-          backupOnly: true,
-          ...("deleteVersions" in metadata &&
-          Array.isArray(metadata.deleteVersions) &&
-          metadata.deleteVersions.every(
-            (v) => typeof v === "string" && /^[a-f0-9]{32}$/.test(v),
-          )
-            ? { deleteVersions: metadata.deleteVersions }
-            : {}),
-        }
+    ...(metadata?.backupOnly
+      ? { backupOnly: true, deleteVersions: metadata.deleteVersions }
       : {}),
     metadata: raw.deleted ? undefined : metadata,
     garbage: (raw.garbage || []) as string[],

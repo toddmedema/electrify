@@ -2,6 +2,7 @@ import {
   CloudConflict,
   CloudSaveHead,
   CloudSaveTransport,
+  validBackupScope,
 } from "./CloudSaveTransport";
 import type { DesktopBridge, DesktopCloudFileReport } from "./Desktop";
 import { encodeSaveFile } from "./SaveFile";
@@ -37,13 +38,7 @@ function recordProblem(
     !/^[a-f0-9]{32}$/.test(head.id) ||
     !/^[a-f0-9]{32}$/.test(head.version) ||
     typeof head.deleted !== "boolean" ||
-    (head.deleteVersions !== undefined &&
-      (!head.deleted ||
-        !head.backupOnly ||
-        !Array.isArray(head.deleteVersions) ||
-        head.deleteVersions.some(
-          (v) => typeof v !== "string" || !/^[a-f0-9]{32}$/.test(v),
-        ))) ||
+    !validBackupScope(head.deleted, head) ||
     ids.has(head.id) ||
     (head.ancestors !== undefined &&
       (!Array.isArray(head.ancestors) ||
@@ -430,6 +425,9 @@ export class DesktopSaveTransport implements CloudSaveTransport {
         continue;
       }
       const previous = this.records.get(id)?.head;
+      // Keep a scoped removal until reconciliation forks the edited device copy.
+      // The repository backup below still includes the edit, even while offline.
+      if (previous?.backupOnly) continue;
       if (
         previous?.writerLocalId === entry.id &&
         previous.sourceRevision === entry.revision
