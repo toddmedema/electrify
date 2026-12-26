@@ -157,6 +157,43 @@ it("keeps a deletion as the original identity while retaining concurrent progres
   );
 });
 
+it("merges concurrent Steam game deletions without broadening the backup marker", () => {
+  const removed = (version: string, target: string) =>
+    library([
+      {
+        head: {
+          id,
+          version,
+          deleted: true,
+          backupOnly: true,
+          deleteVersions: [target],
+          chunks: [],
+        },
+      },
+    ]);
+  const left = removed("4".repeat(32), v1);
+  const right = removed("5".repeat(32), v2);
+  const offline = library([
+    { head: { id, version: "6".repeat(32), deleted: true, chunks: [] } },
+  ]);
+  const merged = mergeDesktopLibraries([left, right, offline]);
+  expect(merged).toHaveLength(1);
+  expect(merged[0].head).toMatchObject({
+    backupOnly: true,
+    deleteVersions: expect.arrayContaining([v1, v2]),
+  });
+  const repeated = mergeDesktopLibraries([
+    library(merged),
+    left,
+    right,
+    offline,
+  ]);
+  expect(repeated[0].head).toMatchObject({
+    backupOnly: true,
+    deleteVersions: expect.arrayContaining([v1, v2]),
+  });
+});
+
 it("rejects malformed cloud metadata before reconciliation", async () => {
   const record = await cloudRecord();
   expect(() =>

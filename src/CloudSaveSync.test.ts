@@ -352,6 +352,33 @@ describe("CloudSaveSync", () => {
     }
   });
 
+  it("keeps the original target on an in-flight acknowledgement and retries a lost response once", async () => {
+    const { replica, replicaSync } = await removedBackup();
+    try {
+      await repository.delete("first");
+      await repository.acknowledgeCloud(
+        "first",
+        "alice",
+        "first",
+        2,
+        "late-upload",
+      );
+      cloud.afterWrite = async () => {
+        throw new Error("lost response");
+      };
+      expect((await sync.sync("alice")).failed).toBe(true);
+      const marker = structuredClone(cloud.heads.get("first"));
+      cloud.afterWrite = undefined;
+      await sync.sync("alice");
+      expect(await repository.pendingCloudDeletes("alice")).toEqual([]);
+      expect(cloud.heads.get("first")).toEqual(marker);
+      await replicaSync.sync("alice");
+      expect(await replica.list()).toEqual([]);
+    } finally {
+      replica.close();
+    }
+  });
+
   it("retries the exact backup marker without overwriting a racing live edit", async () => {
     const { replica, original } = await removedBackup();
     try {
