@@ -750,6 +750,20 @@ test("writes chapter IDs only; a live exercise retry keeps its chapter opening",
 
     const opening = store.getState().game;
     expect(opening.tutorialChapterFirstFacilityId).toBeDefined();
+    expect(
+      (window.electrifyAnalyticsQueue ?? []).filter(
+        ({ name }) => name === "scenario_start",
+      ),
+    ).toEqual([
+      {
+        name: "scenario_start",
+        params: expect.objectContaining({
+          id: generators,
+          difficulty: opening.difficulty,
+          resumed: false,
+        }),
+      },
+    ]);
     store.dispatch(delta({ tutorialStep: 2 }));
     expect(resetTutorialCampaignExercise(store.dispatch, generators, 1)).toBe(
       true,

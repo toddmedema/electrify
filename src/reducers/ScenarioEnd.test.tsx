@@ -527,6 +527,20 @@ describe("finishing a tutorial", () => {
     jest.runOnlyPendingTimers();
 
     const completed = store.getState();
+    expect(
+      (window.electrifyAnalyticsQueue ?? []).filter(
+        ({ name }) => name === "scenario_end",
+      ),
+    ).toEqual([
+      {
+        name: "scenario_end",
+        params: expect.objectContaining({
+          id: tutorial.id,
+          difficulty: state.difficulty,
+          type: "win",
+        }),
+      },
+    ]);
     expect(completed.ui.dialog).toEqual(
       expect.objectContaining({
         open: true,
