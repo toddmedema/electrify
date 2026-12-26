@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expectReadableText } from "./contrast";
-import { expect, test } from "./fixtures";
+import { emulateAnalyticsOrigin, expect, test } from "./fixtures";
 
 const theme = "dark";
 
@@ -222,6 +222,7 @@ test("the classroom guide leads to the first tutorial chapter @phone @minimum-ph
 test("the player page opens the playable game", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("audioEnabled", "false"));
   // Following the game link must work even while third-party analytics is still loading.
+  await emulateAnalyticsOrigin(page);
   await page.route("https://www.googletagmanager.com/**", async () => {
     await page.waitForEvent("close");
   });

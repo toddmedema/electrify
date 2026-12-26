@@ -33,6 +33,14 @@ import {
   mapDispatchToProps,
 } from "./LoadingContainer";
 
+function loadEvents() {
+  return (
+    window.electrifyAnalyticsQueue?.filter(({ name }) =>
+      name.startsWith("scenario_"),
+    ) ?? []
+  );
+}
+
 it("opens a save when optional event copy is unavailable", async () => {
   const game = createGame({ scenarioId: 116, seed: 12345 });
   const data = jest
@@ -54,6 +62,33 @@ it("opens a save when optional event copy is unavailable", async () => {
     data.mockRestore();
     unavailable.mockRestore();
     warn.mockRestore();
+  }
+});
+
+it("reports a fresh start only after successful loading, including a retry", async () => {
+  const game = gameReducer(undefined, start(116));
+  const data = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockRejectedValueOnce(new Error("private URL"))
+    .mockResolvedValueOnce(undefined);
+  const loading = mapDispatchToProps(jest.fn());
+  const params = { id: 116, difficulty: game.difficulty, resumed: false };
+  try {
+    await loading.load(game, jest.fn());
+    expect(loadEvents()).toEqual([
+      {
+        name: "scenario_load_failed",
+        params: { ...params, stage: "data", app_version: expect.any(String) },
+      },
+    ]);
+    await loading.load(game, jest.fn());
+    expect(loadEvents().map(({ name }) => name)).toEqual([
+      "scenario_load_failed",
+      "scenario_start",
+    ]);
+    expect(loadEvents()[1].params).toMatchObject(params);
+  } finally {
+    data.mockRestore();
   }
 });
 
@@ -87,6 +122,9 @@ it("opens the replacement save while the old city is still downloading", async (
   }
   expect(dispatch.mock.calls).toEqual([[loaded()]]);
   expect(onError).not.toHaveBeenCalled();
+  expect(loadEvents()).toMatchObject([
+    { name: "scenario_resume", params: { id: 111, resumed: true } },
+  ]);
 });
 
 it("waits for the game screen before opening a save and shares that wait across mounts", async () => {
@@ -112,6 +150,7 @@ it("waits for the game screen before opening a save and shares that wait across 
     await loading.load(game, onError);
     expect(loadingWorkspace).toHaveBeenCalledTimes(1);
     expect(dispatch).not.toHaveBeenCalled();
+    expect(loadEvents()).toEqual([]);
   } finally {
     release();
     await first;
@@ -120,6 +159,7 @@ it("waits for the game screen before opening a save and shares that wait across 
   }
   expect(dispatch.mock.calls).toEqual([[loaded()]]);
   expect(onError).not.toHaveBeenCalled();
+  expect(loadEvents().map(({ name }) => name)).toEqual(["scenario_resume"]);
 });
 
 it("restores a connection bought at a dated price and rejects forged prices after the economy loads", async () => {

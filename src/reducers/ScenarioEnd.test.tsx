@@ -157,7 +157,13 @@ describe("ending a scenario from inside the reducer", () => {
       scenario,
       difficulty: "CEO",
     });
+    const log = jest.spyOn(runEffects, "logEvent");
     playOutOnTheStore(state, scenario.durationMonths);
+    expect(
+      log.mock.calls.filter(([name]) => name === "scenario_first_month"),
+    ).toEqual([
+      ["scenario_first_month", { id: CUSTOM_SCENARIO_ID, difficulty: "CEO" }],
+    ]);
     jest.runOnlyPendingTimers();
 
     const victory = store.getState().ui.victory;
@@ -521,6 +527,20 @@ describe("finishing a tutorial", () => {
     jest.runOnlyPendingTimers();
 
     const completed = store.getState();
+    expect(
+      (window.electrifyAnalyticsQueue ?? []).filter(
+        ({ name }) => name === "scenario_end",
+      ),
+    ).toEqual([
+      {
+        name: "scenario_end",
+        params: expect.objectContaining({
+          id: tutorial.id,
+          difficulty: state.difficulty,
+          type: "win",
+        }),
+      },
+    ]);
     expect(completed.ui.dialog).toEqual(
       expect.objectContaining({
         open: true,
@@ -532,6 +552,20 @@ describe("finishing a tutorial", () => {
     expect(completed.ui.snackbar.open).toBe(false);
     expect(completed.game.speed).toBe("PAUSED");
     expect(getPlayedScenarioIds()).toContain(tutorial.id);
+
+    // Keep playing is optional practice, not a second attempt.
+    presentMonthEnd(store, completed.game, {
+      month: 2,
+      atTerm: false,
+      outcome: "bankrupt",
+      cause: "cash",
+      title: "Bankrupt!",
+    });
+    expect(
+      window.electrifyAnalyticsQueue?.filter(
+        ({ name }) => name === "scenario_end",
+      ),
+    ).toHaveLength(1);
   });
 
   it("lets storage construction outlast two years and completes after a fully supplied day", () => {

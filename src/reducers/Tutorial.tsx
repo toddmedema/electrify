@@ -5,7 +5,8 @@ import {
   tutorialPresentation,
 } from "../components/tutorials/Presentation";
 import type { Dispatch, Middleware } from "@reduxjs/toolkit";
-import { createSelector } from "@reduxjs/toolkit";
+import { createAction, createSelector } from "@reduxjs/toolkit";
+import { logEvent } from "../Globals";
 import { recordScenarioPlayed } from "../LocalStorage";
 import { achievementJournal } from "../achievements/Journal";
 import { getNextTutorial, getScenario, TUTORIALS } from "../data/Scenarios";
@@ -32,6 +33,7 @@ import {
   TUTORIAL_PRACTICE_STEP,
 } from "../TutorialCampaign";
 
+const completeTutorial = createAction("game/completeTutorial");
 const NOTHING_HIDDEN: TutorialUiIdType[] = [];
 
 /** Authored order, rather than play history, also supports jumping directly into a lesson. */
@@ -233,7 +235,7 @@ export function changeTutorialStep(
     TUTORIALS.every(({ id }) => id === scenarioId || played.includes(id));
   recordScenarioPlayed(scenarioId);
   const ending = chapterCompletion[scenarioId];
-  dispatch({ type: "game/completeTutorial" });
+  dispatch(completeTutorial());
   if (practice && leaving?.resultReview) return;
   const campaign = isActiveTutorialCampaign();
   const nextTutorial = getNextTutorial(scenarioId);
@@ -303,6 +305,11 @@ export const tutorialGateMiddleware: Middleware =
       return action;
     }
     const result = next(action);
+    // Capstones finish in the walkthrough, even when the month verdict stays in progress.
+    if (completeTutorial.match(action)) {
+      const { scenarioId, difficulty } = (api.getState() as AppStateType).game;
+      logEvent("scenario_end", { id: scenarioId, difficulty, type: "win" });
+    }
     if (advancing) {
       return result;
     }

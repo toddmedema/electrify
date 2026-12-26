@@ -1,6 +1,7 @@
 import * as React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { TUTORIALS } from "../data/Scenarios";
 import { store } from "../Store";
 import { CARD_TRANSITION_ANIMATION_MS } from "../Constants";
 import Compositor, { Props } from "./Compositor";
@@ -159,6 +160,68 @@ it.each(["screen", "help"])(
     }
   },
 );
+
+it("reports each live tutorial objective once across review and help, and again on a new run", async () => {
+  const state = store.getState();
+  const props: Props = {
+    card: { ...state.card, name: "FACILITIES" },
+    settings: state.settings,
+    ui: state.ui,
+    transition: "next",
+    scenarioId: 0,
+    tutorialSteps: TUTORIALS[0].tutorialSteps,
+    tutorialStep: 0,
+    closeDialog: jest.fn(),
+    closeSnackbar: jest.fn(),
+    dismissSnackbar: jest.fn(),
+    onTutorialStep: jest.fn(),
+    onTutorialReview: jest.fn(),
+  };
+  const show = (tutorialStep: number, ui: Partial<Props["ui"]> = {}) => (
+    <Provider store={store}>
+      <Compositor
+        {...props}
+        tutorialStep={tutorialStep}
+        ui={{ ...state.ui, ...ui }}
+      />
+    </Provider>
+  );
+  const { rerender } = render(show(0));
+  await screen.findByRole("button", { name: "Retained workspace 0" });
+  rerender(show(1));
+  rerender(
+    show(1, {
+      tutorialReview: {
+        step: 0,
+        returnCard: "FACILITIES",
+        returnSpeed: "PAUSED",
+      },
+    }),
+  );
+  rerender(show(1));
+  rerender(show(1, { manualHelpEntry: "test" }));
+  rerender(show(1));
+  rerender(show(-2));
+  rerender(show(0, { evidenceRunId: 1 }));
+  expect(
+    window.electrifyAnalyticsQueue
+      ?.filter(({ name }) => name === "tutorial_step_view")
+      .map(({ params }) => params),
+  ).toEqual([
+    expect.objectContaining({
+      id: 0,
+      tutorial_step: "01.01 electricity.inspectCoal",
+    }),
+    expect.objectContaining({
+      id: 0,
+      tutorial_step: "01.02 electricity.readOutput",
+    }),
+    expect.objectContaining({
+      id: 0,
+      tutorial_step: "01.01 electricity.inspectCoal",
+    }),
+  ]);
+});
 
 it("remounts the same Facilities workspace when the evidence run changes with no notices", async () => {
   const state = store.getState();

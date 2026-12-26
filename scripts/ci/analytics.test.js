@@ -19,6 +19,7 @@ function browser(
     online = true,
     url = "https://electrifygame.com/",
     native,
+    webdriver = false,
     readyState = "complete",
     autoIdle = true,
   } = {},
@@ -48,6 +49,7 @@ function browser(
     configurable: true,
     get: () => online,
   });
+  Object.defineProperty(window.navigator, "webdriver", { value: webdriver });
   if (native) window[native] = { apiVersion: 1 };
   const idle = [];
   window.requestIdleCallback = (callback) => idle.push(callback);
@@ -290,12 +292,17 @@ test("DOM and tag failures remain optional and retryable", (t) => {
 });
 
 for (const options of [
+  { url: "http://localhost:3000/" },
+  { url: "http://127.0.0.1:3100/" },
+  { url: "https://preview.electrifygame.com/" },
+  { url: "https://electrifygame.com.example.org/" },
+  { webdriver: true },
   { url: "electrify://app/index.html" },
   { url: "file:///game/index.html" },
   { native: "electrifyDesktop" },
   { native: "electrifyCouch" },
 ]) {
-  test(`native contexts stay analytics-free: ${JSON.stringify(options)}`, (t) => {
+  test(`excluded contexts stay analytics-free: ${JSON.stringify(options)}`, (t) => {
     const b = browser(t, options);
     b.run();
     b.window.electrifyAnalytics.initialize();
@@ -305,6 +312,12 @@ for (const options of [
     assert.equal(b.commands().length, 0);
   });
 }
+
+test("the production www alias also configures the game stream", (t) => {
+  const b = browser(t, { url: "https://www.electrifygame.com/" });
+  b.run();
+  assert.deepEqual(b.commands()[1], ["config", STREAM]);
+});
 
 test("non-browser execution has no analytics globals or transport", () => {
   const context = {};

@@ -1,5 +1,5 @@
 import { DATA_CENTER_CUSTOMERS_URL } from "../src/data/DataCenterCustomers";
-import { expect, test } from "./fixtures";
+import { emulateAnalyticsOrigin, expect, test } from "./fixtures";
 import { openFleet, selectTerritoryMapTile } from "./layout";
 import { readSavedGame, waitForSavedGame } from "./save-fixture";
 import { currentTick } from "../src/helpers/GameSelectors";
@@ -19,6 +19,7 @@ test("one online visit stores everything a styled offline launch needs", async (
   }, offlineKey);
   let offline = false;
   let tagRequests = 0;
+  await emulateAnalyticsOrigin(page);
   await page.route("https://www.googletagmanager.com/**", (route) => {
     tagRequests++;
     if (offline) return route.abort();

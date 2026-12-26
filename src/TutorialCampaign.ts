@@ -1,4 +1,5 @@
 import { getNextTutorial, getScenario, TUTORIALS } from "./data/Scenarios";
+import { logEvent } from "./Globals";
 import { nextFacilityId } from "./helpers/FacilityIds";
 import { SaveRepositoryError } from "./SaveModel";
 import {
@@ -225,6 +226,12 @@ export async function continueTutorialCampaign(
         }),
       );
       session.opening = getStore().getState().game;
+      // Carrying the live grid skips the loading screen that reports other starts.
+      logEvent("scenario_start", {
+        id: nextScenarioId,
+        difficulty: session.opening.difficulty,
+        resumed: false,
+      });
       return;
     }
     if (onTeachingGrid(paused.scenarioId)) session.teachingGrid = paused;
