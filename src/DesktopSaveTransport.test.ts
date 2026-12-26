@@ -157,6 +157,52 @@ it("keeps a deletion as the original identity while retaining concurrent progres
   );
 });
 
+it("keeps one playable device copy when Steam retains its exact version beside a backup removal", async () => {
+  const uid = "steam:1";
+  const local = repository();
+  const original = await cloudRecord(v2, [v1]);
+  const desktop = nativeBridge(library([original]));
+  const transport = new DesktopSaveTransport(desktop, local);
+  const sync = new CloudSaveSync(local, transport);
+  await sync.sync(uid);
+  const before = await local.readRaw(id);
+  const marker = {
+    id,
+    version: v3,
+    ancestors: [v1],
+    deleted: true,
+    backupOnly: true,
+    chunks: [],
+  };
+  jest.mocked(desktop.readSaveLibrary).mockResolvedValue({
+    local: library([original]),
+    cloud: null,
+    cloudCopies: [library([{ head: marker }])],
+    cloudState: "ready",
+  });
+  const checkCopy = async (device: SaveRepository, client: CloudSaveSync) => {
+    expect(await client.sync(uid)).toMatchObject({
+      failed: false,
+      deferred: false,
+    });
+    expect((await device.list()).map((entry) => entry.id)).toEqual([id]);
+    expect(await device.readRaw(id)).toEqual(before);
+    expect((await device.read(id)).metadata.name).toBe("My game");
+  };
+  await checkCopy(local, sync);
+  await checkCopy(local, sync);
+  await transport.checkpoint(uid);
+  const mirror = await transport.library();
+  expect(mirror.records.map(({ head }) => head.id)).toEqual([id, v2]);
+  const restarted = repository();
+  await restarted.restoreBackup(mirror.repository!);
+  const resumed = new CloudSaveSync(
+    restarted,
+    new DesktopSaveTransport(nativeBridge(mirror), restarted),
+  );
+  await checkCopy(restarted, resumed);
+});
+
 it("merges concurrent Steam game deletions without broadening the backup marker", () => {
   const removed = (version: string, target: string) =>
     library([
