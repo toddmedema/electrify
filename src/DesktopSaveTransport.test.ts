@@ -201,6 +201,42 @@ it("keeps one playable device copy when Steam retains its exact version beside a
     new DesktopSaveTransport(nativeBridge(mirror), restarted),
   );
   await checkCopy(restarted, resumed);
+
+  // A subsequent explicit deletion must not bring the same branch straight back.
+  await restarted.delete(id);
+  await resumed.sync(uid);
+  expect(await restarted.list()).toEqual([]);
+});
+
+it("restores retained Steam progress when the device owns a different version", async () => {
+  const uid = "steam:1";
+  const local = repository();
+  await new CloudSaveSync(
+    local,
+    new DesktopSaveTransport(
+      nativeBridge(library([await cloudRecord(v1)])),
+      local,
+    ),
+  ).sync(uid);
+  const before = await local.readRaw(id);
+  const marker = {
+    id,
+    version: v3,
+    ancestors: [v1],
+    deleted: true,
+    backupOnly: true,
+    chunks: [],
+  };
+  const merged = mergeDesktopLibraries([
+    library([await cloudRecord(v2, [v1])]),
+    library([{ head: marker }]),
+  ]);
+  await new CloudSaveSync(
+    local,
+    new DesktopSaveTransport(nativeBridge(library(merged)), local),
+  ).sync(uid);
+  expect(await local.readRaw(id)).toEqual(before);
+  expect((await local.read(v2)).metadata.cloud?.version).toBe(v2);
 });
 
 it("merges concurrent Steam game deletions without broadening the backup marker", () => {
