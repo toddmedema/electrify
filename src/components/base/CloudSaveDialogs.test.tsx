@@ -690,15 +690,14 @@ it.each([true, false])(
       );
       const confirmation = screen.getByRole("dialog");
       expect(confirmation).toHaveTextContent(/Games on this device will stay/);
-      if (desktop) {
-        expect(confirmation).toHaveTextContent(
-          /Steam Cloud.*list|list.*Steam Cloud/,
-        );
-        expect(confirmation).not.toHaveTextContent(/permanently deleted/);
-      } else
-        expect(confirmation).toHaveTextContent(
-          /permanently deleted from your account/,
-        );
+      expect(confirmation).toHaveTextContent(
+        desktop
+          ? /Steam Cloud.*list|list.*Steam Cloud/
+          : /permanently deleted from your account/,
+      );
+      expect(/permanently deleted/.test(confirmation.textContent ?? "")).toBe(
+        !desktop,
+      );
     } finally {
       (isDesktopApp as jest.Mock).mockReturnValue(false);
     }

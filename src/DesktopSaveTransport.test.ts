@@ -812,124 +812,147 @@ it("restores damaged saves for recovery and checkpoints the readable ones", asyn
   ).toEqual([id]);
 });
 
-it.each(["readable", "incompatible", "new version", "accepted", "partial"])(
-  "rechecks a Steam removal after interruption with a %s backup",
-  async (mode) => {
-    const directory = mkdtempSync(join(tmpdir(), "electrify-removal-"));
-    try {
-      const uid = "steam:1";
-      const source = repository();
-      const cloud = new SteamService();
-      cloud.cloudState = () => "ready";
-      const original = await cloudRecord();
-      const dormant = "electrify/device-" + "d".repeat(32) + ".json";
-      const old = JSON.stringify(
-        library([
-          {
-            ...original,
-            file: {
-              name: "Old",
-              status: "inProgress",
-              save: { schemaVersion: 1 },
-            },
+describe("Steam backup removal across an interrupted checkpoint", () => {
+  const uid = "steam:1";
+  let directory: string;
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), "electrify-removal-"));
+  });
+  afterEach(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  async function restart(
+    mode: "readable" | "new version" | "incompatible" | "accepted" | "partial",
+  ) {
+    const source = repository();
+    const cloud = new SteamService();
+    cloud.cloudState = () => "ready";
+    const original = await cloudRecord();
+    const dormant = "electrify/device-" + "d".repeat(32) + ".json";
+    const old = JSON.stringify(
+      library([
+        {
+          ...original,
+          file: {
+            name: "Old",
+            status: "inProgress",
+            save: { schemaVersion: 1 },
           },
-        ]),
-      );
-      const files = new Map([[dormant, old]]);
-      let accepted = mode === "accepted";
-      const writeFile = jest.fn((key: string, content: string) => {
-        if (accepted) files.set(key, content);
-        return accepted;
-      });
-      cloud.client = {
-        cloud: {
-          listFiles: () =>
-            [...files].map(([name, text]) => ({ name, size: text.length })),
-          readFile: (key: string) => files.get(key),
-          writeFile,
         },
-      };
-      const open = () => {
-        const store = new DesktopSaveStore(directory, cloud);
-        return {
-          readSaveLibrary: () => store.read(),
-          writeSaveLibrary: (value: unknown, sync: boolean) =>
-            store.write(value, sync),
-        } as DesktopBridge;
-      };
-      const transport = new DesktopSaveTransport(open(), source);
-      await source.queueBackupDelete(uid, {
-        id,
-        version: v1,
-        code: "unsupported",
-      });
-      await new CloudSaveSync(source, transport).sync(uid);
-      expect(writeFile).toHaveBeenCalledTimes(1);
-      // Crash before the renderer's cleanup/checkpoint. Restore only actual disk bytes.
-      const desktop = open();
-      const disk = parseDesktopLibrary((await desktop.readSaveLibrary()).local);
-      const restored = repository();
-      await restored.restoreBackup(disk.repository!);
-      expect(await restored.pendingCloudDeletes(uid)).toMatchObject([
-        { id, version: v1, backupOnly: true },
-      ]);
-      const retry = new DesktopSaveTransport(desktop, restored);
-      retry.seed(disk);
-      writeFile.mockClear();
-      accepted = true;
-      if (mode === "readable")
-        files.set(dormant, JSON.stringify(library([original])));
-      if (mode === "new version")
-        files.set(
-          dormant,
-          JSON.stringify(library([await cloudRecord(v2, [v1])])),
-        );
-      if (mode === "partial")
-        files.set("electrify/device-" + "e".repeat(32) + ".json", "{");
-      const result = await new CloudSaveSync(restored, retry).sync(uid);
-      if (mode === "partial") {
-        expect(result.failed).toBe(true);
-        expect(await restored.pendingCloudDeletes(uid)).toHaveLength(1);
-        expect(writeFile).not.toHaveBeenCalled();
-        expect(
-          (await retry.library()).records.some((r) => r.head.deleted),
-        ).toBe(false);
-        return;
-      }
+      ]),
+    );
+    const files = new Map([[dormant, old]]);
+    let accepted = mode === "accepted";
+    const writeFile = jest.fn((key: string, content: string) => {
+      if (accepted) files.set(key, content);
+      return accepted;
+    });
+    cloud.client = {
+      cloud: {
+        listFiles: () =>
+          [...files].map(([name, text]) => ({ name, size: text.length })),
+        readFile: (key: string) => files.get(key),
+        writeFile,
+      },
+    };
+    const open = () => {
+      const store = new DesktopSaveStore(directory, cloud);
+      return {
+        readSaveLibrary: () => store.read(),
+        writeSaveLibrary: (value: unknown, sync: boolean) =>
+          store.write(value, sync),
+      } as DesktopBridge;
+    };
+    const transport = new DesktopSaveTransport(open(), source);
+    await source.queueBackupDelete(uid, {
+      id,
+      version: v1,
+      code: "unsupported",
+    });
+    await new CloudSaveSync(source, transport).sync(uid);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    // Crash before the renderer's cleanup/checkpoint. Restore only actual disk bytes.
+    const desktop = open();
+    const disk = parseDesktopLibrary((await desktop.readSaveLibrary()).local);
+    const restored = repository();
+    await restored.restoreBackup(disk.repository!);
+    expect(await restored.pendingCloudDeletes(uid)).toMatchObject([
+      { id, version: v1, backupOnly: true },
+    ]);
+    const retry = new DesktopSaveTransport(desktop, restored);
+    retry.seed(disk);
+    writeFile.mockClear();
+    accepted = true;
+    if (mode === "readable")
+      files.set(dormant, JSON.stringify(library([original])));
+    if (mode === "new version")
+      files.set(
+        dormant,
+        JSON.stringify(library([await cloudRecord(v2, [v1])])),
+      );
+    if (mode === "partial")
+      files.set("electrify/device-" + "e".repeat(32) + ".json", "{");
+    const result = await new CloudSaveSync(restored, retry).sync(uid);
+    return { result, restored, retry, writeFile, files, dormant, old };
+  }
+
+  it("keeps the request pending without publishing a marker for partial history", async () => {
+    const { result, restored, retry, writeFile } = await restart("partial");
+    expect(result.failed).toBe(true);
+    expect(await restored.pendingCloudDeletes(uid)).toHaveLength(1);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect((await retry.library()).records.some((r) => r.head.deleted)).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    { mode: "readable", version: v1 },
+    { mode: "new version", version: v2 },
+  ] as const)(
+    "keeps a live backup after restart ($mode)",
+    async ({ mode, version }) => {
+      const { restored, retry, writeFile } = await restart(mode);
       expect(await restored.pendingCloudDeletes(uid)).toEqual([]);
-      if (mode === "readable" || mode === "new version") {
-        expect(
-          (await retry.library()).records.map((r) => r.head),
-        ).toMatchObject([
-          { id, deleted: false, version: mode === "readable" ? v1 : v2 },
-        ]);
-        expect((await restored.read(id)).metadata.name).toBe("My game");
-        await retry.publish(uid, await retry.library());
-        expect(
-          writeFile.mock.calls.every(
-            ([, json]) =>
-              !parseDesktopLibrary(JSON.parse(json)).records.some(
-                (r) => r.head.deleted,
-              ),
-          ),
-        ).toBe(true);
-      } else {
-        expect(writeFile).toHaveBeenCalledTimes(mode === "accepted" ? 0 : 1);
-        expect(files.get(dormant)).toBe(old);
-        expect(files.size).toBe(2);
-        expect(
-          mergeDesktopLibraries(
-            [...files.values()].map((json) =>
-              parseDesktopLibrary(JSON.parse(json)),
+      expect((await retry.library()).records.map((r) => r.head)).toMatchObject([
+        { id, deleted: false, version },
+      ]);
+      expect((await restored.read(id)).metadata.name).toBe("My game");
+      await retry.publish(uid, await retry.library());
+      expect(writeFile).toHaveBeenCalled();
+      expect(
+        writeFile.mock.calls.every(
+          ([, json]) =>
+            !parseDesktopLibrary(JSON.parse(json)).records.some(
+              (r) => r.head.deleted,
             ),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it.each([
+    { mode: "accepted", writes: 0 },
+    { mode: "incompatible", writes: 1 },
+  ] as const)(
+    "removes only the catalog entry after restart ($mode)",
+    async ({ mode, writes }) => {
+      const { restored, writeFile, files, dormant, old } = await restart(mode);
+      expect(await restored.pendingCloudDeletes(uid)).toEqual([]);
+      expect(writeFile).toHaveBeenCalledTimes(writes);
+      expect(files.get(dormant)).toBe(old);
+      expect(files.size).toBe(2);
+      expect(
+        mergeDesktopLibraries(
+          [...files.values()].map((json) =>
+            parseDesktopLibrary(JSON.parse(json)),
           ),
-        ).toMatchObject([{ head: { id, deleted: true, backupOnly: true } }]);
-      }
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  },
-);
+        ),
+      ).toMatchObject([{ head: { id, deleted: true, backupOnly: true } }]);
+    },
+  );
+});
 
 it.each(["before", "during"])(
   "keeps a deletion queued %s a dirty desktop read across restart",
