@@ -1,5 +1,5 @@
 const { browserLaunchOptions } = require("../scripts/ci/browser-launch");
-import { chromium, expect, test } from "./fixtures";
+import { chromium, emulateAnalyticsOrigin, expect, test } from "./fixtures";
 
 // Exercise the Windows fixture on every host, including its inheritance by manual
 // chromium.launch() calls. Otherwise POSIX runs miss Windows-only option leakage.
@@ -47,6 +47,7 @@ test.describe("shared browser analytics", () => {
 
   test.beforeEach(async ({ page }) => {
     // Execute no real Google code and send no test events to the production stream.
+    await emulateAnalyticsOrigin(page);
     await page.route("https://www.googletagmanager.com/**", (route) =>
       route.fulfill({ contentType: "application/javascript", body: "" }),
     );

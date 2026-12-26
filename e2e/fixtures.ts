@@ -34,6 +34,16 @@ async function isolateAnalytics(context: BrowserContext): Promise<void> {
   );
 }
 
+/** Emulate a production visit only where the spec intercepts the Google tag. */
+export async function emulateAnalyticsOrigin(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "origin", {
+      value: "https://electrifygame.com",
+    });
+    Object.defineProperty(navigator, "webdriver", { value: false });
+  });
+}
+
 export type NewIsolatedContext = Browser["newContext"];
 
 export const test = base.extend<

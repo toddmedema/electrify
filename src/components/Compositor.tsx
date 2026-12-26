@@ -1,4 +1,6 @@
 import { tutorialPresentation } from "./tutorials/Presentation";
+import { TUTORIALS } from "../data/Scenarios";
+import { logEvent } from "../Globals";
 import { quitSavedGame } from "../SaveSession";
 import { coopControls } from "../multiplayer/Registry";
 import ChallengeLanding from "./views/ChallengeLanding";
@@ -452,7 +454,40 @@ export default class Compositor extends React.Component<Props, {}> {
     this.resizeTimeout = setTimeout(() => this.forceUpdate(), 100);
   };
 
+  private tutorialRun?: number;
+  private viewedSteps = new Set<string>();
+
+  // Count committed objectives. Gates may skip several steps in a single render.
+  private recordTutorialStep() {
+    const { card, ui, scenarioId, tutorialStep, tutorialSteps } = this.props;
+    const step = tutorialSteps?.[tutorialStep];
+    if (
+      !step ||
+      !isGameCard(card.name) ||
+      ui.tutorialReview ||
+      ui.manualHelpEntry
+    )
+      return;
+    const run = ui.evidenceRunId ?? 0;
+    if (this.tutorialRun !== run) {
+      this.tutorialRun = run;
+      this.viewedSteps.clear();
+    }
+    const key = scenarioId + ":" + step.id;
+    if (this.viewedSteps.has(key)) return;
+    const chapter = TUTORIALS.findIndex(({ id }) => id === scenarioId);
+    if (chapter < 0) return;
+    this.viewedSteps.add(key);
+    // Keep the GA4 dimension sortable in campaign order, independent of save IDs.
+    const ordinal = (index: number) => String(index + 1).padStart(2, "0");
+    logEvent("tutorial_step_view", {
+      id: scenarioId,
+      tutorial_step: `${ordinal(chapter)}.${ordinal(tutorialStep)} ${step.id}`,
+    });
+  }
+
   public componentDidMount() {
+    this.recordTutorialStep();
     this.removeToolInput = rememberToolInput(() => this.workspaceMemory.values);
     this.removeShortcuts = listenForShortcuts(keyMap, shortcutHandlers);
     this.removeDropdownKeys = listenForDropdownKeys();
@@ -460,6 +495,7 @@ export default class Compositor extends React.Component<Props, {}> {
   }
 
   public componentDidUpdate(prevProps: Props) {
+    this.recordTutorialStep();
     if (
       this.props.ui.dialog.open &&
       (this.props.ui.dialog.destructive || this.props.ui.dialog.focusCancel) &&

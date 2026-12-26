@@ -16,7 +16,7 @@ import { navigate } from "./reducers/Card";
 import { TICK_MS } from "./Constants";
 import type { AppStateType, SpeedType } from "./Types";
 import { captureLiveTick, type LiveTickReceipt } from "./LiveTick";
-import { presentMonthEnd } from "./RunEndEffects";
+import { presentMonthEnd, runEffects } from "./RunEndEffects";
 import { constructionCompletionTitle } from "./helpers/BuildConsequences";
 import { openEvidence } from "./helpers/Evidence";
 import { selectTutorialActions } from "./reducers/Tutorial";
@@ -170,6 +170,17 @@ export const liveClockMiddleware: Middleware<
       groupingBlackouts = false;
       return result;
     }
+
+    // monthsElapsed is January-based, even for scenarios that open later.
+    const firstClose = game.startingMonth ?? 1;
+    if (
+      game.date.monthsElapsed < firstClose &&
+      after.game.date.monthsElapsed >= firstClose
+    )
+      runEffects.logEvent("scenario_first_month", {
+        id: game.scenarioId,
+        difficulty: game.difficulty,
+      });
 
     const previous = after.ui.fastForwardBlackouts;
     const settledBatch = batch && after.game.date.minute !== game.date.minute;

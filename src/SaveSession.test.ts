@@ -15,6 +15,8 @@ import {
   releaseDesktopSaveWriter,
   renewDesktopSaveWriter,
 } from "./SaveSession";
+import { mapDispatchToProps } from "./components/views/LoadingContainer";
+import * as simulationData from "./data/SimulationData";
 import { configureStore } from "@reduxjs/toolkit";
 import { liveClockMiddleware } from "./LiveClock";
 import { createLiveGameReducer } from "./LiveGameReducer";
@@ -344,6 +346,47 @@ test("suspending a writer settles in-flight creation and cancels its queued snap
   expect(repository.writeSnapshot).not.toHaveBeenCalled();
   await writer.flush();
   expect(repository.writeSnapshot).not.toHaveBeenCalled();
+});
+
+test("a rejected save writer reports one load failure before releasing the target", async () => {
+  const repository = require("./SaveRepository").mockRepository;
+  repository.prepareResume.mockResolvedValue({
+    record: record(),
+    lease: { saveId: "A", writerToken: "resume-A", revision: 1 },
+  });
+  repository.markOpened.mockRejectedValueOnce(new Error("private details"));
+  const data = jest
+    .spyOn(simulationData, "loadSimulationData")
+    .mockResolvedValue(undefined);
+  try {
+    store.dispatch(quit());
+    expect(await resumeSavedGame("A")).toBe(true);
+    await mapDispatchToProps(store.dispatch).load(
+      store.getState().game,
+      jest.fn(),
+    );
+    expect(repository.release).toHaveBeenCalledTimes(1);
+    expect(store.getState().card.name).toBe("SAVED_GAMES");
+    expect(
+      window.electrifyAnalyticsQueue?.filter(({ name }) =>
+        name.startsWith("scenario_"),
+      ),
+    ).toEqual([
+      {
+        name: "scenario_load_failed",
+        params: {
+          id: 101,
+          difficulty: game.difficulty,
+          resumed: true,
+          stage: "save",
+          app_version: expect.any(String),
+        },
+      },
+    ]);
+  } finally {
+    data.mockRestore();
+    store.dispatch(dialogClose());
+  }
 });
 
 test("failed resume loading releases the target and Back cannot expose abandoned gameplay", async () => {
@@ -707,6 +750,20 @@ test("writes chapter IDs only; a live exercise retry keeps its chapter opening",
 
     const opening = store.getState().game;
     expect(opening.tutorialChapterFirstFacilityId).toBeDefined();
+    expect(
+      (window.electrifyAnalyticsQueue ?? []).filter(
+        ({ name }) => name === "scenario_start",
+      ),
+    ).toEqual([
+      {
+        name: "scenario_start",
+        params: expect.objectContaining({
+          id: generators,
+          difficulty: opening.difficulty,
+          resumed: false,
+        }),
+      },
+    ]);
     store.dispatch(delta({ tutorialStep: 2 }));
     expect(resetTutorialCampaignExercise(store.dispatch, generators, 1)).toBe(
       true,

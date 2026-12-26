@@ -2,6 +2,7 @@ import { saveRunOutcome } from "./SaveSession";
 import {
   continueTutorialCampaign,
   leaveTutorialCampaign,
+  TUTORIAL_PRACTICE_STEP,
 } from "./TutorialCampaign";
 import { chapterCompletion } from "./components/tutorials/ChapterPrompts";
 import { tutorialCompleteDialog } from "./components/tutorials/CompleteDialog";
@@ -102,18 +103,23 @@ export function presentMonthEnd(
   const { scenarioId, difficulty, tutorialCampaign } = game;
   const scenario = getScenario(scenarioId, game.customScenario);
   if (!scenario?.tutorialSteps) return;
+  // The walkthrough already reported its ending before optional practice.
+  const practice =
+    game.tutorialStep === TUTORIAL_PRACTICE_STEP ||
+    game.tutorialStep >= scenario.tutorialSteps.length;
   if (verdict.outcome === "completed") {
     const score = computeScoreBreakdown(
       scenario,
       summarizeHistory(game.monthlyHistory),
       startingDollarRevenue(game.monthlyHistory, game.startingYear, game.seed),
     );
-    runEffects.logEvent("scenario_end", {
-      id: scenarioId,
-      difficulty,
-      type: "win",
-      score: totalScore(score),
-    });
+    if (!practice)
+      runEffects.logEvent("scenario_end", {
+        id: scenarioId,
+        difficulty,
+        type: "win",
+        score: totalScore(score),
+      });
     const nextTutorial = getNextTutorial(scenarioId);
     store.dispatch(
       tutorialCompleteDialog(store.dispatch, {
@@ -135,11 +141,12 @@ export function presentMonthEnd(
       }),
     );
   } else {
-    runEffects.logEvent("scenario_end", {
-      id: scenarioId,
-      difficulty,
-      type: verdict.outcome === "fired" ? "blackouts" : "bankrupt",
-    });
+    if (!practice)
+      runEffects.logEvent("scenario_end", {
+        id: scenarioId,
+        difficulty,
+        type: verdict.outcome === "fired" ? "blackouts" : "bankrupt",
+      });
     store.dispatch(
       dialogOpen({
         title: verdict.title,

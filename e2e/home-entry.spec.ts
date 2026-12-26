@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { emulateAnalyticsOrigin, expect, test } from "./fixtures";
 import { openBuild } from "./layout";
 import { reviewScreenshot } from "./review-screenshot";
 
@@ -11,6 +11,7 @@ test("homepage feedback opens in place and tracks each opening and submission", 
   await page.emulateMedia({
     colorScheme: testInfo.project.name.startsWith("mobile") ? "dark" : "light",
   });
+  await emulateAnalyticsOrigin(page);
   await page.route("https://www.googletagmanager.com/**", (route) =>
     route.fulfill({ contentType: "application/javascript", body: "" }),
   );
