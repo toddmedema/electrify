@@ -853,31 +853,28 @@ export async function completeSaveLoading(request: number): Promise<boolean> {
   if (request !== generation) return false;
   const target = prepared;
   if (target && target.generation === request) {
-    try {
-      target.lease = await repository.markOpened(target.lease);
-      if (request !== generation || prepared !== target) {
-        await releaseReservedSave(target);
-        return false;
-      }
-      active = new ActiveSaveSession(
-        repository,
-        target.record.metadata.id,
-        target.record.metadata.name,
-        request,
-        getStore().getState().game,
-        boundNotifier(target.record.metadata.id, request),
-        target.record,
-        target.lease.writerToken,
-        target.writerLock,
-      );
-      active.lease = target.lease;
-      prepared = undefined;
-      rememberWriter(active);
-      showActive();
-    } catch (error) {
-      await failSaveLoading(request, error);
-      throw error;
+    // The loading screen reports errors before failSaveLoading releases the
+    // reservation and advances the generation, just as for data failures.
+    target.lease = await repository.markOpened(target.lease);
+    if (request !== generation || prepared !== target) {
+      await releaseReservedSave(target);
+      return false;
     }
+    active = new ActiveSaveSession(
+      repository,
+      target.record.metadata.id,
+      target.record.metadata.name,
+      request,
+      getStore().getState().game,
+      boundNotifier(target.record.metadata.id, request),
+      target.record,
+      target.lease.writerToken,
+      target.writerLock,
+    );
+    active.lease = target.lease;
+    prepared = undefined;
+    rememberWriter(active);
+    showActive();
   }
   return request === generation;
 }

@@ -107,13 +107,15 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
       // resume() has already restored the whole slice by the time a saved game reaches this
       // screen, so all that's left is re-reading the CSVs it couldn't carry
       const resumed = isResumedGame(game);
-      logEvent("scenario_start", {
+      const params = {
         id: game.scenarioId,
         difficulty: game.difficulty,
         resumed,
-      });
-      const scenario = activeScenario(game);
+      };
+      // Use fixed stages only. Error messages can contain URLs or save details.
+      let stage = "scenario";
       try {
+        const scenario = activeScenario(game);
         if (!scenario)
           throw new Error("Mission not found. Choose another mission.");
         // Resumes keep the location their forecasts were built from.
@@ -122,19 +124,23 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           : getScenarioLocation(scenario);
         if (!location)
           throw new Error("We couldn't find this mission's location.");
+        stage = "assets";
         await Promise.all([
           loadSimulationData(location).catch((error: unknown) => {
+            if (stage === "assets") stage = "data";
             const message =
               error instanceof Error ? error.message : String(error);
             throw new Error(weatherFailureMessage(message, location.name));
           }),
           loadMapWorkspace().catch(() => {
+            if (stage === "assets") stage = "workspace";
             throw new Error(
               "Could not load the game screen. Check your connection and try again.",
             );
           }),
         ]);
         if (!isCurrentLoadingGeneration(request)) return;
+        stage = "validation";
         // Import can check ledger structure before the CSV loads; finish its dated
         // price checks before opening the save or allowing the first elapsed tick.
         if (resumed && !validPowerAgreements(game))
@@ -154,6 +160,7 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
             "This save's retrofit payment does not match its terms. Your saved progress has been preserved.",
           );
         if (!resumed) {
+          stage = "init";
           // A new game uses the scenario's authored opening fleet.
           dispatch(
             initGame({
@@ -167,8 +174,11 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           );
         }
 
+        stage = "save";
         if (!(await completeSaveLoading(request))) return;
+        stage = "open";
         dispatch(loaded());
+        logEvent(resumed ? "scenario_resume" : "scenario_start", params);
 
         if (scenario.tutorialSteps && (!resumed || game.tutorialCampaign)) {
           // Restore a saved chapter or capstone retry after the destination mounts.
@@ -179,6 +189,8 @@ export const mapDispatchToProps = (dispatch: AppDispatch): DispatchProps => {
           }, 300);
         }
       } catch (error) {
+        if (isCurrentLoadingGeneration(request))
+          logEvent("scenario_load_failed", { ...params, stage });
         await failSaveLoading(request, error);
         reportError(
           error instanceof Error
