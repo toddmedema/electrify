@@ -552,6 +552,20 @@ describe("finishing a tutorial", () => {
     expect(completed.ui.snackbar.open).toBe(false);
     expect(completed.game.speed).toBe("PAUSED");
     expect(getPlayedScenarioIds()).toContain(tutorial.id);
+
+    // Keep playing is optional practice, not a second attempt.
+    presentMonthEnd(store, completed.game, {
+      month: 2,
+      atTerm: false,
+      outcome: "bankrupt",
+      cause: "cash",
+      title: "Bankrupt!",
+    });
+    expect(
+      window.electrifyAnalyticsQueue?.filter(
+        ({ name }) => name === "scenario_end",
+      ),
+    ).toHaveLength(1);
   });
 
   it("lets storage construction outlast two years and completes after a fully supplied day", () => {
