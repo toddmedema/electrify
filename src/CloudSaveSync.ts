@@ -204,22 +204,36 @@ export class CloudSaveSync {
         target && !head?.deleteVersions?.includes(target)
           ? [...(head?.deleteVersions || []), target]
           : undefined;
-      if (!head?.deleted || deleteVersions) {
+      if (
+        head &&
+        !head.deleted &&
+        deletion.version &&
+        deletion.version !== head.version &&
+        (!deletion.writerDeviceId ||
+          deletion.writerDeviceId !== head.writerDeviceId ||
+          deletion.writerLocalId !== head.writerLocalId)
+      ) {
+        // A newer remote edit wins over an older deletion; keep that progress locally.
+        conflicts = true;
+        await this.repository.clearCloudDelete(deletion.key);
+        continue;
+      }
+      try {
         if (
-          head &&
-          !head.deleted &&
-          deletion.version &&
-          deletion.version !== head.version &&
-          (!deletion.writerDeviceId ||
-            deletion.writerDeviceId !== head.writerDeviceId ||
-            deletion.writerLocalId !== head.writerLocalId)
+          head?.deleted &&
+          !deletion.backupOnly &&
+          deletion.linkedVersion &&
+          this.transport.ensureDeletionTarget
         ) {
-          // A newer remote edit wins over an older deletion; keep that progress locally.
-          conflicts = true;
-          await this.repository.clearCloudDelete(deletion.key);
-          continue;
-        }
-        try {
+          const accepted = await this.transport.ensureDeletionTarget(
+            uid,
+            head,
+            deletion.linkedVersion,
+          );
+          if (!current() || this.incompatibleUid !== uid)
+            return { conflicts, deferred };
+          remote.set(deletion.id, accepted);
+        } else if (!head?.deleted || deleteVersions) {
           const version = await this.transport.write(
             uid,
             deletion.id,
@@ -239,22 +253,22 @@ export class CloudSaveSync {
             deleteVersions,
             chunks: [],
           });
-        } catch (error) {
-          if (!(error instanceof CloudConflict)) {
-            cloudFailures.push({
-              id: deletion.id,
-              name,
-              reason: failureReason(error, "Couldn’t delete the cloud backup."),
-            });
-            block(deletion.id);
-            continue;
-          }
-          // The list became stale, or a first upload raced this tombstone. Retry the
-          // durable deletion after reading the committed version; don't restore it yet.
+        }
+      } catch (error) {
+        if (!(error instanceof CloudConflict)) {
+          cloudFailures.push({
+            id: deletion.id,
+            name,
+            reason: failureReason(error, "Couldn’t delete the cloud backup."),
+          });
           block(deletion.id);
-          deferred = true;
           continue;
         }
+        // The list became stale, or a first upload raced this tombstone. Retry the
+        // durable deletion after reading the committed version; don't restore it yet.
+        block(deletion.id);
+        deferred = true;
+        continue;
       }
       if (!current()) return { conflicts, deferred };
       await this.repository.clearCloudDelete(deletion.key);

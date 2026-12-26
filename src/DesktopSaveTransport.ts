@@ -34,6 +34,7 @@ function ordinaryDeletion(
   uid: string,
   head: CloudSaveHead,
   linkedVersion?: string,
+  previousTargets: string[] = [],
 ): DesktopCloudRecord {
   if (!linkedVersion) return { head };
   return {
@@ -42,7 +43,7 @@ function ordinaryDeletion(
       ancestors: [...new Set([...(head.ancestors || []), linkedVersion])],
     },
     deletionUid: uid,
-    linkedVersions: [linkedVersion],
+    linkedVersions: [...new Set([...previousTargets, linkedVersion])].sort(),
   };
 }
 
@@ -374,6 +375,67 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     return { metadata, save: file.save, result: file.result };
   }
 
+  async ensureDeletionTarget(
+    uid: string,
+    listed: CloudSaveHead,
+    linkedVersion: string,
+  ): Promise<CloudSaveHead> {
+    const previous = this.records.get(listed.id);
+    if (this.activeUid !== uid || previous?.head !== listed || !listed.deleted)
+      throw new CloudConflict(
+        "This Steam Cloud backup changed. Retry syncing.",
+      );
+    // The same marker can already contain mirror-only evidence from a failed
+    // upload. Republish with its stable identity even when the union is unchanged.
+    const candidate = listed.backupOnly
+      ? {
+          head: {
+            ...listed,
+            deleteVersions: [
+              ...new Set([...(listed.deleteVersions || []), linkedVersion]),
+            ].sort(),
+          },
+          deletionUid: uid,
+        }
+      : ordinaryDeletion(uid, listed, linkedVersion, previous.linkedVersions);
+    await this.stageDeletion(uid, previous, candidate);
+    return candidate.head;
+  }
+
+  private async stageDeletion(
+    uid: string,
+    previous: DesktopCloudRecord,
+    candidate: DesktopCloudRecord,
+  ): Promise<void> {
+    // The native writer substitutes the candidate only in the Steam file.
+    // Until acceptance the mirror retains the previous row and retry intent.
+    const { id } = candidate.head;
+    const library = await this.library();
+    const unchanged = () =>
+      uid === this.activeUid && this.records.get(id) === previous;
+    if (!unchanged() || this.stagingDeletion)
+      throw new CloudConflict(
+        "This Steam Cloud backup changed. Retry syncing.",
+      );
+    const staged = { ...library, stagedDeletion: candidate };
+    this.stagingDeletion = true;
+    try {
+      const result = await this.publish(uid, staged);
+      if (result.cloudState !== "ready")
+        throw new Error(
+          "Steam Cloud couldn't finish. The local game is safe; sync will retry.",
+        );
+      if (!unchanged())
+        throw new CloudConflict(
+          "This Steam Cloud backup changed. Retry syncing.",
+        );
+      this.records.set(id, candidate);
+      this.acceptedRemovals++;
+    } finally {
+      this.stagingDeletion = false;
+    }
+  }
+
   async write(
     uid: string,
     id: string,
@@ -429,29 +491,13 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       : backupOnly
         ? { head, deletionUid: uid }
         : ordinaryDeletion(uid, head, linkedVersion);
-    // The mirror must still describe the last confirmed head if Steam rejects this
-    // marker or the process exits before the next checkpoint. Only the native
-    // cloud file gets the candidate. A lost reply is recovered by list().
     if (backupOnly) {
-      const library = await this.library();
-      if (this.records.get(id) !== previousRecord)
+      if (!previousRecord)
         throw new CloudConflict(
           "This Steam Cloud backup changed. Retry syncing.",
         );
-      const staged = { ...library, stagedDeletion: candidate };
-      this.stagingDeletion = true;
-      try {
-        const result = await this.publish(uid, staged);
-        if (result.cloudState !== "ready")
-          throw new Error(
-            "Steam Cloud couldn't finish. The local game is safe; sync will retry.",
-          );
-        this.records.set(id, candidate);
-        this.acceptedRemovals++;
-        return version;
-      } finally {
-        this.stagingDeletion = false;
-      }
+      await this.stageDeletion(uid, previousRecord, candidate);
+      return version;
     }
     this.records.set(id, candidate);
     // Durable disk succeeds independently of Steam; never acknowledge a failed cloud commit.
@@ -573,8 +619,26 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     for (const deletion of await this.repository.pendingCloudDeletes(uid)) {
       // Only reconciliation can verify an incompatible backup against the live version.
       if (deletion.backupOnly) continue;
-      const previous = this.records.get(deletion.id)?.head;
-      if (previous?.deleted) continue;
+      const existing = this.records.get(deletion.id);
+      const previous = existing?.head;
+      if (existing && previous?.deleted) {
+        if (
+          !previous.backupOnly &&
+          deletion.linkedVersion &&
+          (!existing.deletionUid || existing.deletionUid === uid) &&
+          !existing.linkedVersions?.includes(deletion.linkedVersion)
+        )
+          this.records.set(
+            deletion.id,
+            ordinaryDeletion(
+              uid,
+              previous,
+              deletion.linkedVersion,
+              existing.linkedVersions,
+            ),
+          );
+        continue;
+      }
       const sameWriter =
         previous?.writerDeviceId === deletion.writerDeviceId &&
         previous?.writerLocalId === deletion.writerLocalId;
