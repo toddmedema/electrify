@@ -692,12 +692,10 @@ it.each([true, false])(
       expect(confirmation).toHaveTextContent(/Games on this device will stay/);
       expect(confirmation).toHaveTextContent(
         desktop
-          ? /Steam Cloud.*list|list.*Steam Cloud/
-          : /permanently deleted from your account/,
+          ? /Steam Cloud backup list on the next sync.*Other devices’ backup files may still contain it/
+          : /cloud backup list after the next successful sync.*Deleting the stored data may take longer/,
       );
-      expect(/permanently deleted/.test(confirmation.textContent ?? "")).toBe(
-        !desktop,
-      );
+      expect(confirmation).not.toHaveTextContent(/permanently deleted/);
     } finally {
       (isDesktopApp as jest.Mock).mockReturnValue(false);
     }

@@ -822,10 +822,7 @@ describe("Steam backup removal across an interrupted checkpoint", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  async function restart(
-    mode: "readable" | "new version" | "incompatible" | "accepted" | "partial",
-  ) {
-    const source = repository();
+  async function steamFixture(accepted: boolean) {
     const cloud = new SteamService();
     cloud.cloudState = () => "ready";
     const original = await cloudRecord();
@@ -843,7 +840,7 @@ describe("Steam backup removal across an interrupted checkpoint", () => {
       ]),
     );
     const files = new Map([[dormant, old]]);
-    let accepted = mode === "accepted";
+
     const writeFile = jest.fn((key: string, content: string) => {
       if (accepted) files.set(key, content);
       return accepted;
@@ -864,6 +861,93 @@ describe("Steam backup removal across an interrupted checkpoint", () => {
           store.write(value, sync),
       } as DesktopBridge;
     };
+    return {
+      open,
+      writeFile,
+      files,
+      dormant,
+      old,
+      original,
+      accept: () => {
+        accepted = true;
+      },
+    };
+  }
+
+  it("keeps an accepted removal when a quit checkpoint spans the entire publish", async () => {
+    const source = repository();
+    const { open, writeFile, files, dormant } = await steamFixture(true);
+    const transport = new DesktopSaveTransport(open(), source);
+    await transport.list(uid);
+    await source.queueBackupDelete(uid, {
+      id,
+      version: v1,
+      code: "unsupported",
+    });
+    const other = "c".repeat(32);
+    await source.create({
+      id: other,
+      name: "Local edit",
+      scenarioName: "Game",
+      save: serializeSave(fakeSaveGame()),
+    });
+    const backup = source.backup.bind(source);
+    function pauseSnapshot() {
+      let release!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const started = new Promise<void>((resolve) => {
+        jest.spyOn(source, "backup").mockImplementationOnce(async () => {
+          const snapshot = await backup();
+          resolve();
+          await paused;
+          return snapshot;
+        });
+      });
+      return { started, release };
+    }
+    const deletion = pauseSnapshot();
+    const removing = transport.write(uid, id, v1, null, true);
+    await deletion.started;
+    const quit = pauseSnapshot();
+    const saving = transport.checkpoint(uid, true);
+    await quit.started;
+    deletion.release();
+    await removing;
+    const [intent] = await source.pendingCloudDeletes(uid);
+    await source.clearCloudDelete(intent.key);
+    quit.release();
+    await saving;
+
+    const uploaded = () =>
+      parseDesktopLibrary(
+        JSON.parse([...files].find(([name]) => name !== dormant)![1]),
+      ).records.find((r) => r.head.id === id)?.head;
+    const marker = { id, deleted: true, backupOnly: true, ancestors: [v1] };
+    expect(uploaded()).toMatchObject(marker);
+    const desktop = open();
+    const disk = parseDesktopLibrary((await desktop.readSaveLibrary()).local);
+    const restored = repository();
+    await restored.restoreBackup(disk.repository!);
+    expect((await restored.read(other)).metadata.name).toBe("Local edit");
+    const restarted = new DesktopSaveTransport(desktop, restored);
+    expect(await restarted.list(uid)).toContainEqual(
+      expect.objectContaining(marker),
+    );
+
+    writeFile.mockClear();
+    await transport.checkpoint(uid, true);
+    expect(writeFile).toHaveBeenCalledTimes(1);
+    expect(uploaded()).toMatchObject(marker);
+  });
+
+  async function restart(
+    mode: "readable" | "new version" | "incompatible" | "accepted" | "partial",
+  ) {
+    const source = repository();
+    const { open, writeFile, files, dormant, old, original, accept } =
+      await steamFixture(mode === "accepted");
     const transport = new DesktopSaveTransport(open(), source);
     await source.queueBackupDelete(uid, {
       id,
@@ -883,7 +967,7 @@ describe("Steam backup removal across an interrupted checkpoint", () => {
     const retry = new DesktopSaveTransport(desktop, restored);
     retry.seed(disk);
     writeFile.mockClear();
-    accepted = true;
+    accept();
     if (mode === "readable")
       files.set(dormant, JSON.stringify(library([original])));
     if (mode === "new version")
@@ -1005,5 +1089,52 @@ it.each(["before", "during"])(
       (await retry.library()).records.find((r) => r.head.id === id)?.head,
     ).toMatchObject({ deleted: true, backupOnly: true, ancestors: [v1] });
     expect((await restored.read(id)).metadata.name).toBe("Raw edit");
+  },
+);
+
+it.each(["backup", "game"])(
+  "keeps names out of %s deletion intents through a signed-out checkpoint",
+  async (kind) => {
+    const source = repository();
+    const uid = "steam:1";
+    const name = "Private title 841";
+    const record = await source.create({
+      id,
+      name,
+      scenarioName: "Game",
+      save: serializeSave(fakeSaveGame()),
+    });
+    await source.bindCloud(id, uid, id);
+    await source.acknowledgeCloud(id, uid, id, record.metadata.revision, v1);
+    if (kind === "backup")
+      await source.queueBackupDelete(uid, {
+        id,
+        version: v1,
+        name,
+        code: "unsupported",
+      });
+    else await source.delete(id);
+
+    const desktop = nativeBridge();
+    await new DesktopSaveTransport(desktop, source).checkpoint(undefined);
+    const mirror = jest.mocked(desktop.writeSaveLibrary).mock
+      .calls[0][0] as DesktopSaveLibrary;
+    const restored = repository();
+    await restored.restoreBackup(mirror.repository!);
+    const expected =
+      kind === "backup"
+        ? { backupOnly: true }
+        : { linkedVersion: v1, writerLocalId: id };
+    expect(await restored.pendingCloudDeletes(uid)).toMatchObject([
+      { uid, id, version: v1, ...expected },
+    ]);
+    expect(await restored.pendingCloudDeletes("steam:2")).toEqual([]);
+    expect((await restored.list()).map((save) => save.name)).toEqual(
+      kind === "backup" ? [name] : [],
+    );
+    expect(JSON.stringify(mirror.repository!.sync)).not.toContain(name);
+    expect(JSON.stringify(await source.pendingCloudDeletes(uid))).not.toContain(
+      name,
+    );
   },
 );
