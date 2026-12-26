@@ -302,77 +302,85 @@ it.each(["sync", "checkpoint"])(
     const settled = parseDesktopLibrary(
       JSON.parse(JSON.stringify(await transport.library())),
     );
-    const stale = library([{ head: settled.records[0].head }]);
-    const scoped = library([
-      {
-        head: {
-          id,
-          version: v3,
-          deleted: true,
-          backupOnly: true,
-          ancestors: [v1, v2],
-          chunks: [],
-        },
-      },
-    ]);
-    const ordinary = library(mergeDesktopLibraries([settled, stale]));
-    for (const order of [
-      [ordinary, scoped],
-      [scoped, ordinary],
-    ]) {
-      const merged = library(mergeDesktopLibraries(order));
-      const replayed = mergeDesktopLibraries([merged, scoped, stale]);
-      expect(replayed).toMatchObject([
-        { head: { backupOnly: true, deleteVersions: [v1] } },
-      ]);
-      expect(replayed[0]).not.toHaveProperty("linkedVersions");
-    }
-    const reloaded = parseDesktopLibrary(
-      JSON.parse(
-        JSON.stringify(library(mergeDesktopLibraries([ordinary, scoped]))),
-      ),
-    );
-    for (const mode of [
-      "clean",
-      "dirty",
-      "divergent",
-      "unverified",
-      "leased",
-      "other account",
-    ]) {
-      const local = repository();
-      const owner = mode === "other account" ? "steam:2" : uid;
-      const initial =
-        mode === "divergent" ? library([await cloudRecord(v2)]) : original;
-      await new CloudSaveSync(
-        local,
-        new DesktopSaveTransport(nativeBridge(initial), local),
-      ).sync(owner);
-      if (mode === "dirty") await local.rename(id, "Edited");
-      if (mode === "unverified") {
-        await local.bindCloud(id, uid, v3);
-        await local.bindCloud(id, uid, id);
-      }
-      const lease =
-        mode === "leased"
-          ? (await local.prepareResume(id, "playing")).lease
-          : undefined;
-      const before = await local.readRaw(id);
-      await new CloudSaveSync(
-        local,
-        new DesktopSaveTransport(nativeBridge(reloaded), local),
-      ).sync(owner);
-      const retained = (await local.list()).map((entry) => entry.id);
-      expect(retained).toEqual(mode === "clean" ? [] : [id]);
-      if (lease) await local.release(lease);
-      expect(
-        await Promise.all(
-          retained.map(async (saveId) => (await local.readRaw(saveId)).payload),
-        ),
-      ).toEqual(mode === "clean" ? [] : [before.payload]);
-    }
+    await verifyScopedReplay(settled, original);
   },
 );
+
+async function verifyScopedReplay(
+  settled: DesktopSaveLibrary,
+  original: DesktopSaveLibrary,
+) {
+  const uid = "steam:1";
+  const stale = library([{ head: settled.records[0].head }]);
+  const scoped = library([
+    {
+      head: {
+        id,
+        version: v3,
+        deleted: true,
+        backupOnly: true,
+        ancestors: [v1, v2],
+        chunks: [],
+      },
+    },
+  ]);
+  const ordinary = library(mergeDesktopLibraries([settled, stale]));
+  for (const order of [
+    [ordinary, scoped],
+    [scoped, ordinary],
+  ]) {
+    const merged = library(mergeDesktopLibraries(order));
+    const replayed = mergeDesktopLibraries([merged, scoped, stale]);
+    expect(replayed).toMatchObject([
+      { head: { backupOnly: true, deleteVersions: [v1] } },
+    ]);
+    expect(replayed[0]).not.toHaveProperty("linkedVersions");
+  }
+  const reloaded = parseDesktopLibrary(
+    JSON.parse(
+      JSON.stringify(library(mergeDesktopLibraries([ordinary, scoped]))),
+    ),
+  );
+  for (const mode of [
+    "clean",
+    "dirty",
+    "divergent",
+    "unverified",
+    "leased",
+    "other account",
+  ]) {
+    const local = repository();
+    const owner = mode === "other account" ? "steam:2" : uid;
+    const initial =
+      mode === "divergent" ? library([await cloudRecord(v2)]) : original;
+    await new CloudSaveSync(
+      local,
+      new DesktopSaveTransport(nativeBridge(initial), local),
+    ).sync(owner);
+    if (mode === "dirty") await local.rename(id, "Edited");
+    if (mode === "unverified") {
+      await local.bindCloud(id, uid, v3);
+      await local.bindCloud(id, uid, id);
+    }
+    const lease =
+      mode === "leased"
+        ? (await local.prepareResume(id, "playing")).lease
+        : undefined;
+    const before = await local.readRaw(id);
+    await new CloudSaveSync(
+      local,
+      new DesktopSaveTransport(nativeBridge(reloaded), local),
+    ).sync(owner);
+    const retained = (await local.list()).map((entry) => entry.id);
+    expect(retained).toEqual(mode === "clean" ? [] : [id]);
+    if (lease) await local.release(lease);
+    expect(
+      await Promise.all(
+        retained.map(async (saveId) => (await local.readRaw(saveId)).payload),
+      ),
+    ).toEqual(mode === "clean" ? [] : [before.payload]);
+  }
+}
 
 it("rejects invalid ordinary deletion evidence and unscoped Steam targets", () => {
   const head = { id, version: v2, deleted: true, ancestors: [v1], chunks: [] };
@@ -993,6 +1001,144 @@ describe("Steam backup removal across an interrupted checkpoint", () => {
       },
     };
   }
+
+  async function ordinaryPeer(accepted: boolean) {
+    const fixture = await steamFixture(accepted);
+    const original = library([fixture.original]);
+    const source = repository();
+    const peer = repository();
+    const other = new DesktopSaveTransport(nativeBridge(original), peer);
+    const sync = new CloudSaveSync(peer, other);
+    await sync.sync(uid);
+    await peer.rename(id, "Offline edit");
+    await peer.delete(id);
+    await sync.sync(uid);
+    const [marker] = (await other.library()).records;
+    expect(marker.head.deleted).toBe(true);
+    expect(marker.linkedVersions).toBeUndefined();
+    fixture.files.set(fixture.dormant, JSON.stringify(library([marker])));
+    await new CloudSaveSync(
+      source,
+      new DesktopSaveTransport(nativeBridge(original), source),
+    ).sync(uid);
+    await source.delete(id);
+    const uploaded = () =>
+      [...fixture.files]
+        .filter(([key]) => key !== fixture.dormant)
+        .flatMap(
+          ([, json]) => parseDesktopLibrary(JSON.parse(json), { uid }).records,
+        );
+    return { ...fixture, source, marker, uploaded };
+  }
+
+  it.each(["sync", "checkpoint"])(
+    "publishes the clean link behind a dirty peer's ordinary deletion (%s first)",
+    async (first) => {
+      const { open, source, marker, uploaded, original } =
+        await ordinaryPeer(true);
+      const transport = new DesktopSaveTransport(open(), source);
+      if (first === "checkpoint") {
+        await transport.list(uid);
+        await transport.checkpoint(uid, true);
+      } else {
+        await new CloudSaveSync(source, transport).sync(uid);
+      }
+      expect(uploaded()).toMatchObject([
+        {
+          head: { version: marker.head.version, deleted: true },
+          deletionUid: uid,
+          linkedVersions: [v1],
+        },
+      ]);
+      await new CloudSaveSync(source, transport).sync(uid);
+      expect(await source.pendingCloudDeletes(uid)).toEqual([]);
+      await verifyScopedReplay(library(uploaded()), library([original]));
+    },
+  );
+
+  it.each(["ordinary", "scoped"])(
+    "requires Steam acceptance after two failed writes and a restart with mirror-only evidence (%s)",
+    async (winner) => {
+      const {
+        open,
+        source,
+        marker,
+        files,
+        dormant,
+        uploaded,
+        accept,
+        writeFile,
+      } = await ordinaryPeer(false);
+      const transport = new DesktopSaveTransport(open(), source);
+      await transport.list(uid);
+      // A local checkpoint can already contain the target when the first upload fails.
+      await transport.checkpoint(uid);
+      const first = await new CloudSaveSync(source, transport).sync(uid);
+      expect(first.failed).toBe(true);
+      expect(await source.pendingCloudDeletes(uid)).toMatchObject([
+        { linkedVersion: v1 },
+      ]);
+      const previous = "4".repeat(32);
+      const scoped = winner === "scoped";
+      const version = scoped ? v3 : marker.head.version;
+      files.set(
+        dormant,
+        JSON.stringify(
+          library([
+            {
+              deletionUid: uid,
+              head: {
+                id,
+                version,
+                deleted: true,
+                ancestors: [v1, v2, previous],
+                chunks: [],
+                ...(scoped
+                  ? { backupOnly: true, deleteVersions: [previous] }
+                  : {}),
+              },
+              ...(!scoped ? { linkedVersions: [previous] } : {}),
+            },
+          ]),
+        ),
+      );
+      const restart = async () => {
+        const desktop = open();
+        const disk = parseDesktopLibrary(
+          (await desktop.readSaveLibrary()).local,
+          { uid },
+        );
+        const local = repository();
+        await local.restoreBackup(disk.repository!);
+        const retry = new CloudSaveSync(
+          local,
+          new DesktopSaveTransport(desktop, local),
+        );
+        const result = await retry.sync(uid);
+        return { result, pending: await local.pendingCloudDeletes(uid) };
+      };
+      const second = await restart();
+      expect(second.result.failed).toBe(true);
+      expect(second.pending).toMatchObject([{ linkedVersion: v1 }]);
+      expect(uploaded()).toEqual([]);
+      accept();
+      const third = await restart();
+      expect(writeFile).toHaveBeenCalledTimes(3);
+      expect(uploaded()).toMatchObject([
+        {
+          head: {
+            version,
+            deleted: true,
+            ...(scoped
+              ? { backupOnly: true, deleteVersions: [v1, previous] }
+              : {}),
+          },
+          ...(!scoped ? { linkedVersions: [v1, previous] } : {}),
+        },
+      ]);
+      expect(third.pending).toEqual([]);
+    },
+  );
 
   it("keeps an accepted removal when a quit checkpoint spans the entire publish", async () => {
     const source = repository();
