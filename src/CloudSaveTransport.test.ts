@@ -498,6 +498,24 @@ describe("CloudSaveTransport", () => {
     ]);
   });
 
+  it.each([{}, { backupOnly: false }, { backupOnly: "true" }])(
+    "rejects deletion targets with invalid scope %j instead of deleting every copy",
+    async (scope) => {
+      const manifest = {
+        version: OLD_VERSION,
+        deleted: true,
+        chunks: [],
+        metadata: { ...scope, deleteVersions: ["c".repeat(32)] },
+      };
+      (getDocsFromServer as jest.Mock).mockResolvedValue({
+        docs: [{ id: "save-one", data: () => manifest }],
+      });
+      expect(await new FirebaseSaveTransport().list("creator")).toMatchObject([
+        { invalid: true, deleted: false },
+      ]);
+    },
+  );
+
   it("backs up private chunks without expiry or local account bookkeeping", async () => {
     const file = fakeSaveFile();
     const record: SaveRecord = {

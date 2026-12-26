@@ -194,6 +194,81 @@ it("merges concurrent Steam game deletions without broadening the backup marker"
   });
 });
 
+it("rejects Steam deletion targets without a literal backup-only scope", () => {
+  expect(() =>
+    parseDesktopLibrary({
+      version: 1,
+      records: [
+        {
+          head: {
+            id,
+            version: v2,
+            deleted: true,
+            backupOnly: "true",
+            deleteVersions: [v1],
+            chunks: [],
+          },
+        },
+      ],
+    }),
+  ).toThrow("invalid backup");
+});
+
+it("keeps a scoped Steam marker when a retained game is edited, checkpointed and deleted before quit", async () => {
+  const uid = "steam:1";
+  const source = repository();
+  const other = repository();
+  for (const [local, version] of [
+    [source, v1],
+    [other, v2],
+  ] as const) {
+    await new CloudSaveSync(
+      local,
+      new DesktopSaveTransport(
+        nativeBridge(library([await cloudRecord(version)])),
+        local,
+      ),
+    ).sync(uid);
+  }
+  const before = await other.readRaw(id);
+  const marker = {
+    id,
+    version: v3,
+    deleted: true,
+    backupOnly: true,
+    chunks: [],
+    ancestors: [v1, v2],
+  };
+  const desktop = nativeBridge(library([{ head: marker }]));
+  const transport = new DesktopSaveTransport(desktop, source);
+  await new CloudSaveSync(source, transport).sync(uid);
+  await source.rename(id, "Changed offline");
+  await transport.checkpoint(uid);
+  const edited = await transport.library();
+  const restarted = repository();
+  await restarted.restoreBackup(edited.repository!);
+  expect((await restarted.read(id)).metadata.name).toBe("Changed offline");
+  await source.delete(id);
+  await transport.checkpoint(uid, true);
+  const published = await transport.library();
+  expect(desktop.writeSaveLibrary).toHaveBeenLastCalledWith(published, true);
+  await new CloudSaveSync(
+    other,
+    new DesktopSaveTransport(nativeBridge(published), other),
+  ).sync(uid);
+  expect((await other.list()).map((entry) => entry.id)).toEqual([id]);
+  expect(await other.readRaw(id)).toEqual(before);
+  expect(edited.records[0].head).toMatchObject(marker);
+  expect(published.records[0].head).toMatchObject(marker);
+  await new CloudSaveSync(
+    restarted,
+    new DesktopSaveTransport(nativeBridge(edited), restarted),
+  ).sync(uid);
+  const fork = await restarted.read(id);
+  expect(fork.metadata.name).toBe("Changed offline");
+  expect(fork.metadata.cloud?.id).not.toBe(id);
+});
+
 it("rejects malformed cloud metadata before reconciliation", async () => {
   const record = await cloudRecord();
   expect(() =>
