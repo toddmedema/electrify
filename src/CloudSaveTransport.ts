@@ -58,6 +58,8 @@ export interface CloudSaveTransport {
     record: SaveRecord | null,
     backupOnly?: boolean,
     deleteVersions?: string[],
+    /** Verified clean link for an ordinary game deletion, independent of CAS. */
+    linkedVersion?: string,
   ): Promise<string>;
 }
 

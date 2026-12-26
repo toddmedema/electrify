@@ -20,6 +20,9 @@ import { MONTHS } from "./Constants";
 export interface DesktopCloudRecord {
   head: CloudSaveHead;
   file?: unknown;
+  /** Clean links explicitly deleted by this Steam account, before a scoped merge. */
+  deletionUid?: string;
+  linkedVersions?: string[];
 }
 export interface DesktopSaveLibrary {
   version: 1;
@@ -27,10 +30,47 @@ export interface DesktopSaveLibrary {
   repository?: SaveRepositoryBackup;
 }
 
+function ordinaryDeletion(
+  uid: string,
+  head: CloudSaveHead,
+  linkedVersion?: string,
+): DesktopCloudRecord {
+  if (!linkedVersion) return { head };
+  return {
+    head: {
+      ...head,
+      ancestors: [...new Set([...(head.ancestors || []), linkedVersion])],
+    },
+    deletionUid: uid,
+    linkedVersions: [linkedVersion],
+  };
+}
+
+function validDeletionEvidence(entry: DesktopCloudRecord): boolean {
+  const { head, deletionUid, linkedVersions } = entry;
+  if (deletionUid === undefined && linkedVersions === undefined) return true;
+  if (
+    !head.deleted ||
+    typeof deletionUid !== "string" ||
+    !/^steam:[0-9]+$/.test(deletionUid)
+  )
+    return false;
+  if (head.backupOnly) return linkedVersions === undefined;
+  return (
+    Array.isArray(linkedVersions) &&
+    linkedVersions.length > 0 &&
+    linkedVersions.every(
+      (version) =>
+        version !== head.version && head.ancestors?.includes(version),
+    )
+  );
+}
+
 /** Why a record can't be used, or undefined when it is valid. */
 function recordProblem(
   entry: DesktopCloudRecord,
   ids: Set<string>,
+  uid?: string,
 ): string | undefined {
   const head = entry?.head;
   if (
@@ -44,7 +84,11 @@ function recordProblem(
       (!Array.isArray(head.ancestors) ||
         head.ancestors.some(
           (id) => typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id),
-        )))
+        ))) ||
+    !validDeletionEvidence(entry) ||
+    (uid !== undefined &&
+      entry.deletionUid !== undefined &&
+      uid !== entry.deletionUid)
   )
     return "The desktop save library contains an invalid backup.";
   if (head.deleted) return undefined;
@@ -83,7 +127,10 @@ function recordProblem(
  */
 export function parseDesktopLibrary(
   raw: unknown,
-  { skipInvalidRecords = false } = {},
+  {
+    skipInvalidRecords = false,
+    uid,
+  }: { skipInvalidRecords?: boolean; uid?: string } = {},
 ): DesktopSaveLibrary {
   if (!raw || typeof raw !== "object")
     throw new Error("The desktop save library is invalid.");
@@ -97,7 +144,7 @@ export function parseDesktopLibrary(
   const ids = new Set<string>();
   const records: DesktopCloudRecord[] = [];
   for (const entry of library.records) {
-    const problem = recordProblem(entry, ids);
+    const problem = recordProblem(entry, ids, uid);
     if (problem) {
       if (skipInvalidRecords) continue;
       throw new Error(problem);
@@ -114,17 +161,25 @@ export function mergeDesktopLibraries(
 ): DesktopCloudRecord[] {
   const groups = new Map<string, Map<string, DesktopCloudRecord>>();
   const targets = new Map<string, Set<string>>();
+  const owners = new Map<string, string>();
   for (const library of libraries)
     for (const entry of library.records) {
       // Each device can explicitly remove a different retained game. Preserve
       // those decisions even when the same marker arrives from a stale mirror.
-      if (
-        entry.head.deleted &&
-        entry.head.backupOnly &&
-        entry.head.deleteVersions
-      ) {
+      if (entry.deletionUid) {
+        const owner = owners.get(entry.head.id);
+        if (owner && owner !== entry.deletionUid)
+          throw new Error(
+            "The desktop save library contains an invalid backup.",
+          );
+        owners.set(entry.head.id, entry.deletionUid);
+      }
+      const explicit = entry.head.backupOnly
+        ? entry.head.deleteVersions
+        : entry.linkedVersions;
+      if (entry.head.deleted && explicit) {
         const versions = targets.get(entry.head.id) ?? new Set<string>();
-        for (const version of entry.head.deleteVersions) versions.add(version);
+        for (const version of explicit) versions.add(version);
         targets.set(entry.head.id, versions);
       }
       if (!groups.has(entry.head.id)) groups.set(entry.head.id, new Map());
@@ -190,6 +245,12 @@ export function mergeDesktopLibraries(
     }
     // Publish ancestry on the primary: after all branches are retained, replicas converge.
     const versions = targets.get(id);
+    const owner = owners.get(id);
+    if (primary.head.deleted && owner && versions?.size) {
+      primary.deletionUid = owner;
+      if (!primary.head.backupOnly)
+        primary.linkedVersions = [...versions].sort();
+    }
     primary.head = {
       ...primary.head,
       ...(primary.head.backupOnly && versions
@@ -200,6 +261,7 @@ export function mergeDesktopLibraries(
         ...new Set([
           ...current.flatMap((entry) => entry.head.ancestors || []),
           ...current.slice(1).map((entry) => entry.head.version),
+          ...(primary.linkedVersions || []),
         ]),
       ],
     };
@@ -253,7 +315,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     for (const [index, source] of sources.entries()) {
       const name = saved.cloudFiles?.readable[index] ?? String(index + 1);
       try {
-        libraries.push(parseDesktopLibrary(source));
+        libraries.push(parseDesktopLibrary(source, { uid }));
         readable.push(name);
       } catch {
         unreadable.push(name);
@@ -261,7 +323,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     }
     // The local mirror carries acknowledgements even after pending deletes are cleared.
     const local = saved.local
-      ? parseDesktopLibrary(saved.local, { skipInvalidRecords: true })
+      ? parseDesktopLibrary(saved.local, { skipInvalidRecords: true, uid })
       : undefined;
     if (unreadable.length || saved.cloudState === "partial") {
       // Honor known deletions without offering other local checkpoints as cloud recovery.
@@ -319,6 +381,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     record: SaveRecord | null,
     backupOnly = false,
     deleteVersions?: string[],
+    linkedVersion?: string,
   ): Promise<string> {
     if (
       uid !== this.activeUid ||
@@ -353,19 +416,19 @@ export class DesktopSaveTransport implements CloudSaveTransport {
           }
         : {}),
     };
-    const candidate: DesktopCloudRecord = {
-      head,
-      ...(record
-        ? {
-            file: encodeSaveFile({
-              name: record.metadata.name,
-              status: record.metadata.status,
-              save: record.save,
-              result: record.result,
-            }),
-          }
-        : {}),
-    };
+    const candidate: DesktopCloudRecord = record
+      ? {
+          head,
+          file: encodeSaveFile({
+            name: record.metadata.name,
+            status: record.metadata.status,
+            save: record.save,
+            result: record.result,
+          }),
+        }
+      : backupOnly
+        ? { head, deletionUid: uid }
+        : ordinaryDeletion(uid, head, linkedVersion);
     // The mirror must still describe the last confirmed head if Steam rejects this
     // marker or the process exits before the next checkpoint. Only the native
     // cloud file gets the candidate. A lost reply is recovered by list().
@@ -515,24 +578,29 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       const sameWriter =
         previous?.writerDeviceId === deletion.writerDeviceId &&
         previous?.writerLocalId === deletion.writerLocalId;
-      this.records.set(deletion.id, {
-        head: {
-          id: deletion.id,
-          version: newSaveId(),
-          deleted: true,
-          chunks: [],
-          ancestors: [
-            ...new Set([
-              ...(deletion.version ? [deletion.version] : []),
-              ...(sameWriter && previous
-                ? [previous.version, ...(previous.ancestors || [])]
-                : previous?.version === deletion.version
-                  ? previous?.ancestors || []
-                  : []),
-            ]),
-          ],
-        },
-      });
+      this.records.set(
+        deletion.id,
+        ordinaryDeletion(
+          uid,
+          {
+            id: deletion.id,
+            version: newSaveId(),
+            deleted: true,
+            chunks: [],
+            ancestors: [
+              ...new Set([
+                ...(deletion.version ? [deletion.version] : []),
+                ...(sameWriter && previous
+                  ? [previous.version, ...(previous.ancestors || [])]
+                  : previous?.version === deletion.version
+                    ? previous?.ancestors || []
+                    : []),
+              ]),
+            ],
+          },
+          deletion.linkedVersion,
+        ),
+      );
     }
   }
   seed(library: DesktopSaveLibrary): void {

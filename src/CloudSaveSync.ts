@@ -109,6 +109,13 @@ export class CloudSaveSync {
         this.incompatible.delete(id);
       else incompatibleCloudSaves.push(issue);
     }
+    const forgetIssue = (id: SaveId) => {
+      this.incompatible.delete(id);
+      const index = incompatibleCloudSaves.findIndex(
+        (issue) => issue.id === id,
+      );
+      if (index >= 0) incompatibleCloudSaves.splice(index, 1);
+    };
     let conflicts = false;
     let deferred = false;
     const recoveryOnly = !!this.transport.recoveryOnly;
@@ -161,7 +168,17 @@ export class CloudSaveSync {
           continue;
         }
         try {
-          if (await this.read(head, incompatibleCloudSaves)) {
+          // A listed version can have different bytes on another Steam mirror.
+          // Cached failures are useful for display but cannot authorize deletion.
+          forgetIssue(head.id);
+          const ownsSync = () => current() && this.incompatibleUid === uid;
+          const readable = await this.read(
+            head,
+            incompatibleCloudSaves,
+            ownsSync,
+          );
+          if (!ownsSync()) return { conflicts, deferred };
+          if (readable) {
             await this.repository.clearCloudDelete(deletion.key);
             continue;
           }
@@ -210,14 +227,10 @@ export class CloudSaveSync {
             null,
             deletion.backupOnly || !!deleteVersions,
             deleteVersions,
+            deletion.linkedVersion,
           );
-          if (deletion.backupOnly) {
-            this.incompatible.delete(deletion.id);
-            const index = incompatibleCloudSaves.findIndex(
-              (issue) => issue.id === deletion.id,
-            );
-            if (index >= 0) incompatibleCloudSaves.splice(index, 1);
-          }
+          if (deletion.backupOnly && current() && this.incompatibleUid === uid)
+            forgetIssue(deletion.id);
           remote.set(deletion.id, {
             id: deletion.id,
             version,
@@ -448,6 +461,7 @@ export class CloudSaveSync {
   private async read(
     head: CloudSaveHead,
     issues: IncompatibleCloudSave[],
+    current?: () => boolean,
   ): Promise<SaveRecord | null> {
     let issue = this.incompatible.get(head.id);
     if (!issue || issue.version !== head.version) {
@@ -459,6 +473,7 @@ export class CloudSaveSync {
           (error.code !== "incompatible" && error.code !== "unsupported")
         )
           throw error;
+        if (current && !current()) return null;
         issue = {
           ...backupDetails(head),
           id: head.id,
