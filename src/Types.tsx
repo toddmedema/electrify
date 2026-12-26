@@ -2172,7 +2172,16 @@ export type SavedRunResult = Pick<
 > & { outcome: Exclude<SaveStatus, "inProgress"> };
 
 /** A backup retained in the account because this build cannot read its schema. */
+export interface CloudSaveFailure {
+  id: SaveId;
+  name?: string;
+  reason: string;
+}
+
 export interface IncompatibleCloudSave {
+  queued?: boolean;
+  name?: string;
+  savedAt?: string;
   code: "unsupported" | "incompatible";
   id: SaveId;
   version: string;

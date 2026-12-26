@@ -2,6 +2,7 @@ import {
   CloudConflict,
   CloudSaveHead,
   CloudSaveTransport,
+  validBackupScope,
 } from "./CloudSaveTransport";
 import type { DesktopBridge, DesktopCloudFileReport } from "./Desktop";
 import { encodeSaveFile } from "./SaveFile";
@@ -17,7 +18,7 @@ import { isValidDifficulty } from "./helpers/Difficulty";
 import { MONTHS } from "./Constants";
 
 export interface DesktopCloudRecord {
-  head: CloudSaveHead & { ancestors?: string[] };
+  head: CloudSaveHead;
   file?: unknown;
 }
 export interface DesktopSaveLibrary {
@@ -37,6 +38,7 @@ function recordProblem(
     !/^[a-f0-9]{32}$/.test(head.id) ||
     !/^[a-f0-9]{32}$/.test(head.version) ||
     typeof head.deleted !== "boolean" ||
+    !validBackupScope(head.deleted, head) ||
     ids.has(head.id) ||
     (head.ancestors !== undefined &&
       (!Array.isArray(head.ancestors) ||
@@ -111,8 +113,20 @@ export function mergeDesktopLibraries(
   libraries: DesktopSaveLibrary[],
 ): DesktopCloudRecord[] {
   const groups = new Map<string, Map<string, DesktopCloudRecord>>();
+  const targets = new Map<string, Set<string>>();
   for (const library of libraries)
     for (const entry of library.records) {
+      // Each device can explicitly remove a different retained game. Preserve
+      // those decisions even when the same marker arrives from a stale mirror.
+      if (
+        entry.head.deleted &&
+        entry.head.backupOnly &&
+        entry.head.deleteVersions
+      ) {
+        const versions = targets.get(entry.head.id) ?? new Set<string>();
+        for (const version of entry.head.deleteVersions) versions.add(version);
+        targets.set(entry.head.id, versions);
+      }
       if (!groups.has(entry.head.id)) groups.set(entry.head.id, new Map());
       const previous = groups.get(entry.head.id)!.get(entry.head.version);
       groups.get(entry.head.id)!.set(entry.head.version, {
@@ -140,6 +154,8 @@ export function mergeDesktopLibraries(
     current.sort(
       (a, b) =>
         Number(b.head.deleted) - Number(a.head.deleted) ||
+        // A concurrent offline tombstone must not broaden a scoped removal.
+        Number(!!b.head.backupOnly) - Number(!!a.head.backupOnly) ||
         b.head.version.localeCompare(a.head.version),
     );
     const primary = current[0];
@@ -173,8 +189,12 @@ export function mergeDesktopLibraries(
       });
     }
     // Publish ancestry on the primary: after all branches are retained, replicas converge.
+    const versions = targets.get(id);
     primary.head = {
       ...primary.head,
+      ...(primary.head.backupOnly && versions
+        ? { deleteVersions: [...versions].sort() }
+        : {}),
       id,
       ancestors: [
         ...new Set([
@@ -190,6 +210,8 @@ export function mergeDesktopLibraries(
 export class DesktopSaveTransport implements CloudSaveTransport {
   private records = new Map<string, DesktopCloudRecord>();
   private activeUid?: string;
+  private stagingDeletion = false;
+  private acceptedRemovals = 0;
   // Recovery reads never replace the catalog used for this device's own checkpoints.
   private recovery?: {
     records: Map<string, DesktopCloudRecord>;
@@ -255,7 +277,8 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       };
       return entries.map((entry) => entry.head);
     }
-    if (local) libraries.push(local);
+    // For duplicate versions, check the live payload before acting on a queued removal.
+    if (local) libraries.unshift(local);
     this.records = new Map(
       mergeDesktopLibraries(libraries).map((entry) => [entry.head.id, entry]),
     );
@@ -294,6 +317,8 @@ export class DesktopSaveTransport implements CloudSaveTransport {
     id: string,
     expected: string | undefined,
     record: SaveRecord | null,
+    backupOnly = false,
+    deleteVersions?: string[],
   ): Promise<string> {
     if (
       uid !== this.activeUid ||
@@ -309,6 +334,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
       id,
       version,
       deleted: !record,
+      ...(!record && backupOnly ? { backupOnly: true, deleteVersions } : {}),
       chunks: [],
       ancestors: [
         ...new Set([
@@ -327,7 +353,7 @@ export class DesktopSaveTransport implements CloudSaveTransport {
           }
         : {}),
     };
-    this.records.set(id, {
+    const candidate: DesktopCloudRecord = {
       head,
       ...(record
         ? {
@@ -339,7 +365,32 @@ export class DesktopSaveTransport implements CloudSaveTransport {
             }),
           }
         : {}),
-    });
+    };
+    // The mirror must still describe the last confirmed head if Steam rejects this
+    // marker or the process exits before the next checkpoint. Only the native
+    // cloud file gets the candidate. A lost reply is recovered by list().
+    if (backupOnly) {
+      const library = await this.library();
+      if (this.records.get(id) !== previousRecord)
+        throw new CloudConflict(
+          "This Steam Cloud backup changed. Retry syncing.",
+        );
+      const staged = { ...library, stagedDeletion: candidate };
+      this.stagingDeletion = true;
+      try {
+        const result = await this.publish(uid, staged);
+        if (result.cloudState !== "ready")
+          throw new Error(
+            "Steam Cloud couldn't finish. The local game is safe; sync will retry.",
+          );
+        this.records.set(id, candidate);
+        this.acceptedRemovals++;
+        return version;
+      } finally {
+        this.stagingDeletion = false;
+      }
+    }
+    this.records.set(id, candidate);
     // Durable disk succeeds independently of Steam; never acknowledge a failed cloud commit.
     try {
       const result = await this.publish(uid, await this.library());
@@ -364,9 +415,22 @@ export class DesktopSaveTransport implements CloudSaveTransport {
   /** Write the device mirror once, even if Steam cannot upload it. */
   async checkpoint(uid: string | undefined, upload = false): Promise<void> {
     if (uid) await this.captureDevice(uid);
+    // Don't let an overlapping quit upload restore the pre-removal catalog
+    // behind an in-flight marker. The local checkpoint still saves every edit.
+    const canUpload = upload && !this.stagingDeletion;
+    const removals = this.acceptedRemovals;
+    const library = await this.library();
+    // A removal can start and finish during backup(). Keep the accepted
+    // catalog on disk and leave Steam's newer upload in place.
+    const stale = removals !== this.acceptedRemovals;
+    if (stale) library.records = [...this.records.values()];
     await this.desktop.writeSaveLibrary(
-      await this.library(),
-      upload && uid !== undefined && this.activeUid === uid,
+      library,
+      canUpload &&
+        !stale &&
+        !this.stagingDeletion &&
+        uid !== undefined &&
+        this.activeUid === uid,
     );
   }
 
@@ -395,49 +459,57 @@ export class DesktopSaveTransport implements CloudSaveTransport {
         // not block every other save's checkpoint, or the quit handshake that depends on it.
         continue;
       }
-      const previous = this.records.get(id)?.head;
-      if (
-        previous?.writerLocalId === entry.id &&
-        previous.sourceRevision === entry.revision
-      )
-        continue;
-      const version = newSaveId();
-      const acknowledged = record.metadata.cloud?.version;
-      const sameWriter =
-        previous?.writerDeviceId === record.metadata.cloud?.writerDeviceId &&
-        previous?.writerLocalId === record.metadata.id;
-      this.records.set(id, {
-        head: {
-          id,
-          version,
-          deleted: false,
-          chunks: [],
-          metadata: record.metadata,
-          writerDeviceId: record.metadata.cloud?.writerDeviceId,
-          writerLocalId: record.metadata.id,
-          sourceRevision: record.metadata.revision,
-          ancestors: [
-            ...new Set([
-              ...(acknowledged ? [acknowledged] : []),
-              ...(sameWriter && previous
-                ? [previous.version, ...(previous.ancestors || [])]
-                : previous?.version === acknowledged
-                  ? previous?.ancestors || []
-                  : []),
-            ]),
-          ],
-          uploadedAt: Date.now(),
-          uploadedMinute: record.save.game.date.minute,
-        },
-        file: encodeSaveFile({
-          name: record.metadata.name,
-          status: record.metadata.status,
-          save: record.save,
-          result: record.result,
-        }),
+      await this.repository.captureUnlessDeletingBackup(uid, id, () => {
+        const previous = this.records.get(id)?.head;
+        // Keep a scoped removal until reconciliation forks the edited device copy.
+        // The repository backup below still includes the edit, even while offline.
+        if (previous?.backupOnly) return;
+        if (
+          previous?.writerLocalId === entry.id &&
+          previous.sourceRevision === entry.revision
+        )
+          return;
+        const version = newSaveId();
+        const acknowledged = record.metadata.cloud?.version;
+        const sameWriter =
+          previous?.writerDeviceId === record.metadata.cloud?.writerDeviceId &&
+          previous?.writerLocalId === record.metadata.id;
+        this.records.set(id, {
+          head: {
+            id,
+            version,
+            deleted: false,
+            chunks: [],
+            metadata: record.metadata,
+            writerDeviceId: record.metadata.cloud?.writerDeviceId,
+            writerLocalId: record.metadata.id,
+            sourceRevision: record.metadata.revision,
+            ancestors: [
+              ...new Set([
+                ...(acknowledged ? [acknowledged] : []),
+                ...(sameWriter && previous
+                  ? [previous.version, ...(previous.ancestors || [])]
+                  : previous?.version === acknowledged
+                    ? previous?.ancestors || []
+                    : []),
+              ]),
+            ],
+            uploadedAt: Date.now(),
+            uploadedMinute: record.save.game.date.minute,
+          },
+          file: encodeSaveFile({
+            name: record.metadata.name,
+            status: record.metadata.status,
+            save: record.save,
+            result: record.result,
+          }),
+        });
       });
     }
+    // Reconciliation may have cleared an ordinary deletion during the reads above.
     for (const deletion of await this.repository.pendingCloudDeletes(uid)) {
+      // Only reconciliation can verify an incompatible backup against the live version.
+      if (deletion.backupOnly) continue;
       const previous = this.records.get(deletion.id)?.head;
       if (previous?.deleted) continue;
       const sameWriter =

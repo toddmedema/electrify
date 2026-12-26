@@ -23,7 +23,9 @@ const mapStateToProps = (state: AppStateType): StateProps => {
   return {
     audioEnabled: state.settings.audioEnabled,
     hasSavedGame: !!saved,
-    hasSavedGames: !!state.saves?.entries.length,
+    hasSavedGames: !!(
+      state.saves?.entries.length || state.saves?.incompatibleCloudSaves?.length
+    ),
     resumeTutorials: hasTutorialCampaign(),
   };
 };

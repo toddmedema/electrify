@@ -12,6 +12,7 @@ import {
   validateStatusResult,
 } from "./SaveModel";
 import type {
+  IncompatibleCloudSave,
   SaveGameType,
   SaveLease,
   SaveMetadata,
@@ -104,6 +105,9 @@ function continuesCampaign(previous: GameType, next: GameType): boolean {
 }
 
 export interface PendingCloudDelete {
+  backupOnly?: true;
+  // Unlike the upload CAS version, this never follows a later acknowledgement.
+  linkedVersion?: string;
   key: string;
   uid: string;
   id: string;
@@ -1151,6 +1155,10 @@ export class SaveRepository {
             uid,
             id: cloudId,
             version,
+            linkedVersion:
+              metadata.cloud.syncedRevision === metadata.revision
+                ? version
+                : undefined,
             writerDeviceId,
             writerLocalId: metadata.id,
           });
@@ -1291,6 +1299,48 @@ export class SaveRepository {
     );
   }
 
+  // Keep these separate from device deletions, which can follow an in-flight upload.
+  queueBackupDelete(
+    uid: string,
+    { id, version }: IncompatibleCloudSave,
+  ): Promise<void> {
+    return this.transaction(["sync"], "readwrite", (tx, done) => {
+      const deletion: PendingCloudDelete = {
+        key: JSON.stringify([uid, id, version]),
+        uid,
+        id,
+        version,
+        backupOnly: true,
+      };
+      tx.objectStore("sync").put(deletion);
+      done(undefined);
+    });
+  }
+
+  /** Replace the in-memory desktop head synchronously while the sync store's
+   * read transaction still excludes a concurrent queueBackupDelete commit. */
+  captureUnlessDeletingBackup(
+    uid: string,
+    id: string,
+    capture: () => void,
+  ): Promise<void> {
+    return this.transaction(["sync"], "readonly", (tx, done, request) => {
+      request(
+        tx.objectStore("sync").getAll(),
+        (entries: PendingCloudDelete[]) => {
+          if (
+            !entries.some(
+              (entry) =>
+                entry.uid === uid && entry.id === id && entry.backupOnly,
+            )
+          )
+            capture();
+          done(undefined);
+        },
+      );
+    });
+  }
+
   pendingCloudDeletes(uid: string): Promise<PendingCloudDelete[]> {
     return this.transaction(["sync"], "readonly", (tx, done, request) => {
       request(
@@ -1348,6 +1398,17 @@ export class SaveRepository {
                 current?.cloud?.id !== expected.cloud?.id ||
                 current?.cloud?.uid !== expected.cloud?.uid
               : !!current
+          ) {
+            done(false);
+            return;
+          }
+          // Deletion is only valid for the exact clean link observed by reconciliation.
+          if (
+            !record &&
+            (!current?.cloud ||
+              current.cloud.uid !== uid ||
+              current.cloud.id !== cloudId ||
+              current.cloud.syncedRevision !== current.revision)
           ) {
             done(false);
             return;

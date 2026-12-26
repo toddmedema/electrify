@@ -452,6 +452,111 @@ describe("CloudSaveTransport", () => {
     });
   });
 
+  it("accepts a backup removal before cleanup and retries only its old chunks on list", async () => {
+    const path = "users/creator/cloudSaves/save-one";
+    const other = "d".repeat(32);
+    documents.set(path, { version: OLD_VERSION, chunks: [BLOB_ID] });
+    documents.set(`saveBlobs/${BLOB_ID}`, { data: "old" });
+    documents.set(`saveBlobs/${other}`, { data: "another version" });
+    (writeBatch as jest.Mock).mockImplementationOnce(() => ({
+      delete: jest.fn(),
+      commit: async () => {
+        throw new Error("offline");
+      },
+    }));
+    const transport = new FirebaseSaveTransport();
+    const version = await transport.write(
+      "creator",
+      "save-one",
+      OLD_VERSION,
+      null,
+      true,
+    );
+    expect(documents.get(path)).toMatchObject({
+      version,
+      deleted: true,
+      metadata: { backupOnly: true },
+      chunks: [],
+      garbage: [BLOB_ID],
+    });
+    expect(documents.has(`saveBlobs/${BLOB_ID}`)).toBe(true);
+    (getDocsFromServer as jest.Mock).mockResolvedValue({
+      docs: [{ id: "save-one", data: () => documents.get(path) }],
+    });
+    expect(await transport.list("creator")).toMatchObject([
+      { version, deleted: true, backupOnly: true },
+    ]);
+    expect(documents.get(path)?.garbage).toEqual([]);
+    expect(documents.has(`saveBlobs/${BLOB_ID}`)).toBe(false);
+    expect(documents.get(`saveBlobs/${other}`)).toEqual({
+      data: "another version",
+    });
+  });
+
+  it("preserves the scope of a backup-only deletion after reloading Firestore", async () => {
+    documents.set("users/creator/cloudSaves/save-one", {
+      version: OLD_VERSION,
+      chunks: [BLOB_ID],
+    });
+    await new FirebaseSaveTransport().write(
+      "creator",
+      "save-one",
+      OLD_VERSION,
+      null,
+      true,
+    );
+    const manifest = documents.get("users/creator/cloudSaves/save-one");
+    (getDocsFromServer as jest.Mock).mockResolvedValue({
+      docs: [{ id: "save-one", data: () => manifest }],
+    });
+    expect(await new FirebaseSaveTransport().list("creator")).toMatchObject([
+      { deleted: true, backupOnly: true, chunks: [] },
+    ]);
+  });
+
+  it("reloads only the versions explicitly targeted after backup removal", async () => {
+    const path = "users/creator/cloudSaves/save-one";
+    documents.set(path, {
+      version: OLD_VERSION,
+      deleted: true,
+      chunks: [],
+      metadata: { backupOnly: true },
+    });
+    const target = "c".repeat(32);
+    await new FirebaseSaveTransport().write(
+      "creator",
+      "save-one",
+      OLD_VERSION,
+      null,
+      true,
+      [target],
+    );
+    (getDocsFromServer as jest.Mock).mockResolvedValue({
+      docs: [{ id: "save-one", data: () => documents.get(path) }],
+    });
+    expect(await new FirebaseSaveTransport().list("creator")).toMatchObject([
+      { deleted: true, backupOnly: true, deleteVersions: [target], chunks: [] },
+    ]);
+  });
+
+  it.each([{}, { backupOnly: false }, { backupOnly: "true" }])(
+    "rejects deletion targets with invalid scope %j instead of deleting every copy",
+    async (scope) => {
+      const manifest = {
+        version: OLD_VERSION,
+        deleted: true,
+        chunks: [],
+        metadata: { ...scope, deleteVersions: ["c".repeat(32)] },
+      };
+      (getDocsFromServer as jest.Mock).mockResolvedValue({
+        docs: [{ id: "save-one", data: () => manifest }],
+      });
+      expect(await new FirebaseSaveTransport().list("creator")).toMatchObject([
+        { invalid: true, deleted: false },
+      ]);
+    },
+  );
+
   it("backs up private chunks without expiry or local account bookkeeping", async () => {
     const file = fakeSaveFile();
     const record: SaveRecord = {

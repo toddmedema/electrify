@@ -17,6 +17,8 @@ export class ForegroundSync<T> {
   private releaseLock?: () => void;
   private timer: ReturnType<typeof setInterval>;
   private memory = new Map<string, T>();
+  private channel?: BroadcastChannel;
+  private liveStatus?: unknown;
   private persisted = new Set<string>();
   constructor(
     private service: string,
@@ -24,6 +26,7 @@ export class ForegroundSync<T> {
     private signal: () => void,
     private validate: (value: unknown) => value is T,
     private status?: (value: unknown) => void,
+    private shareLiveStatus = false,
   ) {
     window.addEventListener("storage", this.storage);
     window.addEventListener("online", this.check);
@@ -48,6 +51,7 @@ export class ForegroundSync<T> {
   private setOwned(value: boolean) {
     if (this.owned === value) return;
     this.owned = value;
+    if (!value) this.liveStatus = undefined;
     this.changed(value);
   }
   isOwner = () => {
@@ -69,9 +73,41 @@ export class ForegroundSync<T> {
     this.resign();
     this.memory.clear();
     this.persisted.clear();
+    this.channel?.close();
+    this.channel = undefined;
     this.uid = uid;
+    if (
+      uid &&
+      this.shareLiveStatus &&
+      typeof BroadcastChannel !== "undefined"
+    ) {
+      try {
+        const channel = new BroadcastChannel(this.prefix() + "details");
+        this.channel = channel;
+        channel.onmessage = ({ data }) => {
+          if (this.stopped || this.channel !== channel) return;
+          if (data === "request") {
+            if (this.isOwner() && this.liveStatus)
+              this.sendStatus(this.liveStatus);
+          } else if (!this.isOwner()) this.status?.(data);
+        };
+      } catch {
+        // Restricted profiles can still use coarse status and durable requests.
+      }
+    }
     this.check();
+    this.refreshStatus();
+  }
+  private sendStatus(value: unknown) {
+    try {
+      this.channel?.postMessage(value);
+    } catch {
+      // The reporting tab always has its own status.
+    }
+  }
+  private refreshStatus() {
     this.status?.(this.readStatus());
+    this.sendStatus("request");
   }
   private resign() {
     this.setOwned(false);
@@ -157,7 +193,7 @@ export class ForegroundSync<T> {
       event instanceof StorageEvent &&
       event.key === this.prefix() + "status"
     ) {
-      if (!this.isOwner()) this.status?.(this.readStatus());
+      if (!this.isOwner()) this.refreshStatus();
       return;
     }
     this.check();
@@ -211,8 +247,10 @@ export class ForegroundSync<T> {
       return undefined;
     }
   }
-  report(value: unknown) {
+  report(value: unknown, liveStatus?: unknown) {
     if (this.isOwner()) {
+      this.liveStatus = liveStatus;
+      if (liveStatus) this.sendStatus(liveStatus);
       try {
         localStorage.setItem(this.prefix() + "status", JSON.stringify(value));
       } catch {
@@ -233,6 +271,8 @@ export class ForegroundSync<T> {
   }
   stop() {
     this.stopped = true;
+    this.channel?.close();
+    this.channel = undefined;
     this.resign();
     clearInterval(this.timer);
     window.removeEventListener("storage", this.storage);

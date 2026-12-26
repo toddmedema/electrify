@@ -203,7 +203,21 @@ for (const theme of ["dark"] as const) {
     });
     const older = page.getByRole("alert").filter({ hasText: "older format" });
     await expect(older).toBeVisible();
-    await expect(older.getByRole("button")).toHaveCount(0);
+    await expect(older.getByRole("button")).toHaveCount(1);
+    const remove = older.getByRole("button", {
+      name: "Delete backup for Backup pittsburgh",
+      exact: true,
+    });
+    const deviceRecords = await readSaveRecords(page);
+    await remove.click();
+    const confirmation = page.getByRole("dialog", {
+      name: "Delete cloud backup?",
+    });
+    await expect(confirmation).toContainText("Backup pittsburgh");
+    await confirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(remove).toBeEnabled();
+    expect(await readSaveRecords(page)).toEqual(deviceRecords);
     expect(
       await older.evaluate(
         (element) => element.scrollWidth - element.clientWidth,

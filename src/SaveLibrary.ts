@@ -1,5 +1,9 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import type { IncompatibleCloudSave, SaveMetadata } from "./Types";
+import type {
+  CloudSaveFailure,
+  IncompatibleCloudSave,
+  SaveMetadata,
+} from "./Types";
 
 export interface SaveLibraryState {
   entries: SaveMetadata[];
@@ -15,6 +19,7 @@ export interface SaveLibraryState {
   unavailable?: Record<string, { revision: number; message: string }>;
   cloudState?:
     "initializing" | "signedOut" | "syncing" | "synced" | "offline" | "failed";
+  cloudFailures?: CloudSaveFailure[];
   cloudError?: string;
   cloudUid?: string;
   cloudConflicts?: boolean;

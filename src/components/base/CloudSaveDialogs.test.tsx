@@ -14,15 +14,20 @@ import savesReducer, {
   SaveLibraryState,
   sessionChanged,
 } from "../../SaveLibrary";
-import { retryCloudSync } from "../../CloudSaves";
+import { deleteCloudBackup, retryCloudSync } from "../../CloudSaves";
 import { refreshToUpdate } from "../../helpers/Cache";
 import { SaveRepositoryError } from "../../SaveModel";
 import ShareSaveDialog from "./ShareSaveDialog";
 import SharedGameDialog from "./SharedGameDialog";
 import CloudSavePrompt, { CLOUD_PROMPT_KEY } from "./CloudSavePrompt";
+import { isDesktopApp } from "../../Desktop";
 import CloudSaveStatus from "./CloudSaveStatus";
 import CloudSyncIndicator from "./CloudSyncIndicator";
 
+jest.mock("../../Desktop", () => ({
+  ...jest.requireActual("../../Desktop"),
+  isDesktopApp: jest.fn(() => false),
+}));
 jest.mock("../../Store", () => {
   const redux = jest.requireActual("react-redux");
   return {
@@ -45,7 +50,10 @@ jest.mock("../../CloudSaveTransport", () => ({
   loadSharedSave: jest.fn(),
 }));
 jest.mock("../../helpers/Cache", () => ({ refreshToUpdate: jest.fn() }));
-jest.mock("../../CloudSaves", () => ({ retryCloudSync: jest.fn() }));
+jest.mock("../../CloudSaves", () => ({
+  retryCloudSync: jest.fn(),
+  deleteCloudBackup: jest.fn(),
+}));
 jest.mock("../../reducers/Card", () => ({
   navigate: (payload: string) => ({ type: "card/navigate", payload }),
 }));
@@ -475,6 +483,39 @@ it("explains retained conflict copies until dismissed", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+it("identifies failed saves and asks before deleting an old backup", async () => {
+  renderWithSaves(<CloudSaveStatus />, {
+    cloudState: "failed",
+    cloudUid: "alice",
+    cloudFailures: [
+      { id: "bad", name: "North", reason: "The backup is incomplete." },
+    ],
+    incompatibleCloudSaves: [
+      { id: "old", name: "South", version: "1", code: "unsupported" },
+    ],
+  });
+  expect(screen.getByText("North")).toBeVisible();
+  expect(screen.getByText("The backup is incomplete.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: /delete.*South/i }));
+  expect(screen.getByRole("dialog")).toHaveTextContent(/South/);
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("South")).toBeVisible();
+  expect(deleteCloudBackup).not.toHaveBeenCalled();
+  await userEvent.click(
+    await screen.findByRole("button", { name: /delete.*South/i }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Delete backup" }));
+  expect(deleteCloudBackup).toHaveBeenCalledWith("alice", {
+    id: "old",
+    name: "South",
+    version: "1",
+    code: "unsupported",
+  });
+  expect(
+    await screen.findByRole("button", { name: /deletion queued.*South/i }),
+  ).toBeDisabled();
+});
+
 it("explains older backups without offering an update", () => {
   renderWithSaves(<CloudSaveStatus />, {
     cloudState: "synced",
@@ -629,5 +670,34 @@ it.each([false, true])(
       screen.getByRole("button", { name: "Sign in with Google" }),
     );
     expect(mockLogin).toHaveBeenCalledWith({ provider: "google", mailingList });
+  },
+);
+
+it.each([true, false])(
+  "describes the actual removal scope (Steam %s)",
+  async (desktop) => {
+    (isDesktopApp as jest.Mock).mockReturnValue(desktop);
+    try {
+      renderWithSaves(<CloudSaveStatus />, {
+        cloudState: "synced",
+        cloudUid: desktop ? "steam:1" : "alice",
+        incompatibleCloudSaves: [
+          { id: "old", name: "South", version: "1", code: "unsupported" },
+        ],
+      });
+      await userEvent.click(
+        screen.getByRole("button", { name: /delete.*South/i }),
+      );
+      const confirmation = screen.getByRole("dialog");
+      expect(confirmation).toHaveTextContent(/Games on this device will stay/);
+      expect(confirmation).toHaveTextContent(
+        desktop
+          ? /Steam Cloud backup list on the next sync.*Other devices’ backup files may still contain it/
+          : /cloud backup list after the next successful sync.*Deleting the stored data may take longer/,
+      );
+      expect(confirmation).not.toHaveTextContent(/permanently deleted/);
+    } finally {
+      (isDesktopApp as jest.Mock).mockReturnValue(false);
+    }
   },
 );

@@ -1,6 +1,6 @@
 import type { AppStore } from "./Store";
 import { flushShutdownCheckpoints } from "./desktop/Shutdown";
-import type { DesktopPowerState } from "./Desktop";
+import type { DesktopPowerState, DesktopState } from "./Desktop";
 import { getDesktop } from "./Desktop";
 import {
   DesktopSaveTransport,
@@ -109,14 +109,32 @@ export function startDesktopSaves(store: AppStore): () => void {
       ),
     );
   };
+  let requested = false;
+  let notifiedSteam: DesktopState["steam"] | undefined;
+  let syncingSteam: DesktopState["steam"] | undefined;
   const run = (): Promise<void> => {
     if (running) return running;
+    requested = false;
+    notifiedSteam = undefined;
+    syncingSteam = undefined;
     running = (async () => {
       const state = await desktop.getState();
       if (stopped) return;
+      syncingSteam = state.steam;
       const uid = state.steam.steamId
         ? `steam:${state.steam.steamId}`
         : undefined;
+      if (store.getState().saves.cloudUid !== uid) {
+        store.dispatch(
+          sessionChanged({
+            cloudUid: uid,
+            cloudFailures: [],
+            incompatibleCloudSaves: [],
+            cloudConflicts: false,
+            cloudError: undefined,
+          }),
+        );
+      }
       if (!uid || !state.steam.online || !state.steam.cloudEnabled) {
         store.dispatch(
           sessionChanged({
@@ -139,11 +157,15 @@ export function startDesktopSaves(store: AppStore): () => void {
       try {
         const result = await sync.sync(uid, () => !stopped);
         if (stopped) return;
+        store.dispatch(
+          sessionChanged({ cloudFailures: result.cloudFailures || [] }),
+        );
         // Publish the merged catalog even when this pass only restored remote games.
         const committed = await currentTransport.publish(
           uid,
           await currentTransport.library(),
         );
+        if (stopped) return;
         const partial = currentTransport.incompleteRead;
         store.dispatch(
           sessionChanged({
@@ -184,12 +206,30 @@ export function startDesktopSaves(store: AppStore): () => void {
       })
       .finally(() => {
         running = undefined;
+        // A player request may have missed this pass's queue snapshot.
+        // Unchanged native publication notifications must not cause a loop.
+        if (
+          !stopped &&
+          (requested ||
+            (notifiedSteam &&
+              (notifiedSteam.steamId !== syncingSteam?.steamId ||
+                notifiedSteam.online !== syncingSteam?.online ||
+                notifiedSteam.cloudEnabled !== syncingSteam?.cloudEnabled)))
+        )
+          void run();
       });
     return running;
   };
   const unsubscribeRepository = saveRepository.subscribe(changed);
-  const unsubscribeRequests = subscribeCloudSaveRequests(() => void run());
-  const unsubscribeState = desktop.onStateChanged(() => void run());
+  const request = () => {
+    if (running) requested = true;
+    else void run();
+  };
+  const unsubscribeRequests = subscribeCloudSaveRequests(request);
+  const unsubscribeState = desktop.onStateChanged(({ steam }) => {
+    if (running) notifiedSteam = steam;
+    else void run();
+  });
   let powerGeneration = -1;
   let powerTail = Promise.resolve();
   const powerChanged = (power: DesktopPowerState) => {
@@ -272,7 +312,7 @@ export function startDesktopSaves(store: AppStore): () => void {
   const timer = setInterval(() => void run(), AUTO_CLOUD_SAVE_MS);
   const wake = () => void run();
   window.addEventListener("focus", wake);
-  retry = wake;
+  retry = request;
   void run();
   return () => {
     stopped = true;

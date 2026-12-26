@@ -1,4 +1,7 @@
-import { UnknownAction } from "@reduxjs/toolkit";
+import { act, render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import saves, { sessionChanged } from "../../SaveLibrary";
+import { configureStore, UnknownAction } from "@reduxjs/toolkit";
 import { achievementJournal } from "../../achievements/Journal";
 import { emptyRecord } from "../../achievements/Progress";
 import { SaveMetadata } from "../../Types";
@@ -6,7 +9,7 @@ import type { AppDispatch } from "../../Store";
 import { TUTORIALS } from "../../data/Scenarios";
 import { navigate } from "../../reducers/Card";
 import { openTutorialCampaign } from "../../TutorialCampaign";
-import { mapDispatchToProps } from "./MainMenuContainer";
+import MainMenuContainer, { mapDispatchToProps } from "./MainMenuContainer";
 
 jest.mock("../../SaveSession", () => ({
   saveSessionMiddleware:
@@ -23,6 +26,9 @@ jest.mock("../../TutorialCampaign", () => ({
   hasTutorialCampaign: () => false,
   openTutorialCampaign: jest.fn(async () => undefined),
 }));
+
+jest.mock("./SavedGamesLoader", () => ({ loadSavedGames: async () => {} }));
+jest.mock("./Valley", () => ({ Valley: () => null }));
 
 let entries: SaveMetadata[] = [];
 
@@ -41,6 +47,36 @@ describe("MainMenuContainer", () => {
     localStorage.clear();
     achievementJournal.refresh();
     entries = [];
+  });
+
+  it("offers Saves without Continue while only incompatible backups exist", async () => {
+    const store = configureStore({ reducer: { saves, settings: () => ({}) } });
+    render(
+      <Provider store={store}>
+        <MainMenuContainer />
+      </Provider>,
+    );
+    await screen.findByRole("button", { name: "Play" });
+    const savesButton = () => screen.queryByRole("button", { name: "Saves" });
+    expect(savesButton()).toBeNull();
+    act(() => {
+      store.dispatch(
+        sessionChanged({
+          cloudUid: "one",
+          incompatibleCloudSaves: [
+            { id: "old", version: "previous", code: "unsupported" },
+          ],
+        }),
+      );
+    });
+    expect(savesButton()).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    act(() => {
+      store.dispatch(
+        sessionChanged({ cloudUid: "two", incompatibleCloudSaves: [] }),
+      );
+    });
+    expect(savesButton()).toBeNull();
   });
 
   it("opens the game selection for a brand-new player", () => {
