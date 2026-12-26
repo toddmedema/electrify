@@ -121,9 +121,27 @@ export class CloudSaveSync {
       blocked.add(id);
       remote.delete(id);
     };
+    // Steam retains concurrent progress under its version ID. Skip only the
+    // restore of that exact branch when its original link already accounts for
+    // it. Keep the head available to any device copy linked directly to it.
+    const represented = new Set<SaveId>();
+    const accountForBranch = (marker?: CloudSaveHead, version?: string) => {
+      if (
+        marker?.deleted &&
+        marker.backupOnly &&
+        version &&
+        marker.ancestors?.includes(version) &&
+        remote.get(version)?.version === version
+      )
+        represented.add(version);
+    };
+    for (const head of remote.values())
+      for (const version of head.deleteVersions || [])
+        accountForBranch(head, version);
     const deletions = await this.repository.pendingCloudDeletes(uid);
     for (const deletion of deletions) {
       if (!current()) return { conflicts, deferred };
+      accountForBranch(remote.get(deletion.id), deletion.linkedVersion);
       if (recoveryOnly) {
         block(deletion.id);
         continue;
@@ -236,6 +254,8 @@ export class CloudSaveSync {
       if (blocked.has(cloudId)) continue;
       const head = remote.get(cloudId);
       remote.delete(cloudId);
+      if (!entry.unsupported && entry.cloud?.syncedRevision === entry.revision)
+        accountForBranch(head, entry.cloud.version);
       if (recoveryOnly) continue;
       if (head?.invalid) {
         cloudFailures.push({ id: cloudId, name: entry.name, reason: invalid });
@@ -391,7 +411,7 @@ export class CloudSaveSync {
         cloudFailures.push({ id: head.id, reason: invalid });
         continue;
       }
-      if (!head.deleted) {
+      if (!head.deleted && !represented.has(head.id)) {
         try {
           await this.restore(uid, head, current, incompatibleCloudSaves);
         } catch (error) {

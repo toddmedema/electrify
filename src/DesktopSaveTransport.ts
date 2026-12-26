@@ -18,7 +18,7 @@ import { isValidDifficulty } from "./helpers/Difficulty";
 import { MONTHS } from "./Constants";
 
 export interface DesktopCloudRecord {
-  head: CloudSaveHead & { ancestors?: string[] };
+  head: CloudSaveHead;
   file?: unknown;
 }
 export interface DesktopSaveLibrary {

@@ -26,6 +26,8 @@ export interface CloudSaveHead {
   id: string;
   version: string;
   deleted: boolean;
+  /** Steam merges record the versions retained under their own IDs here. */
+  ancestors?: string[];
   backupOnly?: boolean;
   /** Explicitly deleted linked game versions on a backup-only marker. */
   deleteVersions?: string[];
