@@ -21,7 +21,9 @@
 
   function enabled() {
     return (
-      /^https?:$/.test(window.location.protocol) &&
+      (window.origin === "https://electrifygame.com" ||
+        window.origin === "https://www.electrifygame.com") &&
+      !window.navigator.webdriver &&
       !window.electrifyDesktop &&
       !window.electrifyCouch
     );
