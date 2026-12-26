@@ -157,7 +157,13 @@ describe("ending a scenario from inside the reducer", () => {
       scenario,
       difficulty: "CEO",
     });
+    const log = jest.spyOn(runEffects, "logEvent");
     playOutOnTheStore(state, scenario.durationMonths);
+    expect(
+      log.mock.calls.filter(([name]) => name === "scenario_first_month"),
+    ).toEqual([
+      ["scenario_first_month", { id: CUSTOM_SCENARIO_ID, difficulty: "CEO" }],
+    ]);
     jest.runOnlyPendingTimers();
 
     const victory = store.getState().ui.victory;
