@@ -509,11 +509,11 @@ export function parseSave(
           !(facility.reservoirCapacityWh! > 0) ||
           !Number.isFinite(facility.reservoirWh) ||
           facility.reservoirWh! < 0 ||
-          facility.reservoirWh! > reservoirCapacityAt(facility, saveMinute) ||
           (facility.yearsToBuildLeft === 0
             ? !Number.isFinite(facility.minuteOperational) ||
               facility.minuteOperational! > saveMinute
-            : facility.minuteOperational !== undefined))
+            : facility.minuteOperational !== undefined) ||
+          facility.reservoirWh! > reservoirCapacityAt(facility, saveMinute))
       )
         return true;
       const renewal = facility.renewal;
