@@ -533,7 +533,8 @@ Each new plant can reach 500 MW where the site allows. The construction cost ref
 remains 50 MW. For fuel, one company's grid (including acquired plants) shares one supply
 area. Separate co-op companies have separate supply areas. Completed capacity counts even
 while paused, so dispatch order and splitting a project cannot change the price. Sold and
-permanently closed units drop out. Build estimates include the proposal and pending plants.
+permanently closed units drop out. Build estimates include the proposal, pending
+plants and the full target capacity of expansions in progress.
 
 Assume uniform feedstock per acre and similar fuel needs per MW. Doubling capacity doubles
 the collection area, so haul distance grows with the square root of capacity. We assume

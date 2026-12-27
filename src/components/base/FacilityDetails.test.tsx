@@ -135,6 +135,7 @@ it("shows the delivered biomass price separately from its base price history", (
   const game = createGame({ scenarioId: 116, seed: 818 });
   const plant = game.facilities.find((f) => f.fuel === "Biomass")!;
   const delivered = currentTick(game)!.Biomass;
+  if (delivered === undefined) throw new Error("Missing biomass price");
   const view = showDetails(game, plant);
   const economics = screen.getByRole("region", { name: "Economics" });
   expect(economics).toHaveTextContent(

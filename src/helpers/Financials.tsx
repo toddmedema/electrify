@@ -44,8 +44,11 @@ export function fleetFuelPrices(
       plant.fuel === "Biomass" &&
       !facilityPermanentlyShutdown(plant, date.minute) &&
       (proposal || plant.yearsToBuildLeft === 0)
-    )
-      watts += plant.peakW;
+    ) {
+      watts += proposal
+        ? (plant.expansionInProgress?.targetPeakW ?? plant.peakW)
+        : plant.peakW;
+    }
   }
   if (watts <= 50e6) return prices;
   const premium = 0.2 * (Math.sqrt(watts / 50e6) - 1);

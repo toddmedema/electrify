@@ -430,6 +430,11 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
       ? "<100%"
       : formatPercent(maxOutputFactor);
 
+  const deliveredBiomassPrice =
+    fuel === "Biomass" && props.game
+      ? currentTick(props.game)?.Biomass
+      : undefined;
+  const trendFuel = fuel === "Biomass" ? "Biomass base" : fuel;
   // Price history only changes at a month boundary. Selected-facility lifetime totals still
   // refresh visually, but the twelve table lookups and sparkline input do not run every tick.
   const trend = React.useMemo(
@@ -785,7 +790,14 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 }
               />
             )}
-            {trend.length > 1 && fuel && (
+            {deliveredBiomassPrice !== undefined && (
+              <Stat
+                label="Delivered biomass price"
+                entry={MANUAL_ENTRY.FUEL_COSTS}
+                value={`${formatMoneyStable(deliveredBiomassPrice)}/MMBtu`}
+              />
+            )}
+            {trend.length > 1 && trendFuel && (
               <div className="facilityStat facilityFuelTrend manual-help-region">
                 <Typography
                   variant="caption"
@@ -797,13 +809,17 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                     label="fuel price"
                     region
                   >
-                    {fuel} price, {trend.length}mo
+                    {trendFuel} price, {trend.length}mo
                   </ManualLink>
                 </Typography>
                 <dd>
                   <InteractiveSparkline
                     className="facilityTrend facilityFuelTrendChart"
-                    label={`${fuel} monthly fuel price`}
+                    label={
+                      fuel === "Biomass"
+                        ? "Monthly biomass base price"
+                        : `${fuel} monthly fuel price`
+                    }
                     defaultIndex={trend.length - 1}
                     caption={(index) => {
                       const absolute =
@@ -823,7 +839,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                     }
                     values={trend}
                     color={accentColor}
-                    ariaLabel={`${fuel} price over the last ${trend.length} months, ${trendChange === 0 ? "unchanged" : `${trendChange > 0 ? "up" : "down"} ${formatNumber(Math.abs(Math.round(trendChange * 100)))} percent`}`}
+                    ariaLabel={`${trendFuel} price over the last ${trend.length} months, ${trendChange === 0 ? "unchanged" : `${trendChange > 0 ? "up" : "down"} ${formatNumber(Math.abs(Math.round(trendChange * 100)))} percent`}`}
                   />
                 </dd>
               </div>
