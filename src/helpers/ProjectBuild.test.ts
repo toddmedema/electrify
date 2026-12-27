@@ -479,3 +479,17 @@ it("includes the first cable span and scales extra offshore work with MW and dis
   expect(offshorePremium(100e6, 3)).toBe(16e6);
   expect(offshorePremium(50e6, 3)).toBe(8e6);
 });
+
+it("quotes terrain changes on the map just as in review", () => {
+  const game = createGame({ scenarioId: 111, seed: 4 });
+  const project = { name: "Wind", fuel: "Wind", peakW: 10e6 } as const;
+  const sites = [
+    ...projectMapSites(game, project, regionalMapViews(game)).values(),
+  ];
+  const hill = sites.find((s) => s.tile.terrain === "hills")!;
+  const flat = sites.find((s) => s.tile.terrain === "plains")!;
+  expect(hill.facility.buildCost).toBeGreaterThan(flat.facility.buildCost);
+  expect(hill.facility).toEqual(
+    projectSiteQuote(game, project, hill.tile.id).facility,
+  );
+});

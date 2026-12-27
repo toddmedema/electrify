@@ -767,9 +767,7 @@ test.describe(() => {
       await page.getByRole("tab", { name: "Generators", exact: true }).click();
       const options = page.getByRole("list", { name: "Generator options" });
       const geothermal = options.locator('[data-build-option="Geothermal"]');
-      await expect(geothermal).toContainText(
-        `No geothermal sites near ${place}.`,
-      );
+      await expect(geothermal).toContainText("No sites available");
       const geothermalReview = geothermal.getByRole("button", {
         name: "Select site for Geothermal",
         exact: true,

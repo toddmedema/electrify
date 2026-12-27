@@ -150,3 +150,20 @@ it("forecasts the permanent shutdown without disconnecting the live March plant 
   expect(forecast.at(-1)!.supplyByFuel.Uranium ?? 0).toBe(0);
   expect(game.facilities[0].paused).not.toBe(true);
 });
+
+it("retains the Grand Nuclear Unit on older Paris saves without undoing past sales", () => {
+  const game = createGame({ scenarioId: 110, seed: 611 });
+  const old = cloneDeep(serializeSave(game));
+  const reactor = old.game.facilities.find(
+    (f) => f.startingAssetId === "scenario-110-grand-nuclear-unit",
+  )!;
+  delete reactor.saleRestricted;
+  expect(
+    parseSave(old)?.game.facilities.find((f) => f.id === reactor.id)
+      ?.saleRestricted,
+  ).toBe(true);
+  old.game.facilities = old.game.facilities.filter((f) => f.id !== reactor.id);
+  expect(parseSave(old)?.game.facilities.map((f) => f.id)).toEqual(
+    old.game.facilities.map((f) => f.id),
+  );
+});

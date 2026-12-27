@@ -1150,9 +1150,7 @@ it("shows why an unavailable map technology cannot pick a site", async () => {
     .getAllByRole("listitem")
     .find((item) => within(item).queryByText("Geothermal"));
   expect(card).not.toHaveTextContent("Build cost");
-  expect(pick).toHaveAccessibleDescription(
-    "No geothermal sites near Burlington.",
-  );
+  expect(pick).toHaveAccessibleDescription("No sites available");
   expect(store.getState().game.regionalConnections).toBeUndefined();
   expect(currentTick(store.getState().game)!.cash).toBe(0);
 });
