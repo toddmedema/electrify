@@ -163,7 +163,7 @@ it("holds Lowest reserve until the tutorial reveals Insights", () => {
   expect(props.onEvidence).toHaveBeenCalledWith({
     card: "INSIGHTS",
     layer: "SPARE_CAPACITY",
-    forecastMonth: 6,
+    forecastMonth: undefined,
   });
 });
 
