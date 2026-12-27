@@ -44,7 +44,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it("drops old estimates when payment changes", () => {
+it("keeps the chart but clears stale payment figures while updating", () => {
   const game = createGame({ scenarioId: 100, seed: 12345 });
   const facility = GENERATORS(game, 50e6, [], []).find(
     (f) => f.name === "Natural Gas Peaker",
@@ -92,7 +92,9 @@ it("drops old estimates when payment changes", () => {
   expect(screen.getByText(/\$3M/)).toBeVisible();
   expect(screen.getByText(/\$1M/)).toBeVisible();
   rerender(view(true));
-  expect(chart).not.toBeInTheDocument();
+  expect(chart).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent(/Updating/);
+  expect(screen.queryByText(/\$1M/)).toBeNull();
   expect(table).not.toBeInTheDocument();
   flush();
   deliver();

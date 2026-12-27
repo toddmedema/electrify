@@ -531,6 +531,20 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
     await surface.getByRole("button", { name: "Build here" }).click();
   const catalogue = desktop ? rail : surface;
   await setMapProjectCapacity(catalogue, false, "10");
+  // Measure before the worker can reply, even on a fast machine.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message.kind === "buildComparison") {
+        const panel = document.querySelector<HTMLElement>(".projectImpact")!;
+        panel.dataset.pendingHeight = String(
+          panel.getBoundingClientRect().height,
+        );
+        Worker.prototype.postMessage = send;
+      }
+      return Reflect.apply(send, this, [message, ...args]);
+    };
+  });
   await catalogue
     .getByRole("button", {
       name: desktop ? "Choose sites for Wind" : "Review purchase of Wind",
@@ -546,6 +560,10 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
   await expect(surface.locator(".projectImpact .uplot")).toHaveCSS(
     "background-color",
     "rgba(0, 0, 0, 0)",
+  );
+  const impact = surface.locator(".projectImpact");
+  expect((await impact.boundingBox())!.height).toBe(
+    Number(await impact.getAttribute("data-pending-height")),
   );
   const forecast = surface.getByText("Month-end cash", { exact: true });
   await forecast.click();
