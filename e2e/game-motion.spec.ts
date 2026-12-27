@@ -322,3 +322,104 @@ test("exchange direction stays readable on narrow screens and with reduced motio
     "none",
   );
 });
+
+test.describe("map tools", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => {
+      localStorage.setItem("audioEnabled", "false");
+      Math.random = () => 0.25;
+    });
+    await page.goto("/?scenario=108");
+    await page.getByRole("button", { name: "Start game", exact: true }).click();
+  });
+
+  test("tool entry moves only the opening panel", async ({ page }, info) => {
+    const phone = !!info.project.use.hasTouch;
+    const trigger = page.locator("#agreementsNav");
+    await trigger.waitFor();
+    // Sample the actual entry before a slow frame can finish the animation.
+    const samples = await trigger.evaluate(async (button) => {
+      const panel = "#tool-AGREEMENTS";
+      (button as HTMLElement).click();
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      const tool = document.querySelector(panel)!;
+      const motions = [
+        ...tool.getAnimations(),
+        ...tool.parentElement!.getAnimations(),
+      ];
+      const bounds = () => {
+        const { x, y } = tool.getBoundingClientRect();
+        return {
+          x,
+          y,
+          opacity:
+            Number(getComputedStyle(tool).opacity) *
+            Number(getComputedStyle(tool.parentElement!).opacity),
+        };
+      };
+      const frames = [0, 40, 80, 160].map((time) => {
+        for (const motion of motions) {
+          motion.pause();
+          motion.currentTime = time;
+        }
+        return bounds();
+      });
+      for (const motion of motions) motion.finish();
+      return {
+        frames,
+        final: bounds(),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    const [start, early, mid, end] = samples.frames;
+    const axis = phone ? "y" : "x";
+    expect(start[axis] - end[axis]).toBeCloseTo(24, 0);
+    expect(mid[axis]).toBeGreaterThan(end[axis]);
+    expect(mid[axis]).toBeLessThan(early[axis]);
+    expect(early.opacity).toBeGreaterThan(0);
+    expect(early.opacity).toBeLessThan(1);
+    expect(mid.opacity).toBe(1);
+    expect(end).toEqual(samples.final);
+    expect(samples.overflow).toBeLessThanOrEqual(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await trigger.click();
+    await expect(page.locator("#tool-AGREEMENTS")).toHaveCount(0);
+    await trigger.click();
+    await expect(page.locator("#tool-AGREEMENTS .gameToolTitle")).toBeFocused();
+  });
+
+  test("Build underline follows selection without delaying content", async ({
+    page,
+  }) => {
+    await page.locator("#buildNav").click();
+    const tabs = page.locator(".constructionTabs");
+    await tabs.waitFor();
+    const storage = tabs.getByRole("tab", { name: "Storage" });
+    const indicator = tabs.locator(".MuiTabs-indicator");
+    await expect(indicator).toHaveCSS("height", "3px");
+    await tabs.getByRole("tab", { name: "Generators" }).press("ArrowRight");
+    await expect(storage).toBeFocused();
+    await storage.press("Enter");
+    await expect(storage).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel", { name: "Storage" })).toBeVisible();
+    const aligned = () =>
+      indicator.evaluate((el) => {
+        const tab = el
+          .closest(".constructionTabs")!
+          .querySelector("[aria-selected=true]")!
+          .getBoundingClientRect();
+        const line = el.getBoundingClientRect();
+        return (
+          Math.abs(tab.left - line.left) + Math.abs(tab.right - line.right)
+        );
+      });
+    await expect.poll(aligned).toBeLessThan(2);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await tabs.getByRole("tab", { name: "Generators" }).click();
+    expect(await aligned()).toBeLessThan(2);
+    expect(await indicator.evaluate((el) => el.getAnimations().length)).toBe(0);
+  });
+});
