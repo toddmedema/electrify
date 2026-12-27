@@ -459,7 +459,10 @@ it("opens Kariba full at its inherited age and renews only equipment", () => {
   const game = cloneDeep(createGame({ scenarioId: 114, seed: 4242 }));
   const dam = game.facilities.find((f) => f.fuel === "Hydro")!;
   const design = dam.reservoirCapacityWh!;
-  expect(currentTick(game)!.hydroReservoirCapacityWh / design).toBeCloseTo(0.81, 8);
+  expect(currentTick(game)!.hydroReservoirCapacityWh / design).toBeCloseTo(
+    0.81,
+    8,
+  );
   const cost = retrofitCost(dam, game)!;
   currentTick(game)!.cash = cost * 2;
   const paid = cloneDeep(
@@ -475,4 +478,27 @@ it("opens Kariba full at its inherited age and renews only equipment", () => {
   expect(facilityOutputFactor(renewed, paid.date.minute)).toBe(1);
   expect(renewed.minuteOperational).toBe(dam.minuteOperational);
   expect(renewed.reservoirWh).toBe(dam.reservoirWh);
+});
+
+it("does not spend reservoir water opening the game or reforecasting the settled minute", () => {
+  const game = cloneDeep(createGame({ scenarioId: 108, seed: 4242 }));
+  const dam = game.facilities.find((f) => f.fuel === "Hydro")!;
+  const now = currentTick(game)!;
+  expect(dam.reservoirWh).toBeCloseTo(now.hydroReservoirCapacityWh / 2);
+  for (const step of [15, 60]) {
+    const forecast = generateForecastTimeline(
+      game,
+      now.cash,
+      now.customers,
+      3,
+      step,
+    );
+    expect(forecast[0].hydroReservoirWh).toBe(dam.reservoirWh);
+    expect(forecast[1].hydroReservoirCapacityWh).toBeLessThan(
+      now.hydroReservoirCapacityWh,
+    );
+  }
+  const next = game.timeline[1].hydroReservoirWh;
+  tickState(game);
+  expect(currentTick(game)!.hydroReservoirWh).toBeCloseTo(next);
 });
