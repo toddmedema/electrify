@@ -253,18 +253,20 @@ describe("Settings", () => {
       screen.queryByText("More detailed 3D maps and weather. Best on desktop."),
     ).toBeNull();
     expect(
-      within(graphics).getByRole("button", { name: "Low" }),
+      within(graphics).getByRole("button", { name: "Fast" }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(
       within(clock).getByRole("button", { name: "Analog" }),
     ).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(within(graphics).getByRole("button", { name: "High" }));
+    fireEvent.click(
+      within(graphics).getByRole("button", { name: "Beautiful" }),
+    );
     fireEvent.click(within(clock).getByRole("button", { name: "Digital" }));
     expect(onHighQualityGraphicsChange).toHaveBeenCalledWith(true);
     expect(onClockTypeChange).toHaveBeenCalledWith("digital");
   });
 
-  it("shows a saved high graphics choice and can return to Low", () => {
+  it("shows a saved high graphics choice and can return to Fast", () => {
     const onHighQualityGraphicsChange = jest.fn();
     renderSettings({
       onHighQualityGraphicsChange,
@@ -277,9 +279,9 @@ describe("Settings", () => {
     });
     const graphics = screen.getByRole("group", { name: "Graphics quality" });
     expect(
-      within(graphics).getByRole("button", { name: "High" }),
+      within(graphics).getByRole("button", { name: "Beautiful" }),
     ).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(within(graphics).getByRole("button", { name: "Low" }));
+    fireEvent.click(within(graphics).getByRole("button", { name: "Fast" }));
     expect(onHighQualityGraphicsChange).toHaveBeenCalledWith(false);
   });
 

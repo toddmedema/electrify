@@ -102,24 +102,31 @@ export default function ProjectImpact({
   React.useLayoutEffect(() => onReadyChange?.(ready), [ready, onReadyChange]);
 
   const result = state.status === "ready" ? state.result : undefined;
+  const previous = React.useRef<{ run: typeof run; result: Comparison }>();
+  React.useLayoutEffect(() => {
+    if (result) previous.current = { run, result };
+    else if (state.status === "error" || previous.current?.run !== run)
+      previous.current = undefined;
+  }, [run, result, state.status]);
+  const chart =
+    result ??
+    (previous.current?.run === run ? previous.current?.result : undefined);
   return (
     <section className="projectImpact" aria-label="Project forecast">
-      {result ? (
-        <GridForecast game={game} result={result} />
-      ) : state.status === "error" ? (
+      {state.status === "error" ? (
         <p role="status">The project forecast is unavailable.</p>
       ) : (
-        <PolicyDemandChartPlaceholder />
+        <GridForecast game={game} result={chart} updating={!ready} />
       )}
       <details>
         <summary>Month-end cash</summary>
         {children}
-        {result && (
+        {state.status !== "error" && (
           <dl aria-live="polite">
             <dt>Current plan</dt>
-            <dd>{money(result.baseline.closingCash)}</dd>
+            <dd>{result ? money(result.baseline.closingCash) : "—"}</dd>
             <dt>With project ({financed ? "loan" : "cash"})</dt>
-            <dd>{money(result.proposed.closingCash)}</dd>
+            <dd>{result ? money(result.proposed.closingCash) : "—"}</dd>
           </dl>
         )}
       </details>
@@ -130,30 +137,56 @@ export default function ProjectImpact({
 function GridForecast({
   game,
   result,
+  updating,
 }: {
   game: GameType;
-  result: Comparison;
+  result?: Comparison;
+  updating: boolean;
 }) {
-  const { baseline, proposed, month, financed } = result;
-  const date = when(game, month * MINUTES_PER_MONTH);
+  const { baseline, proposed, financed } = result ?? {};
+  const date = result
+    ? when(game, result.month * MINUTES_PER_MONTH)
+    : undefined;
+  const figures = updating ? undefined : result;
   const labels: [string, string] = ["Current plan", "With project"];
-  const demand: [number[], number[]] = [baseline.demandW, proposed.demandW];
+  const demand: [number[], number[]] = [
+    baseline?.demandW ?? [],
+    proposed?.demandW ?? [],
+  ];
   return (
     <>
       <Typography component="h3" variant="subtitle1">
-        Estimated supply & demand · {date}
+        Estimated supply & demand{" "}
+        <span className="forecastDate">
+          ·{" "}
+          {updating && result ? (
+            <span role="status">Updating…</span>
+          ) : (
+            (date ?? "—")
+          )}
+        </span>
       </Typography>
       <PolicyDemandLegend labels={labels} demand={demand} />
-      <PolicyDemandChart
-        current={baseline.reachableSupplyW}
-        changed={proposed.reachableSupplyW}
-        labels={labels}
-        demand={demand}
-        ariaLabel={`Estimated supply and demand · ${date}. Supply includes ${TICK_MINUTES}-minute reserves.`}
-      />
+      {baseline && proposed ? (
+        <PolicyDemandChart
+          current={baseline.reachableSupplyW}
+          changed={proposed.reachableSupplyW}
+          labels={labels}
+          demand={demand}
+          ariaLabel={`Estimated supply and demand · ${date}. Supply includes ${TICK_MINUTES}-minute reserves.`}
+        />
+      ) : (
+        <PolicyDemandChartPlaceholder />
+      )}
       <table
+        key={updating ? "pending" : "ready"}
+        aria-hidden={updating}
         aria-live="polite"
-        aria-label={`${date} forecast · ${financed ? "Financed" : "Cash purchase"}`}
+        aria-label={
+          updating
+            ? undefined
+            : `${date} forecast · ${financed ? "Financed" : "Cash purchase"}`
+        }
       >
         <thead>
           <tr>
@@ -165,13 +198,29 @@ function GridForecast({
         <tbody>
           <tr>
             <th scope="row">Lowest reserve</th>
-            <td>{formatForecastWatts(baseline.minimumMarginW)}</td>
-            <td>{formatForecastWatts(proposed.minimumMarginW)}</td>
+            <td>
+              {figures
+                ? formatForecastWatts(figures.baseline.minimumMarginW)
+                : "—"}
+            </td>
+            <td>
+              {figures
+                ? formatForecastWatts(figures.proposed.minimumMarginW)
+                : "—"}
+            </td>
           </tr>
           <tr>
             <th scope="row">Unserved energy</th>
-            <td>{formatForecastWattHours(baseline.unservedWh)}</td>
-            <td>{formatForecastWattHours(proposed.unservedWh)}</td>
+            <td>
+              {figures
+                ? formatForecastWattHours(figures.baseline.unservedWh)
+                : "—"}
+            </td>
+            <td>
+              {figures
+                ? formatForecastWattHours(figures.proposed.unservedWh)
+                : "—"}
+            </td>
           </tr>
         </tbody>
       </table>

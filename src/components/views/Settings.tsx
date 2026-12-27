@@ -233,8 +233,8 @@ export default function Settings(props: Props): React.JSX.Element {
                   }
                   sx={pairedChoiceSx}
                 >
-                  <ToggleButton value="low">Low</ToggleButton>
-                  <ToggleButton value="high">High</ToggleButton>
+                  <ToggleButton value="low">Fast</ToggleButton>
+                  <ToggleButton value="high">Beautiful</ToggleButton>
                 </ToggleButtonGroup>
               </SettingRow>
 

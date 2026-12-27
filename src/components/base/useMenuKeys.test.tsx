@@ -123,9 +123,9 @@ it("focuses the selected setting when the group tab stop is a different option",
       </div>
       <div className="settingsRow">
         <div role="group" aria-label="Graphics quality">
-          <button aria-pressed="false">Low</button>
+          <button aria-pressed="false">Fast</button>
           <button aria-pressed="true" tabIndex={-1}>
-            High
+            Beautiful
           </button>
         </div>
       </div>
@@ -133,7 +133,7 @@ it("focuses the selected setting when the group tab stop is a different option",
   );
   expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
   await user.keyboard("{ArrowDown}");
-  expect(screen.getByRole("button", { name: "High" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Beautiful" })).toHaveFocus();
 });
 
 it("leaves modifiers, native text/select arrows and dialogs in control, with Escape back only once", async () => {

@@ -39,7 +39,6 @@ export default function ProjectFundingForecast({
   return (
     <div className="projectFundingForecast">
       <ProjectImpact
-        key={String(canPayCash) + String(canBorrow)}
         game={game}
         facility={facility}
         territoryId={territoryId}

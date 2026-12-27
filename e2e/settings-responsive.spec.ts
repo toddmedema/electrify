@@ -171,7 +171,7 @@ test("settings controls and sound remain usable on phones", async ({
   const graphics = page.getByRole("group", { name: "Graphics quality" });
   await expect(graphics).toBeVisible();
   await expect(
-    graphics.getByRole("button", { name: "Low", exact: true }),
+    graphics.getByRole("button", { name: "Fast", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("group", { name: "Clock type", exact: true }),

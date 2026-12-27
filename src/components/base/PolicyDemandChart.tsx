@@ -4,7 +4,8 @@ import UPlotChart from "./UPlotChart";
 import ChartLegend from "./ChartLegend";
 import { chartPalette } from "../../Theme";
 import { formatForecastWatts as formatWatts } from "../../helpers/Format";
-import { DESIGN_WIDTH, MAX_CHART_SCALE } from "./UPlotHelpers";
+import { subscribeInterfaceScale } from "../../InterfaceScale";
+import { chartScale } from "./UPlotHelpers";
 
 const CHART_HEIGHT = 140;
 interface ComparisonOptions {
@@ -63,18 +64,30 @@ export function PolicyDemandLegend(options: ComparisonOptions) {
   );
 }
 
-/**
- * Holds the chart's exact footprint while the estimate is computed. UPlotChart scales its height
- * with its width up to a cap, so an aspect ratio plus that cap reproduces it at every size.
- */
+/** Match uPlot's integer width and rounded, scaled plot height before data arrives. */
 export function PolicyDemandChartPlaceholder() {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const host = ref.current!;
+    const resize = () => {
+      const width = Math.floor(host.getBoundingClientRect().width);
+      host.style.height = Math.round(CHART_HEIGHT * chartScale(width)) + "px";
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    const unsubscribe = subscribeInterfaceScale(resize);
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+    };
+  }, []);
   return (
     <Box
+      ref={ref}
       role="status"
       sx={{
         width: "100%",
-        aspectRatio: `${DESIGN_WIDTH} / ${CHART_HEIGHT}`,
-        maxHeight: CHART_HEIGHT * MAX_CHART_SCALE,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",

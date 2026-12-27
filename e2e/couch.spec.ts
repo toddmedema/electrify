@@ -3277,8 +3277,8 @@ test("TV couch Settings pause both companies and preserve their live views", asy
     name: "Graphics quality",
     exact: true,
   });
-  const low = graphics.getByRole("button", { name: "Low", exact: true });
-  const high = graphics.getByRole("button", { name: "High", exact: true });
+  const low = graphics.getByRole("button", { name: "Fast", exact: true });
+  const high = graphics.getByRole("button", { name: "Beautiful", exact: true });
   await low.focus();
   await couch.input({ "101": ["right"] });
   await expect(high).toBeFocused();
