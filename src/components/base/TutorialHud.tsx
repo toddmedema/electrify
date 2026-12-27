@@ -789,6 +789,7 @@ export default function TutorialHud({
         "aria-disabled",
         "aria-expanded",
         "aria-hidden",
+        "aria-pressed",
         "aria-selected",
         "disabled",
         "hidden",

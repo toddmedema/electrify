@@ -107,8 +107,8 @@ export function TutorialSupplyChartPrompt(): React.JSX.Element {
           to focus a chart, then{" "}
           <TutorialBinding action="confirm" fallback="the select button" /> to
           inspect it. Move left or right to read points. Press{" "}
-          <TutorialBinding action="back" fallback="the back button" /> to close
-          the details.
+          <TutorialBinding action="back" fallback="the back button" /> to return
+          to Next.
         </>
       }
     />
@@ -147,7 +147,8 @@ export function TutorialMapPanPrompt(): React.JSX.Element {
         <>
           Move{" "}
           <TutorialBinding action="rightStick" fallback="the right stick" /> to
-          pan the map.
+          pan the map. Press <TutorialBinding action="back" fallback="Back" />,
+          then <TutorialBinding action="up" fallback="Up" /> to return to Next.
         </>
       }
     />
@@ -177,6 +178,7 @@ export function TutorialMapLayersPrompt(): React.JSX.Element {
           tools. Use the D-pad to reach Map layers. Select Facility status or
           Names to toggle it, then press{" "}
           <TutorialBinding action="back" fallback="Back" /> to close the list.
+          Press <TutorialBinding action="up" fallback="Up" /> to reach Next.
         </>
       }
     />
