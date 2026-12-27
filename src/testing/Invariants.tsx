@@ -1,3 +1,4 @@
+import { reservoirCapacityAt } from "../helpers/Hydro";
 import {
   connectionAgreements,
   utilityOwnedAt,
@@ -574,6 +575,7 @@ export function checkTick(
     }
 
     if (f.fuel === "Hydro" && f.reservoirCapacityWh) {
+      const capacity = reservoirCapacityAt(f, state.date.minute);
       const reservoirWh = f.reservoirWh;
       if (!isFinite_(reservoirWh)) {
         collector.add(
@@ -583,12 +585,12 @@ export function checkTick(
         );
       } else if (
         reservoirWh < 0 ||
-        reservoirWh > f.reservoirCapacityWh * (1 + RELATIVE_TOLERANCE)
+        reservoirWh > capacity * (1 + RELATIVE_TOLERANCE)
       ) {
         collector.add(
           "hydro reservoir stays within 0..capacity",
           when,
-          `${label} reservoirWh = ${Math.round(reservoirWh)} vs capacity ${Math.round(f.reservoirCapacityWh)}`,
+          `${label} reservoirWh = ${Math.round(reservoirWh)} vs capacity ${Math.round(capacity)}`,
         );
       }
     }

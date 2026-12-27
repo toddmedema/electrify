@@ -1,3 +1,4 @@
+import { reservoirCapacityAt } from "./Hydro";
 import * as connections from "../helpers/TerritoryConnections";
 import { replacementValue } from "./Hazards";
 import { retrofitCost } from "./Retrofit";
@@ -672,6 +673,7 @@ it("preserves absolute stored energy, reservoir water, debt and operating histor
   const hydro = {
     ...game.facilities[0],
     fuel: "Hydro",
+    minuteOperational: -30 * 12 * MINUTES_PER_MONTH,
     reservoirWh: 77,
     reservoirCapacityWh: 100,
     hydroWhPerMm: 2,
@@ -687,6 +689,7 @@ it("preserves absolute stored energy, reservoir water, debt and operating histor
   completeFacilityExpansion(hydro);
   expect(hydro.reservoirWh).toBe(77);
   expect(hydro.reservoirCapacityWh).toBe(200);
+  expect(reservoirCapacityAt(hydro, 0)).toBe(170);
   expect(hydro.hydroWhPerMm).toBe(4);
   expect(hydro.hydroMeanMonthlyInflowWh).toBe(20);
 });

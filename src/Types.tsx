@@ -789,6 +789,7 @@ export interface GeneratorShoppingType extends SharedShoppingType {
   variableOperatingCostPerMWh?: number;
   // Conventional hydro only. whPerMm is calibrated against the loaded watershed record so that
   // long-run inflow lands on capacityFactor without flattening wet and dry years.
+  /** Design storage before sedimentation. Use reservoirCapacityAt for usable pool size. */
   reservoirCapacityWh?: number;
   hydroWhPerMm?: number;
   hydroMeanMonthlyInflowWh?: number;

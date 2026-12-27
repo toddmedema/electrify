@@ -219,6 +219,7 @@ export default function TileWorkspaceSurface({
               <FlowBar fraction={outputFraction} />
             )}
             <FacilityRowIcon
+              minute={operatingFacility.minute}
               facility={facility}
               activity={facilityActivity[status.kind]}
               dimmed={status.kind === "construction"}

@@ -99,9 +99,9 @@ function hasEastCityBlock(q: number, r: number): boolean {
   return (q + 2 * r) % 5 === 0;
 }
 
-function reservoirLevel(view: TerritoryTileView) {
+function reservoirLevel(view: TerritoryTileView, minute: number) {
   return view.operatingFacility
-    ? facilityReservoirLevel(view.operatingFacility)
+    ? facilityReservoirLevel(view.operatingFacility, minute)
     : view.facility?.reservoirLevel;
 }
 
@@ -252,6 +252,7 @@ function gridJunction(
 
 /** Follow the basin upstream from each dam until the shore or the next dam. */
 function sharedReservoirLevels(
+  minute: number,
   views: readonly TerritoryTileView[],
   upstreamWater: ReadonlyMap<string, readonly string[]>,
 ) {
@@ -261,7 +262,10 @@ function sharedReservoirLevels(
     if (tile.terrain !== "lake" && tile.terrain !== "river") continue;
     const hydro = structureKind(view) === "hydro";
     if (hydro || view.reservoirSite)
-      dams.set(`${tile.q},${tile.r}`, hydro ? reservoirLevel(view) : undefined);
+      dams.set(
+        `${tile.q},${tile.r}`,
+        hydro ? reservoirLevel(view, minute) : undefined,
+      );
   }
   const levels = new Map<string, number | undefined>();
   for (const [dam, level] of dams) {
@@ -380,6 +384,7 @@ export class SceneBuilder {
       this.fogBoard = boardViews;
     }
     const reservoirLevels = sharedReservoirLevels(
+      minute,
       boardViews,
       this.waterFlow.upstreamWater,
     );
@@ -808,7 +813,7 @@ export class SceneBuilder {
         (cell.coast.frost !== frost || cell.coast.cornerFog !== cornerFog)
       )
         cell.coast = { ...cell.coast, frost, cornerFog };
-      const reservoir = reservoirLevel(view);
+      const reservoir = reservoirLevel(view, minute);
       const terrainWaterLevel = kind === "hydro" ? reservoir : sharedWaterLevel;
       if (cell.terrain.waterLevel !== terrainWaterLevel)
         cell.terrain = { ...cell.terrain, waterLevel: terrainWaterLevel };

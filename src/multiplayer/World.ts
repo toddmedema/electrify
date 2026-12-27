@@ -1139,8 +1139,12 @@ export function roomView(world: World, seatId: string): RoomView {
   return roomViewBuilder(world)(seatId);
 }
 
-function publicFacility(facility: FacilityOperatingType, seat: string) {
-  const reservoirLevel = facilityReservoirLevel(facility);
+function publicFacility(
+  facility: FacilityOperatingType,
+  seat: string,
+  minute: number,
+) {
+  const reservoirLevel = facilityReservoirLevel(facility, minute);
   return {
     seat,
     name: facility.name,
@@ -1257,7 +1261,7 @@ function buildRoomView(
             const id = facility.tileId;
             const seat = world.seats[owner].id;
             return id && tileOwners[id]?.seat === seat
-              ? [[id, publicFacility(facility, seat)]]
+              ? [[id, publicFacility(facility, seat, grid.date.minute)]]
               : [];
           }),
         ),

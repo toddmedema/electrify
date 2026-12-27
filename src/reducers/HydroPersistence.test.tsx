@@ -746,19 +746,23 @@ it("rejects impossible hydro ages, storage and turbine wear and resumes the same
   const game = cloneDeep(createGame({ scenarioId: 114, seed: 4242 }));
   tickState(game);
   const saved = JSON.parse(JSON.stringify(serializeSave(game)));
+  const index = game.facilities.findIndex((f) => f.fuel === "Hydro");
   const resumed = parseSave(saved)!.game;
   for (const change of [
     { minuteOperational: game.date.minute + TICK_MINUTES },
     { annualOutputDegradation: 0 },
-    { reservoirWh: game.facilities[0].reservoirCapacityWh },
+    { reservoirWh: game.facilities[index].reservoirCapacityWh },
   ]) {
     const bad = cloneDeep(saved);
-    Object.assign(bad.game.facilities[0], change);
-    expect(parseSave(bad) === null).toBe(true);
+    Object.assign(bad.game.facilities[index], change);
+    expect({ change, rejected: parseSave(bad) === null }).toEqual({
+      change,
+      rejected: true,
+    });
   }
   tickState(game);
   tickState(resumed);
-  expect(resumed.facilities[0]).toEqual(game.facilities[0]);
+  expect(resumed.facilities[index]).toEqual(game.facilities[index]);
   expect(currentTick(resumed)!.hydroReservoirWh).toBe(
     currentTick(game)!.hydroReservoirWh,
   );

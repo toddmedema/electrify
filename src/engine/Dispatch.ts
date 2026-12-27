@@ -75,6 +75,7 @@ import {
 } from "../helpers/Hazards";
 import {
   HYDRO_DEADPOOL_FRACTION,
+  reservoirCapacityAt,
   mandatedReleaseFraction,
 } from "../helpers/Hydro";
 import {
@@ -410,28 +411,38 @@ export function* supplyFacilitiesFinancesPhases(
         generator?.committed ??
         previousW > 0);
     // Work can lower available capacity until the project completes.
+    const outputFactor = facilityOutputFactor(
+      g,
+      g.fuel === "Hydro" ? settlementEndMinute : now.minute,
+    );
     const availablePeakW =
       g.peakW *
+      (g.fuel === "Hydro" ? outputFactor : 1) *
       retrofitOutputMultiplier(g, now.minute) *
       storyOutputMultiplier(g, tickStoryEffects, now.minute);
     let dispatchPeakW = availablePeakW;
-    const outputFactor = facilityOutputFactor(g, now.minute);
     let mandatedW = 0;
     const hydro = g.fuel === "Hydro" && !!g.reservoirCapacityWh;
+    const capacityWh = hydro ? reservoirCapacityAt(g, settlementEndMinute) : 0;
     const storage = isStorage(g) && g.yearsToBuildLeft === 0;
+    // Pre-roll and current-frame forecasts can redispatch power, but no water
+    // has entered or left the pool since its last settlement.
+    const settleWater = !preRoll && advanceConstruction;
+    let requiredReleaseWh = 0;
+    let poolWh = g.reservoirWh ?? capacityWh / 2;
     if (hydro && g.yearsToBuildLeft === 0) {
-      const capacityWh = g.reservoirCapacityWh || 0;
       const inflowWh =
         ((g.hydroWhPerMm || 0) * now.hydroRunoffMm) / ticksPerMonth;
-      const beforeSpill = (g.reservoirWh ?? capacityWh / 2) + inflowWh;
-      const spillWh = Math.max(0, beforeSpill - capacityWh);
-      g.reservoirWh = Math.min(capacityWh, beforeSpill);
-      g.hydroLastInflowWh = inflowWh;
-      g.hydroLastSpillWh = spillWh;
-      hydroSpillWh += spillWh;
-
-      const requiredReleaseWh = Math.min(
-        g.reservoirWh,
+      if (settleWater) {
+        const beforeSpill = poolWh + inflowWh;
+        const spillWh = Math.max(0, beforeSpill - capacityWh);
+        poolWh = Math.min(capacityWh, beforeSpill);
+        g.hydroLastInflowWh = inflowWh;
+        g.hydroLastSpillWh = spillWh;
+      }
+      hydroSpillWh += g.hydroLastSpillWh ?? 0;
+      requiredReleaseWh = Math.min(
+        poolWh,
         ((g.hydroMeanMonthlyInflowWh || 0) *
           mandatedReleaseFraction(
             tickDate.monthNumber,
@@ -439,29 +450,25 @@ export function* supplyFacilitiesFinancesPhases(
           )) /
           ticksPerMonth,
       );
-      const deadpoolWh = capacityWh * HYDRO_DEADPOOL_FRACTION;
-      const turbineWaterWh = Math.max(0, g.reservoirWh - deadpoolWh);
-      if (!g.paused && turbineWaterWh > 0) {
-        const turbineMandatedWh = Math.min(requiredReleaseWh, turbineWaterWh);
-        const bypassWh = requiredReleaseWh - turbineMandatedWh;
-        g.reservoirWh = Math.max(0, g.reservoirWh - bypassWh);
-        mandatedW = Math.min(
-          availablePeakW,
-          (turbineMandatedWh * ticksPerHour) / GAME_TO_REAL_YEARS,
-        );
-        dispatchPeakW = Math.min(
-          availablePeakW,
-          (turbineWaterWh * ticksPerHour) / GAME_TO_REAL_YEARS,
-        );
+      const turbineWaterWh = Math.max(
+        0,
+        poolWh - capacityWh * HYDRO_DEADPOOL_FRACTION,
+      );
+      dispatchPeakW = Math.min(
+        availablePeakW,
+        (turbineWaterWh * ticksPerHour) / GAME_TO_REAL_YEARS,
+      );
+      mandatedW = Math.min(
+        dispatchPeakW,
+        (requiredReleaseWh * ticksPerHour) / GAME_TO_REAL_YEARS,
+      );
+      if (settleWater) {
         g.hydroLastMandatedReleaseWh = requiredReleaseWh;
-        g.hydroLastBypassWh = bypassWh;
-      } else {
-        // Water rights remain binding while a plant is paused or below minimum power pool; the
-        // release bypasses the turbine and earns no electricity.
-        dispatchPeakW = 0;
-        g.reservoirWh = Math.max(0, g.reservoirWh - requiredReleaseWh);
-        g.hydroLastMandatedReleaseWh = requiredReleaseWh;
-        g.hydroLastBypassWh = requiredReleaseWh;
+        // While paused all of the required release bypasses the turbines.
+        if (g.paused) {
+          g.hydroLastBypassWh = requiredReleaseWh;
+          g.reservoirWh = poolWh - requiredReleaseWh;
+        }
       }
     }
     if (storage) {
@@ -488,7 +495,7 @@ export function* supplyFacilitiesFinancesPhases(
       }
       if (hydro && g.yearsToBuildLeft === 0) {
         hydroReservoirWh += g.reservoirWh || 0;
-        hydroReservoirCapacityWh += g.reservoirCapacityWh || 0;
+        hydroReservoirCapacityWh += capacityWh;
       }
       if (!simulated && g.tracksStarts) {
         g.generatingLastRealTick = hasMinimumStableOutput
@@ -641,20 +648,12 @@ export function* supplyFacilitiesFinancesPhases(
         supplyByFuel[g.fuel] = (supplyByFuel[g.fuel] || 0) + g.currentW;
         if (hydro) {
           const generatedWh = (g.currentW / ticksPerHour) * GAME_TO_REAL_YEARS;
-          // Water rights are not suspended by a staged overhaul. Any portion of
-          // the mandatory release that cannot pass the derated/ramping turbine
-          // bypasses it rather than silently remaining in the reservoir.
-          if (g.upgradeInProgress?.upgrade === "renewal") {
-            const missingBypassWh = Math.max(
-              0,
-              (g.hydroLastMandatedReleaseWh ?? 0) -
-                generatedWh -
-                (g.hydroLastBypassWh ?? 0),
-            );
-            g.hydroLastBypassWh = (g.hydroLastBypassWh ?? 0) + missingBypassWh;
-            g.reservoirWh = Math.max(0, (g.reservoirWh || 0) - missingBypassWh);
+          if (settleWater) {
+            // Release any water the derated or water-limited turbine could not pass.
+            const bypassWh = Math.max(0, requiredReleaseWh - generatedWh);
+            g.hydroLastBypassWh = bypassWh;
+            g.reservoirWh = Math.max(0, poolWh - generatedWh - bypassWh);
           }
-          g.reservoirWh = Math.max(0, (g.reservoirWh || 0) - generatedWh);
           hydroMandatedReleaseW += Math.min(g.currentW, mandatedW);
         }
         if (
@@ -729,8 +728,7 @@ export function* supplyFacilitiesFinancesPhases(
               availablePeakW,
               (Math.max(
                 0,
-                (g.reservoirWh || 0) -
-                  (g.reservoirCapacityWh || 0) * HYDRO_DEADPOOL_FRACTION,
+                (g.reservoirWh || 0) - capacityWh * HYDRO_DEADPOOL_FRACTION,
               ) *
                 TICKS_PER_HOUR) /
                 GAME_TO_REAL_YEARS,
@@ -746,7 +744,7 @@ export function* supplyFacilitiesFinancesPhases(
       }
       if (hydro) {
         hydroReservoirWh += g.reservoirWh || 0;
-        hydroReservoirCapacityWh += g.reservoirCapacityWh || 0;
+        hydroReservoirCapacityWh += capacityWh;
       }
     }
   });
@@ -1559,7 +1557,9 @@ export function* supplyFacilitiesFinancesPhases(
       0,
     );
     now.hydroReservoirWh = facilities.reduce(
-      (sum, facility) => sum + (facility.reservoirWh ?? 0),
+      (sum, facility) =>
+        sum +
+        (facility.yearsToBuildLeft === 0 ? (facility.reservoirWh ?? 0) : 0),
       0,
     );
     now.netWorth = getNetWorth(

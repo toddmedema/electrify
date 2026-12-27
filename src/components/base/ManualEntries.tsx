@@ -530,7 +530,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
     title: MANUAL_ENTRY.HYDROPOWER,
     group: "Physics & Units",
     keywords:
-      "hydro rain precipitation watershed snow snowpack melt runoff dam reservoir spill drought deadpool minimum power pool bypass water rights irrigation municipal must run",
+      "hydro sediment aging retrofit rain precipitation watershed snow snowpack melt runoff dam reservoir spill drought deadpool minimum power pool bypass water rights irrigation municipal must run",
     entry: (
       <div>
         <p>
@@ -573,13 +573,20 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           }}
         />
         <p>
+          A dam’s turbines lose 0.1% of their remaining power each year.
+          <strong> Retrofit</strong> restores that power. Sediment also takes up
+          0.5% of the reservoir’s original capacity each year, even after a
+          retrofit. After 50 years the reservoir holds 75% as much water.
+          Expanding a dam keeps the same percentage lost to sediment.
+        </p>
+        <p>
           <strong>Pumped Hydro</strong> uses electricity to pump water uphill,
           then lets it flow back down when you need power,{" "}
           <EntryLink to={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}>
             losing some energy on the way
           </EntryLink>
           . In Electrify it gets no river or rain inflow and slowly loses water
-          to evaporation.
+          to evaporation. Sediment doesn’t build up there.
         </p>
       </div>
     ),
@@ -1508,9 +1515,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <p>
           Some plants produce less as their equipment ages. A solar farm loses
           0.5% of its maximum output each year it operates, a wind plant built
-          before 2008 loses 0.5% a year, and a newer one 0.2%. The losses
-          compound, so after 41 years a wind farm that opened in 1985 can
-          produce about 81% of its original maximum.
+          before 2008 loses 0.5% a year, and a newer one 0.2%. A{" "}
+          <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>hydro turbine</EntryLink>{" "}
+          loses 0.1% a year. The losses compound, so after 41 years a wind farm
+          that opened in 1985 can produce about 81% of its original maximum.
         </p>
         <p>
           A retrofit restores output lost to aging.{" "}

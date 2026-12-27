@@ -2562,6 +2562,7 @@ it("drives the connected lake upstream of a dam from a single reservoir level", 
   const hydro = {
     ...facility,
     fuel: "Hydro" as const,
+    minuteOperational: 0,
     reservoirCapacityWh: 100,
     reservoirWh: 27,
   };
@@ -2739,6 +2740,7 @@ it("follows the conventional hydro reservoir without rebuilding the terrain", ()
   const hydro = {
     ...facility,
     fuel: "Hydro" as const,
+    minuteOperational: 0,
     reservoirCapacityWh: 100,
     reservoirWh: 27,
   };
@@ -2778,6 +2780,7 @@ it("keeps the carved basin when the plant stops operating or is removed", () => 
     ...facility,
     fuel: "Hydro" as const,
     currentW: 1e6,
+    minuteOperational: 0,
     reservoirCapacityWh: 100,
     reservoirWh: 27,
   };

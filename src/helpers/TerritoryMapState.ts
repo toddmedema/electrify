@@ -1,3 +1,4 @@
+import { reservoirCapacityAt } from "./Hydro";
 import { isStorage } from "../Types";
 import type {
   FacilityOperatingType,
@@ -37,14 +38,19 @@ function fillFraction(
   return Math.max(0, Math.min(1, stored / capacity));
 }
 
-export function facilityReservoirLevel(facility?: FacilityOperatingType) {
-  if (!facility) return undefined;
+export function facilityReservoirLevel(
+  facility: FacilityOperatingType,
+  minute: number,
+) {
   if (isStorage(facility))
     return facility.name === "Pumped Hydro"
       ? fillFraction(facility.currentWh, facility.peakWh)
       : undefined;
   return facility.fuel === "Hydro"
-    ? fillFraction(facility.reservoirWh, facility.reservoirCapacityWh)
+    ? (fillFraction(
+        facility.reservoirWh,
+        reservoirCapacityAt(facility, minute),
+      ) ?? 0)
     : undefined;
 }
 

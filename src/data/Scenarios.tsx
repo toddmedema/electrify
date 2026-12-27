@@ -1292,7 +1292,9 @@ export const SCENARIOS: ScenarioType[] = [
     // which is what a fifth of its metered household and commercial sales actually came to.
     // Zambia's whole system is smaller than one scenario at the 1% scale the larger grids use.
     startingCustomers: 140000,
-    startingDemandScale: 1.4,
+    // With no extra withdrawals at month opening, keep the drought severe enough
+    // to require backup on Employee while preserving the original river inflow.
+    startingDemandScale: 1.42,
     // The other half of the grid. Zambia's copper mines take roughly half of national
     // electricity and take it flat, around the clock, and a scenario that leaves them out ends
     // up with a fleet several times larger than anything its load can ask of it - which is a

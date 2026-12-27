@@ -1,3 +1,4 @@
+import { reservoirCapacityAt } from "../helpers/Hydro";
 import { LOCATIONS } from "../Constants";
 import { CUSTOM_SCENARIO_ID, getScenario } from "../data/Scenarios";
 import { getTimeFromTimeline } from "../helpers/DateTime";
@@ -222,7 +223,9 @@ describe("hydro dispatch", () => {
     const now = getTimeFromTimeline(state.date.minute, state.timeline)!;
     expect(now.supplyByFuel.Hydro || 0).toBe(0);
     expect(now.hydroReservoirWh).toBe(hydro.reservoirWh);
-    expect(now.hydroReservoirCapacityWh).toBe(hydro.reservoirCapacityWh);
+    expect(now.hydroReservoirCapacityWh).toBe(
+      reservoirCapacityAt(hydro, now.minute),
+    );
     expect(hydro.reservoirWh).not.toBe(before);
     expect(hydro.hydroLastBypassWh).toBeGreaterThan(0);
   });

@@ -1,3 +1,4 @@
+import { reservoirCapacityAt } from "../helpers/Hydro";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import {
   regionalMapViews,
@@ -696,7 +697,9 @@ export function buildFacilityHelper(
       // A completed dam starts at a neutral mid-pool unless a scenario states the level it
       // opens on. New construction carries this initial value until commissioning rather than
       // conjuring five years of unobserved inflow.
-      facility.reservoirWh = g.reservoirCapacityWh * initialReservoirFraction;
+      facility.reservoirWh =
+        reservoirCapacityAt(facility, state.date.minute) *
+        initialReservoirFraction;
       facility.hydroLastInflowWh = 0;
       facility.hydroLastSpillWh = 0;
       facility.hydroLastMandatedReleaseWh = 0;
