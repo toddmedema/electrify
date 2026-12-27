@@ -362,7 +362,9 @@ it("settles the check if reduced motion interrupts the animation", () => {
   );
   verdict.mockReturnValue([{ ...goal, status: "pending" }]);
   const view = render(panel());
-  const heading = screen.getByText("Cover operating costs").closest("dt")!;
+  const heading = within(
+    screen.getByRole("region", { name: "Goals" }),
+  ).getAllByRole("term")[0];
   verdict.mockReturnValue([{ ...goal, status: "completed" }]);
   view.rerender(panel());
   expect(heading).toHaveClass("goalJustMet");
@@ -405,10 +407,8 @@ it("keeps a mod checkpoint verdict separate from the built-in cash requirement",
   expect(ObjectiveRules.gameObjectiveResults(game)[0].status).toBe("completed");
   render(<ScenarioDetailsContent game={game} scenario={scenario} />);
   const goals = within(screen.getByRole("region", { name: "Goals" }));
-  expect(goals.getByText("Affordable bills").closest("dt")).toHaveTextContent(
-    "Met",
-  );
-  expect(goals.getByText("Stay solvent").closest("dt")).not.toHaveTextContent(
-    "Met",
-  );
+  const term = (label: string) =>
+    goals.getAllByRole("term").find((row) => within(row).queryByText(label));
+  expect(term("Affordable bills")).toHaveTextContent("Met");
+  expect(term("Stay solvent")).not.toHaveTextContent("Met");
 });
