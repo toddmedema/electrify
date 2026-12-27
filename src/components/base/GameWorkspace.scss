@@ -507,6 +507,39 @@ html:has(
   }
 }
 
+// Keep the duration in sync with MapPanelSlide. Only the opening tool moves.
+@mixin tool-motion {
+  transition:
+    translate 160ms ease-out,
+    opacity 64ms ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .desktopBuildRail {
+    @include tool-motion;
+
+    @starting-style {
+      translate: -24px 0;
+      opacity: 0;
+    }
+  }
+
+  // On desktop the wrapper has no box. Leave the window's fitted rectangle alone.
+  .mapPanelSlide-enter:not([data-sheet], .mapPanelSlide-enter-active)
+    > .gameToolPanel[data-entry-edge] {
+    translate: 24px 0;
+    opacity: 0;
+
+    &[data-entry-edge="left"] {
+      translate: -24px 0;
+    }
+  }
+  .mapPanelSlide-enter-active:not([data-sheet])
+    > .gameToolPanel[data-entry-edge] {
+    @include tool-motion;
+  }
+}
+
 // A compact map keeps its outgoing tool painted for one short, noninteractive slide.
 .mapPanelSlide {
   display: contents;
@@ -537,17 +570,15 @@ html:has(
       .mapPanelSlide-enter,
       .mapPanelSlide-exit-active {
         opacity: 0;
-        transform: translateY(40px);
+        translate: 0 24px;
       }
       .mapPanelSlide-enter-active,
       .mapPanelSlide-exit-active {
-        transition:
-          transform 180ms ease-out,
-          opacity 180ms ease-out;
+        @include tool-motion;
       }
       .mapPanelSlide-enter-active {
         opacity: 1;
-        transform: translateY(0);
+        translate: none;
       }
     }
   }

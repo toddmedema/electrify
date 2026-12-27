@@ -5175,6 +5175,17 @@ $homeSmokeCycle: 5.6s;
 .constructionTabs {
   border-bottom: $border_accent;
 
+  .MuiTabs-indicator {
+    height: 3px;
+    border-radius: 3px;
+    background-color: var(--interactive-blue);
+    transition: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: transform 160ms ease-out;
+    }
+  }
+
   .MuiTab-root {
     min-width: 0;
     min-height: 48px;

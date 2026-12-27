@@ -266,6 +266,16 @@ export default function MapPanelWindow({
         )
       : undefined;
 
+  // A restored window can be anywhere in the tray. Only slide it from a touching edge.
+  const entryEdge =
+    !preferred ||
+    !floating ||
+    (rect && area && rect.x + rect.width >= area.width)
+      ? "right"
+      : rect && rect.x === (area?.left ?? 0)
+        ? "left"
+        : undefined;
+
   const remember = (next: Rect, start: Rect) => {
     if (
       !area ||
@@ -389,6 +399,7 @@ export default function MapPanelWindow({
       aria-label={project ? undefined : label}
       aria-labelledby={project ? titleId : undefined}
       data-game-tool={tool}
+      data-entry-edge={entryEdge}
       data-map-window-front={project && !floating ? undefined : front}
       style={
         rect && {

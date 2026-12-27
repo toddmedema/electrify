@@ -346,6 +346,13 @@ test.describe("map tools", () => {
         requestAnimationFrame(() => resolve()),
       );
       const tool = document.querySelector(panel)!;
+      // React can commit the start and active classes in separate frames.
+      while (
+        tool.parentElement?.matches(
+          ".mapPanelSlide-enter:not(.mapPanelSlide-enter-active)",
+        )
+      )
+        await new Promise(requestAnimationFrame);
       const motions = [
         ...tool.getAnimations(),
         ...tool.parentElement!.getAnimations(),
@@ -368,9 +375,16 @@ test.describe("map tools", () => {
         return bounds();
       });
       for (const motion of motions) motion.finish();
+      const final = bounds();
+      // Close and reopen within the entry timeout, before a sheet can unmount.
+      (button as HTMLElement).click();
+      await Promise.resolve();
+      const inactive = !tool.isConnected || !!tool.closest("[inert]");
+      (button as HTMLElement).click();
       return {
         frames,
-        final: bounds(),
+        final,
+        inactive,
         overflow: document.documentElement.scrollWidth - innerWidth,
       };
     });
@@ -384,11 +398,24 @@ test.describe("map tools", () => {
     expect(mid.opacity).toBe(1);
     expect(end).toEqual(samples.final);
     expect(samples.overflow).toBeLessThanOrEqual(0);
+    expect(samples.inactive).toBe(true);
+    const title = page.locator("#tool-AGREEMENTS .gameToolTitle");
+    await expect(title).toHaveCount(1);
+    await expect(title).toBeFocused();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await trigger.click();
     await expect(page.locator("#tool-AGREEMENTS")).toHaveCount(0);
     await trigger.click();
-    await expect(page.locator("#tool-AGREEMENTS .gameToolTitle")).toBeFocused();
+    await expect(title).toBeFocused();
+    expect(
+      await title.evaluate((el) => {
+        const panel = el.closest(".gameToolPanel")!;
+        return (
+          panel.getAnimations().length +
+          panel.parentElement!.getAnimations().length
+        );
+      }),
+    ).toBe(0);
   });
 
   test("Build underline follows selection without delaying content", async ({
@@ -416,6 +443,36 @@ test.describe("map tools", () => {
           Math.abs(tab.left - line.left) + Math.abs(tab.right - line.right)
         );
       });
+    await expect.poll(aligned).toBeLessThan(2);
+    // Reverse a live transition halfway through. The catalogue switches first.
+    const glide = await indicator.evaluate(async (line) => {
+      const root = line.closest(".constructionTabs")!;
+      const [generators, storage] =
+        root.querySelectorAll<HTMLElement>('[role="tab"]');
+      const start = line.getBoundingClientRect().left;
+      generators.click();
+      await Promise.resolve();
+      const [motion] = line.getAnimations();
+      motion.pause();
+      motion.currentTime = 80;
+      const middle = line.getBoundingClientRect().left;
+      const selected = generators.getAttribute("aria-selected");
+      storage.click();
+      await Promise.resolve();
+      return {
+        start,
+        middle,
+        selected,
+        redirected: line.getBoundingClientRect().left,
+        target: generators.getBoundingClientRect().left,
+        duration: motion.effect!.getTiming().duration,
+      };
+    });
+    expect(glide.duration).toBe(160);
+    expect(glide.selected).toBe("true");
+    expect(glide.middle).toBeGreaterThan(glide.target);
+    expect(glide.middle).toBeLessThan(glide.start);
+    expect(glide.redirected).toBeCloseTo(glide.middle, 0);
     await expect.poll(aligned).toBeLessThan(2);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await tabs.getByRole("tab", { name: "Generators" }).click();
