@@ -901,8 +901,9 @@ for (const theme of ["dark"] as const) {
     const battery = pane.locator(
       '.facilityRow[data-facility="Battery"] .facilityDetails',
     );
-    await expect(battery).toContainText("80% capacity");
-    await expect(battery).toContainText("Continues operating after that");
+    await expect(battery).toContainText("Lifetime cycles");
+    await expect(battery).toContainText("1.5% a year, regardless of cycles");
+    await expect(battery).toContainText("Usable capacity124MWh");
     await reviewScreenshot(battery, {
       path: info.outputPath(`battery-${theme}.png`),
       animations: "disabled",
