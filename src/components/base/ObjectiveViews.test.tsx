@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ObjectiveResult } from "../../data/ScenarioObjectives";
 import { objectiveDefinition } from "../../helpers/ScenarioObjectives";
 import * as ObjectiveRules from "../../helpers/ObjectiveRules";
@@ -320,23 +320,27 @@ it("draws a check only when a visible goal completes within the same run", () =>
   verdict.mockReturnValue([{ ...goal, status: "completed" }]);
   view.rerender(panel());
   const met = goals().getByText("Met");
-  expect(met.closest("dt")).toHaveTextContent("Cover operating costs");
-  expect(
-    met.closest("dt")?.querySelector('svg[aria-hidden="true"]'),
-  ).toBeTruthy();
-  expect(met.closest("dt")).toHaveClass("goalJustMet");
+  const revenue = () => goals().getAllByRole("term")[0];
+  expect(revenue()).toHaveTextContent("Cover operating costs");
+  expect(revenue()).toContainElement(met);
+  expect(within(revenue()).queryByRole("img")).toBeNull();
+  expect(revenue()).toHaveClass("goalJustMet");
   expect(goals().getByText(/1885/)).toBeVisible();
+  fireEvent.animationEnd(met);
   view.rerender(panel());
   expect(goals().getByText("Met")).toBe(met);
+  expect(revenue()).not.toHaveClass("goalJustMet");
   view.unmount();
-  const reopened = render(panel());
-  expect(goals().getByText("Met").closest("dt")).not.toHaveClass("goalJustMet");
+  const { rerender } = render(panel());
+  expect(revenue()).toHaveTextContent("Met");
+  expect(revenue()).not.toHaveClass("goalJustMet");
   for (const status of ["failed", "unverifiable", "pending"] as const) {
     verdict.mockReturnValue([{ ...goal, status }]);
-    reopened.rerender(panel());
+    rerender(panel());
     expect(goals().queryByText("Met")).toBeNull();
   }
   verdict.mockReturnValue([{ ...goal, status: "completed" }]);
-  reopened.rerender(panel(createGame({ scenarioId: 117, seed: 611 })));
-  expect(goals().getByText("Met").closest("dt")).not.toHaveClass("goalJustMet");
+  rerender(panel(createGame({ scenarioId: 117, seed: 611 })));
+  expect(revenue()).toHaveTextContent("Met");
+  expect(revenue()).not.toHaveClass("goalJustMet");
 });

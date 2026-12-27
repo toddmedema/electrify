@@ -2670,7 +2670,6 @@ $pane_header_height: 48px;
   padding: 4px 0 12px;
 }
 
-.missionRequirements,
 .victoryConditions ul,
 .victoryScoringRules,
 .victoryScoreBreakdown,
@@ -2682,7 +2681,6 @@ $pane_header_height: 48px;
   overflow-wrap: anywhere;
 }
 
-.missionRequirements,
 .victoryConditions ul,
 .victoryScoringRules,
 .victoryScoreBreakdown {
@@ -5276,13 +5274,87 @@ $homeSmokeCycle: 5.6s;
 }
 // Victory conditions pair each goal with its target; long date windows can wrap.
 .missionRequirements {
-  dd.MuiTypography-root {
-    margin: 4px 0 0 28px;
+  margin: 16px 0 0;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--flow-fill);
+  overflow-wrap: anywhere;
+
+  > div {
+    margin-left: 32px;
+    padding-block: 16px;
+
+    & + div {
+      border-top: 1px solid var(--border-subtle);
+    }
+  }
+
+  dt {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 8px;
+    gap: 4px 8px;
+    font-size: var(--font-size-subtitle);
+    font-weight: 600;
+    line-height: 1.375;
+    letter-spacing: -0.02em;
+
+    svg {
+      position: absolute;
+      left: -32px;
+      top: calc(0.5lh - 10px);
+    }
+  }
+
+  .goalOptional,
+  .goalMet {
+    font-size: var(--font-size-body2);
+  }
+
+  .goalOptional {
+    font-weight: 400;
     color: $font_color_faded;
+  }
+
+  .goalMet {
+    color: var(--delta-good);
+    margin-left: auto;
+  }
+
+  dd.MuiTypography-root {
+    margin: 4px 0 0;
+    color: $font_color_faded;
+    text-wrap: pretty;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .goalJustMet path {
+      stroke-dasharray: 1;
+      animation: drawGoalCheck 180ms ease-out;
+    }
+
+    .goalJustMet .goalMet {
+      animation: revealGoalVerdict 180ms ease-out;
+    }
+  }
+}
+
+@keyframes drawGoalCheck {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes revealGoalVerdict {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -5305,7 +5377,17 @@ $homeSmokeCycle: 5.6s;
 }
 
 .scenarioDetailsName {
-  margin-bottom: -12px; // sits with the facts it names
+  margin: 0 12px;
+  color: $font_color_faded;
+  font-size: var(--font-size-body2);
+  font-weight: 500;
+}
+
+#scenario-goals-title {
+  margin: 4px 12px 0;
+  font-size: 1.75rem;
+  font-weight: 680;
+  letter-spacing: -0.04em;
 }
 
 .scenarioFacts {

@@ -235,6 +235,13 @@ export function objectiveHeadingText(objective: CompiledRuleObjective): string {
   if (objective.metric === "utilityOwnership")
     return objectiveTargetText(objective);
   if (
+    objective.metric === "financialCoverage" &&
+    objective.checkpoint &&
+    objective.basis === "revenue" &&
+    objective.minCoverage === 1
+  )
+    return "Cover operating costs";
+  if (
     objective.label !== objectiveTargetText(objective) &&
     !/\d/.test(objective.label)
   )
