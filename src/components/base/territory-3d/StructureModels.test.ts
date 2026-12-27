@@ -1222,3 +1222,58 @@ it.each(["hills", "mountain"] as const)(
     }
   },
 );
+
+it.each(["hills", "mountain"] as const)(
+  "keeps moving rows close to the %s surface across their full tilt",
+  (type) => {
+    const terrain = getTerrainModel(type, { variant: 1, adjacentEdges: 3 });
+    for (const size of ["small", "medium", "large"] as const) {
+      const plant = getStructureModel(
+        "solar",
+        [],
+        size,
+        undefined,
+        terrain,
+        "high",
+        true,
+      );
+      const panels = plant.parts.filter((part) => part.motion === "tracker");
+      expect(panels).toHaveLength(1);
+      const { mesh, trackerSkew = 0 } = panels[0];
+      const axes = mesh.trackerAxes!;
+      expect(axes.length).toBe(mesh.positions.length);
+      const joints = new Map<string, number>();
+      let maxSeparation = 0;
+      let clearance = Infinity;
+      for (let i = 0; i < axes.length; i += 3) {
+        const dx = mesh.positions[i],
+          dy = mesh.positions[i + 1],
+          z = mesh.positions[i + 2];
+        const x = axes[i] + trackerSkew * z,
+          y = axes[i + 1];
+        const key = axes[i] + ":" + z;
+        // Both sections sharing a bearing must meet at the same axle height.
+        if (joints.has(key))
+          maxSeparation = Math.max(
+            maxSeparation,
+            Math.abs(y - joints.get(key)!),
+          );
+        else joints.set(key, y);
+        for (const tilt of [-Math.PI / 3, 0, Math.PI / 3]) {
+          const px = x + dx * Math.cos(tilt) - dy * Math.sin(tilt);
+          const py = y + dx * Math.sin(tilt) + dy * Math.cos(tilt);
+          clearance = Math.min(clearance, py - surfaceHeight(terrain, px, z));
+        }
+      }
+      expect(clearance).toBeGreaterThan(0);
+      expect(maxSeparation).toBeLessThan(1e-6);
+      const gaps = Array.from(joints, ([key, y]) => {
+        const [x, z] = key.split(":").map(Number);
+        return y - surfaceHeight(terrain, x + trackerSkew * z, z);
+      });
+      expect(gaps.reduce((sum, g) => sum + g, 0) / gaps.length).toBeLessThan(
+        type === "mountain" ? 0.13 : 0.095,
+      );
+    }
+  },
+);

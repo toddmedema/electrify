@@ -2734,3 +2734,48 @@ test("nighttime wind keeps spinning without reuploading parked trackers", () => 
   expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
   renderer.dispose();
 });
+
+test("terrain-fitted trackers turn together without uploading the hillside profile again", () => {
+  const { renderer, gl } = setup();
+  const terrain = getTerrainModel("hills", { variant: 1, adjacentEdges: 3 });
+  const plant = getStructureModel(
+    "solar",
+    [],
+    "large",
+    undefined,
+    terrain,
+    "high",
+    true,
+  );
+  const panels = plant.parts.find((part) => part.motion === "tracker")!;
+  const instances = [
+    { ...scene(false)[0], model: { ...plant, parts: [panels] } },
+  ];
+  const draw = (minute: number) => {
+    renderer.update(instances, {
+      ...frame,
+      motionAllowed: false,
+      lighting: mapLighting({
+        minute,
+        sunrise: 360,
+        sunset: 1080,
+        daylight: "normal",
+      }),
+    });
+    flush(minute);
+    return renderer.diagnostics(true).scene![0];
+  };
+  const morning = draw(480);
+  expect(morning.min[1]).toBeGreaterThan(0);
+  expect(morning.max[1]).toBeGreaterThan(0.1);
+  expect(morning.max[0] - morning.min[0]).toBeGreaterThan(0.5);
+  gl.bufferData.mockClear();
+  gl.bufferSubData.mockClear();
+  const noon = draw(720);
+  expect(noon.max[0] - noon.min[0]).toBeGreaterThan(
+    morning.max[0] - morning.min[0],
+  );
+  expect(gl.bufferData).not.toHaveBeenCalled();
+  expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
+  renderer.dispose();
+});

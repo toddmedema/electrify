@@ -158,8 +158,21 @@ export function model(
       ) {
         // Full rotation is a conservative bound for the wing's gentle sway too.
         const reach = Math.hypot(x, y);
-        radius = Math.max(radius, Math.hypot(Math.abs(px) + reach, pz + z));
-        height = Math.max(height, py + reach);
+        radius = Math.max(
+          radius,
+          Math.hypot(
+            Math.abs(
+              px +
+                (part.mesh.trackerAxes?.[i] ?? 0) +
+                (part.trackerSkew ?? 0) * z,
+            ) + reach,
+            pz + z,
+          ),
+        );
+        height = Math.max(
+          height,
+          py + reach + (part.mesh.trackerAxes?.[i + 1] ?? 0),
+        );
       } else if (part.motion === "steam") {
         radius = Math.max(
           radius,

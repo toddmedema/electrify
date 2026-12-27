@@ -12,6 +12,8 @@ export interface MapMesh {
   colors: Float32Array;
   /** Optional face finish on each vertex of an authored High Quality mesh. */
   finishes?: Uint8Array;
+  /** Per vertex, the row X intercept, axle height and local grade along Z. */
+  trackerAxes?: Float32Array;
 }
 export type MapMotion =
   "tracker" | "rotor" | "steam" | "flow" | "pulse" | "sway" | "hail";
@@ -43,6 +45,8 @@ export interface ModelPart {
   spillwayBearing?: number;
   position?: Vec3;
   motion?: MapMotion;
+  /** Horizontal offset per unit of Z along a tracker row. */
+  trackerSkew?: number;
   /** Peak flow displacement along each model axis. */
   flowAmplitude?: Vec3;
   phaseOffset?: number;
@@ -53,6 +57,8 @@ export interface ModelPart {
   terrainRelief?: true;
 }
 export interface ContactFootprint {
+  rowCenters?: readonly number[];
+  skew?: number;
   x: number;
   z: number;
   halfWidth: number;

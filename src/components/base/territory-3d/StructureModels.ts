@@ -17,6 +17,11 @@ import {
   enhancedGeothermalConstruction,
   gasCombinedCycleConstruction,
 } from "./IndustrialConstructionModels";
+import {
+  fittedTrackers,
+  shatteredBacking,
+  fracturedGlass,
+} from "./FittedSolarTrackers";
 import { FacadeBuilder, MeshBuilder } from "./MeshBuilder";
 import { PALETTE as P, rgb } from "./Palette";
 import { STRUCTURE_FINISH, type StructureFinish } from "./StructureFinishes";
@@ -471,9 +476,6 @@ function tower(progress = 1, key = "tower", flat = false): MapModel {
   return model(key, body, terminals);
 }
 
-const shatteredBacking = rgb("#192b38");
-const fracturedGlass = rgb("#8bbbd7");
-
 function shatteredPanel(panel: MeshBuilder, center: number) {
   const a = center - 0.106;
   const b = center + 0.106;
@@ -592,8 +594,6 @@ function solarPanel(
 
 const trackerRows = new Map<string, MapMesh>();
 
-// North-south torque tubes let the panels turn across the map's east-west sun path.
-// Share a single row mesh, even on uneven sites where each axle needs its own height.
 function trackedSolar(
   size: FacilitySize,
   terrain: MapModel | undefined,
@@ -604,40 +604,45 @@ function trackedSolar(
     solarLayouts[size];
   const body = new MeshBuilder();
   const parts: ModelPart[] = [];
-  const rowMesh = (index: number, broken: boolean) =>
-    new MeshBuilder()
-      .merge(
-        solarPanel(width, size, index, broken, high).build(),
-        [0, 0, 0],
-        [0, Math.PI / 2, 0],
-        [1, 1, size === "large" ? 0.76 : 1],
-      )
-      .build();
-  const rowKey = `${size}:${high}`;
-  const intact = trackerRows.get(rowKey) ?? rowMesh(0, false);
-  trackerRows.set(rowKey, intact);
-  for (const [index, x] of rows.entries()) {
-    const y = terrain
-      ? surfaceClearance(terrain, x, 0, 0.08, width / 2 + 0.007) + 0.085
-      : height;
-    for (const z of [-supportX, supportX]) {
-      const base = terrain ? surfaceHeight(terrain, x, z) - 0.009 : 0;
-      body.box([x, (base + y) / 2, z], [0.016, y - base, 0.016], P.steelShade);
+  const footing = terrain
+    ? fittedTrackers(body, parts, terrain, size, rows, damaged, high)
+    : {
+        x: 0,
+        z: supportX,
+        halfWidth: rows[rows.length - 1] + 0.045,
+        halfDepth: 0.045,
+      };
+  if (!terrain) {
+    const rowMesh = (index: number, broken: boolean) =>
+      new MeshBuilder()
+        .merge(
+          solarPanel(width, size, index, broken, high).build(),
+          [0, 0, 0],
+          [0, Math.PI / 2, 0],
+          [1, 1, size === "large" ? 0.76 : 1],
+        )
+        .build();
+    const rowKey = `${size}:${high}`;
+    const intact = trackerRows.get(rowKey) ?? rowMesh(0, false);
+    trackerRows.set(rowKey, intact);
+    for (const [index, x] of rows.entries()) {
+      for (const z of [-supportX, supportX])
+        body.box([x, height / 2, z], [0.016, height, 0.016], P.steelShade);
+      const position: Vec3 = [x, height, 0];
+      if (damaged)
+        body.merge(index % 2 ? rowMesh(index, true) : intact, position, [
+          0,
+          0,
+          Math.PI / 3,
+        ]);
+      else
+        parts.push({
+          mesh: intact,
+          position,
+          motion: "tracker",
+          castsShadow: true,
+        });
     }
-    const position: Vec3 = [x, y, 0];
-    if (damaged)
-      body.merge(index % 2 ? rowMesh(index, true) : intact, position, [
-        0,
-        0,
-        Math.PI / 3,
-      ]);
-    else
-      parts.push({
-        mesh: intact,
-        position,
-        motion: "tracker",
-        castsShadow: true,
-      });
   }
   const locations = [
     [-feederX, 0],
@@ -657,12 +662,7 @@ function trackedSolar(
     body,
     terminals,
     parts,
-    {
-      x: 0,
-      z: supportX,
-      halfWidth: rows[rows.length - 1] + 0.045,
-      halfDepth: 0.045,
-    },
+    footing,
   );
 }
 

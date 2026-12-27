@@ -154,6 +154,7 @@ layout(location=2) in ${high ? "vec4" : "vec3"} aColor;
 layout(location=3) in mat4 aTransform;
 layout(location=7) in vec4 aStyle;
 layout(location=8) in vec4 aMaterial;
+layout(location=9) in vec3 aTracker;
 uniform mat4 uProjection;
 uniform vec3 uLight;
 uniform bool uShadow;
@@ -192,6 +193,7 @@ vec2 cornerFogStyle(vec2 local, uint samples, vec2 center) {
 void main() {
   // The affine matrix's last row carries the part offset for fog only.
   vec4 world = vec4((aTransform * vec4(aPosition, 1.0)).xyz, 1.0);
+  world.xy += aTracker.xy;
   bool reservoir = aMaterial.z == ${RESERVOIR_WATER_MATERIAL}.0;
   bool river = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 || reservoir;
   bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
@@ -247,7 +249,12 @@ ${
     world.y = ${SHADOW_PLANE};
   }
   gl_Position = uProjection * world;
-  vNormal = normalize(mat3(aTransform) * aNormal);
+  // Only tracker sections have a Z grade. Apply the inverse transpose
+  // of that shear after rotation so the glass is lit along its tilted face.
+  vec3 normal = mat3(aTransform) * aNormal;
+  normal.x -= aTransform[2].x * aNormal.z;
+  normal.z -= dot(vec2(aTransform[2].x, aTracker.z), normal.xy);
+  vNormal = normalize(normal);
   vColor = aColor.rgb;
   if (aMaterial.z == ${FOREST_CANOPY_MATERIAL}.0 && uGroundDryness > 0.25 &&
       ${
@@ -1014,6 +1021,7 @@ export class MapRenderer {
               pose[axis + 4] * vertices[i + 1] +
               pose[axis + 8] * vertices[i + 2] +
               pose[axis + 12] +
+              (axis < 2 ? (part.mesh.trackerAxes?.[i + axis] ?? 0) : 0) +
               (axis === 1 ? offsetAt(i) : 0);
             min[axis] = Math.min(min[axis], value);
             max[axis] = Math.max(max[axis], value);
@@ -1396,7 +1404,8 @@ export class MapRenderer {
       const count = mesh.positions.length / 3;
       const finishes = mesh.finishes;
       const colorSize = finishes ? 4 : 3;
-      const stride = 6 + colorSize;
+      const axes = mesh.trackerAxes;
+      const stride = 6 + colorSize + (axes ? 3 : 0);
       const data = new Float32Array(count * stride);
       for (let vertex = 0; vertex < count; vertex++) {
         const offset = vertex * 3;
@@ -1405,6 +1414,8 @@ export class MapRenderer {
         data.set(mesh.normals.subarray(offset, offset + 3), start + 3);
         data.set(mesh.colors.subarray(offset, offset + 3), start + 6);
         if (finishes) data[start + 9] = finishes[vertex];
+        if (axes)
+          data.set(axes.subarray(offset, offset + 3), start + 6 + colorSize);
       }
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
@@ -1419,6 +1430,17 @@ export class MapRenderer {
           false,
           stride * 4,
           attribute * 12,
+        );
+      }
+      if (axes) {
+        gl.enableVertexAttribArray(9);
+        gl.vertexAttribPointer(
+          9,
+          3,
+          gl.FLOAT,
+          false,
+          stride * 4,
+          (6 + colorSize) * 4,
         );
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, instances);
@@ -1730,6 +1752,7 @@ export class MapRenderer {
     pose[1] = s;
     pose[4] = -s;
     pose[5] = c;
+    pose[8] = part.trackerSkew ?? 0;
     pose[10] = scale;
     pose[15] = 1;
     pose[12] = instance.position[0] + (part.position?.[0] ?? 0) + shiftX;

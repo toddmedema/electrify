@@ -3167,7 +3167,12 @@ test.each(["plains", "hills", "mountain"] as const)(
         .find((i) => i.id.startsWith("structure:"))!.model;
     const fixed = plant(false);
     const moving = plant(true);
-    expect(moving.parts.filter((p) => p.motion === "tracker")).toHaveLength(3);
+    const trackers = moving.parts.filter((p) => p.motion === "tracker");
+    const axes = trackers[0].mesh.trackerAxes;
+    const rows = axes
+      ? new Set(axes.filter((_, i) => i % 3 === 0)).size
+      : trackers.length;
+    expect(rows).toBe(3);
     expect(fixed.parts.some((p) => p.motion === "tracker")).toBe(false);
     expect(moving.terminals).toEqual(fixed.terminals);
     expect(plant(true, 1).parts.some((p) => p.motion === "tracker")).toBe(
@@ -3182,11 +3187,10 @@ test.each(["plains", "hills", "mountain"] as const)(
       (_, i) =>
         i % 3 === 0 &&
         PALETTE.solar.every((c, j) => Math.abs(c - colors[i + j]) < 1e-5) &&
-        normals[i + 1] > 0.45,
+        normals[i + 1] > 0.1,
     );
     expect(glass).toBeGreaterThanOrEqual(0);
-    expect(normals[glass + 1]).toBeCloseTo(0.5);
-    expect(Math.abs(normals[glass])).toBeGreaterThan(0.8);
+    expect(-normals[glass] / normals[glass + 1]).toBeCloseTo(Math.sqrt(3));
     expect(plant(true)).toBe(moving);
   },
 );
