@@ -1,4 +1,4 @@
-import type { MapInstance, Vec3 } from "./Types";
+import type { MapInstance, ModelPart, Vec3 } from "./Types";
 
 export const MOTION_CYCLE = Math.PI * 2;
 export const DEFAULT_FLOW_AMPLITUDE: Vec3 = [0, 0.018, 0];
@@ -7,6 +7,11 @@ interface Phase {
   value: number;
   active: boolean;
   present: boolean;
+}
+
+// Tracker poses come from the sky, even when decorative motion is disabled.
+export function usesMotionClock({ motion }: ModelPart): boolean {
+  return motion !== undefined && motion !== "tracker";
 }
 
 /** One clock for actual facility identities, independent of model/batch/speed. */
@@ -20,7 +25,7 @@ export class FacilityMotionClock {
       phase.present = false;
     }
     for (const instance of instances) {
-      if (!instance.model.parts.some((part) => part.motion)) continue;
+      if (!instance.model.parts.some(usesMotionClock)) continue;
       const key = instance.motionKey ?? instance.id;
       const phase = this.phases.get(key) ?? {
         value: 0,
