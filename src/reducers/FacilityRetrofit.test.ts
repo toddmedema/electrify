@@ -459,7 +459,7 @@ it("opens Kariba full at its inherited age and renews only equipment", () => {
   const game = cloneDeep(createGame({ scenarioId: 114, seed: 4242 }));
   const dam = game.facilities.find((f) => f.fuel === "Hydro")!;
   const design = dam.reservoirCapacityWh!;
-  expect(dam.reservoirWh! / design).toBeCloseTo(0.81, 8);
+  expect(currentTick(game)!.hydroReservoirCapacityWh / design).toBeCloseTo(0.81, 8);
   const cost = retrofitCost(dam, game)!;
   currentTick(game)!.cash = cost * 2;
   const paid = cloneDeep(
