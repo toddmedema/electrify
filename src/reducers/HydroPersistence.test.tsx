@@ -748,7 +748,9 @@ it("rejects impossible hydro ages, storage and turbine wear and resumes the same
   const saved = JSON.parse(JSON.stringify(serializeSave(game)));
   const index = game.facilities.findIndex((f) => f.fuel === "Hydro");
   const resumed = parseSave(saved)!.game;
+  expect(resumed.facilities[index].minuteOperational).toBeLessThan(0);
   for (const change of [
+    { minuteOperational: { toString: null } },
     { minuteOperational: game.date.minute + TICK_MINUTES },
     { annualOutputDegradation: 0 },
     { reservoirWh: game.facilities[index].reservoirCapacityWh },
