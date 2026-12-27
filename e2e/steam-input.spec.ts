@@ -1541,6 +1541,25 @@ test("controller opens Workshop and enters a multiplayer invite with Steam text 
   ).toBeVisible();
 });
 
+async function confirmFocused(page: Page, control: Locator) {
+  await expect(control).toBeFocused();
+  await input(page, "confirm");
+}
+
+async function confirmProject(page: Page, name: string) {
+  await confirmFocused(
+    page,
+    page.getByRole("button", { name: "Choose sites for " + name, exact: true }),
+  );
+  await confirmFocused(page, page.locator('[data-project-site="owned"]'));
+  await confirmFocused(
+    page,
+    page
+      .locator(".projectCandidateActions")
+      .getByRole("button", { name: "Cash" }),
+  );
+}
+
 test("controller builds the tutorial battery and reorders Coal", async ({
   page,
 }) => {
@@ -1555,28 +1574,20 @@ test("controller builds the tutorial battery and reorders Coal", async ({
   );
   await input(page, "confirm");
   const hud = page.locator(".tutorialHud");
-  const confirmFocused = async (control: Locator) => {
-    await expect(control).toBeFocused();
-    await input(page, "confirm");
-  };
   const capacity = page.getByRole("slider", { name: "Storage capacity" });
   await expect(capacity).toBeFocused();
   await expect(capacity).toHaveAttribute("aria-valuetext", "100MWh");
   await input(page, "right");
+  await confirmProject(page, "Battery");
   await confirmFocused(
-    page.getByRole("button", { name: "Choose sites for Battery" }),
-  );
-  await confirmFocused(page.locator('[data-project-site="owned"]'));
-  await confirmFocused(
-    page
-      .locator(".projectCandidateActions")
-      .getByRole("button", { name: "Cash" }),
-  );
-  await confirmFocused(
+    page,
     page.getByRole("button", { name: "Fleet", exact: true }),
   );
-  await confirmFocused(hud.getByRole("button", { name: "Next", exact: true }));
-  await confirmFocused(page.getByLabel("Reorder Coal"));
+  await confirmFocused(
+    page,
+    hud.getByRole("button", { name: "Next", exact: true }),
+  );
+  await confirmFocused(page, page.getByLabel("Reorder Coal"));
   await input(page, "up");
   await input(page, "confirm");
   await expect(hud).toContainText("Watch storage charge");
@@ -1758,6 +1769,21 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(advance).toBeFocused({ timeout: 45000 });
   await input(page, "confirm");
   await expect(hud).toContainText("Chapter 2: Generators");
+  if (!test.info().project.use.hasTouch) {
+    await confirmFocused(
+      page,
+      page.getByRole("button", { name: "Build", exact: true }),
+    );
+    await confirmProject(page, "Natural Gas Peaker");
+    await confirmFocused(
+      page,
+      page.getByRole("button", { name: "slow speed", exact: true }),
+    );
+    await expect(hud).toContainText("Build a second type of generator");
+    await input(page, "pause");
+    await confirmProject(page, "Solar");
+    await expect(advance).toBeVisible();
+  }
 });
 
 /** Burlington stands at the origin of the regional board, whatever the run's seed. */
