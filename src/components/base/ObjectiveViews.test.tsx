@@ -305,3 +305,38 @@ for (const view of ["live", "saved"] as const) {
     },
   );
 }
+
+it("draws a check only when a visible goal completes within the same run", () => {
+  const game = createGame({ scenarioId: 117, seed: 611 });
+  const [goal] = ObjectiveRules.gameObjectiveResults(game);
+  const verdict = jest.spyOn(ObjectiveRules, "gameObjectiveResults");
+  const panel = (run = game) => (
+    <ScenarioDetailsContent game={run} scenario={activeScenario(run)!} />
+  );
+  verdict.mockReturnValue([{ ...goal, status: "inProgress" }]);
+  const view = render(panel());
+  const goals = () => within(screen.getByRole("region", { name: "Goals" }));
+  expect(goals().queryByText("Met")).toBeNull();
+  verdict.mockReturnValue([{ ...goal, status: "completed" }]);
+  view.rerender(panel());
+  const met = goals().getByText("Met");
+  expect(met.closest("dt")).toHaveTextContent("Cover operating costs");
+  expect(
+    met.closest("dt")?.querySelector('svg[aria-hidden="true"]'),
+  ).toBeTruthy();
+  expect(met.closest("dt")).toHaveClass("goalJustMet");
+  expect(goals().getByText(/1885/)).toBeVisible();
+  view.rerender(panel());
+  expect(goals().getByText("Met")).toBe(met);
+  view.unmount();
+  const reopened = render(panel());
+  expect(goals().getByText("Met").closest("dt")).not.toHaveClass("goalJustMet");
+  for (const status of ["failed", "unverifiable", "pending"] as const) {
+    verdict.mockReturnValue([{ ...goal, status }]);
+    reopened.rerender(panel());
+    expect(goals().queryByText("Met")).toBeNull();
+  }
+  verdict.mockReturnValue([{ ...goal, status: "completed" }]);
+  reopened.rerender(panel(createGame({ scenarioId: 117, seed: 611 })));
+  expect(goals().getByText("Met").closest("dt")).not.toHaveClass("goalJustMet");
+});
