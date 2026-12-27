@@ -768,11 +768,11 @@ test("mobile map tools slide in and out and share the Build header", async ({
   const slides = await page.locator(".gameToolTray").evaluateHandle((tray) => {
     const offsets: { from: number; to: number }[] = [];
     const recorded = new WeakSet<Animation>();
-    const yOffset = (transform: unknown) => {
-      if (transform === "none") return 0;
-      return typeof transform === "string"
-        ? new DOMMatrix(transform).m42
-        : Number.NaN;
+    const yOffset = (translate: unknown) => {
+      if (translate === "none") return 0;
+      if (typeof translate !== "string") return Number.NaN;
+      const [, y = "0"] = translate.split(" ");
+      return Number.parseFloat(y);
     };
     const observer = new MutationObserver(() => {
       const wrapper = tray.querySelector("#tool-PROGRAMS")?.parentElement;
@@ -781,15 +781,15 @@ test("mobile map tools slide in and out and share the Build header", async ({
         .find(
           (animation) =>
             animation instanceof CSSTransition &&
-            animation.transitionProperty === "transform",
+            animation.transitionProperty === "translate",
         );
       if (!(slide?.effect instanceof KeyframeEffect) || recorded.has(slide))
         return;
       const [first, last] = slide.effect.getKeyframes();
       recorded.add(slide);
       offsets.push({
-        from: yOffset(first.transform),
-        to: yOffset(last.transform),
+        from: yOffset(first.translate),
+        to: yOffset(last.translate),
       });
     });
     observer.observe(tray, {
@@ -803,6 +803,7 @@ test("mobile map tools slide in and out and share the Build header", async ({
   const [entry] = await slides.jsonValue();
   expect(entry.from).toBeGreaterThan(0);
   expect(entry.to).toBe(0);
+  await expect(panel.locator("..")).toHaveCSS("translate", "none");
   await expect(panel.locator("..")).toHaveCSS("transform", "none");
   const programsHeader = panel.locator(":scope > header");
   const headerStyle = (header: Locator) =>
@@ -856,7 +857,7 @@ test("mobile map tools slide in and out and share the Build header", async ({
         .some(
           (animation) =>
             animation instanceof CSSTransition &&
-            animation.transitionProperty === "transform",
+            animation.transitionProperty === "translate",
         );
       if (!wrapper.inert || !sliding) return;
       observer.disconnect();
