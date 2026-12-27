@@ -3,7 +3,11 @@ import { GENERATORS } from "../data/Facilities";
 import { LOCATIONS } from "../Constants";
 import { CUSTOM_SCENARIO_ID, DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { getTimeFromTimeline } from "../helpers/DateTime";
-import { facilityAgeYears, facilityOutputFactor } from "../helpers/Financials";
+import {
+  facilityAgeYears,
+  facilityOutputFactor,
+  fleetFuelPrices,
+} from "../helpers/Financials";
 import { getPlayedScenarioIds } from "../LocalStorage";
 import { createGame, runSimulation } from "../testing/Simulator";
 import {
@@ -245,6 +249,21 @@ describe("a custom game", () => {
       facilities: large.facilities.map((g) => ({ ...g, yearsToBuildLeft: 1 })),
     };
     expect(getEffectiveFuelPrices(pending.date, pending)).toEqual(base);
+    const proposal = (game: typeof large) => {
+      const generator = GENERATORS(game, 150e6, [], []).find(
+        (g) => g.fuel === "Biomass",
+      )!;
+      const fuel = fleetFuelPrices(
+        game.date,
+        game.seed,
+        game.location,
+        game.facilities,
+        generator,
+      );
+      return { price: fuel.Biomass, lcWh: generator.lcWh };
+    };
+    expect(proposal(pending)).toEqual(proposal(large));
+    expect(proposal(pending).price).toBeGreaterThan(proposal(small).price);
     const emptyQuote = GENERATORS(
       { ...small, facilities: [] },
       150e6,

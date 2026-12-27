@@ -13,7 +13,11 @@ import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../../testing/Simulator";
 import { SCENARIOS } from "../../data/Scenarios";
 import { STANDARD_GAS_DESIGN_MIN_TEMP_C } from "../../data/Hazards";
-import { formatMoneyConcise, formatPercent } from "../../helpers/Format";
+import {
+  formatMoneyConcise,
+  formatMoneyStable,
+  formatPercent,
+} from "../../helpers/Format";
 import { getSolarOutputFactor } from "../../helpers/Energy";
 import { getTerrainWindOutputFactor } from "../../helpers/TerrainModifiers";
 import {
@@ -126,6 +130,24 @@ function showDetails(
       rerender(details(next, facility, onRetrofit, props)),
   };
 }
+
+it("shows the delivered biomass price separately from its base price history", () => {
+  const game = createGame({ scenarioId: 116, seed: 818 });
+  const plant = game.facilities.find((f) => f.fuel === "Biomass")!;
+  const delivered = currentTick(game)!.Biomass;
+  const view = showDetails(game, plant);
+  const economics = screen.getByRole("region", { name: "Economics" });
+  expect(economics).toHaveTextContent(
+    `Delivered biomass price${formatMoneyStable(delivered)}/MMBtu`,
+  );
+  view.rerender({ ...game, date: { ...game.date, monthsElapsed: 1 } });
+  expect(economics).toHaveTextContent("Biomass base price, 2mo");
+  expect(
+    within(economics).getByLabelText(
+      /Biomass base price over the last 2 months/,
+    ),
+  ).toBeInTheDocument();
+});
 
 function outage(
   game: GameType,
