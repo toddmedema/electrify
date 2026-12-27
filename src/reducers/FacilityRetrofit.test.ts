@@ -232,7 +232,7 @@ it("reopens pending work before the price index has loaded, as Continue does", (
 
 it("rejects a stale price or insufficient cash and restores age-related output at exact cash", () => {
   const game = cloneDeep(createGame({ scenarioId: 108, seed: 4242 }));
-  const plant = game.facilities.find((f) => f.annualOutputDegradation)!;
+  const plant = game.facilities.find((f) => f.fuel === "Sun")!;
   plant.minuteOperational = game.date.minute - year * plant.lifespanYears;
   const cost = retrofitCost(plant, game)!;
   const request = { facilityId: plant.id, quotedCost: cost };
@@ -425,4 +425,54 @@ it("bypasses mandatory water that cannot pass a derated dam turbine", () => {
         after.hydroLastBypassWh!,
     ),
   );
+});
+
+it.each([
+  [1, 0.999, 0.995],
+  [50, 0.951205628197, 0.75],
+])(
+  "ages the turbine and spills displaced water at year %i",
+  (age, power, storage) => {
+    const game = cloneDeep(createGame({ scenarioId: 108, seed: 4242 }));
+    const dam = game.facilities.find((f) => f.fuel === "Hydro")!;
+    dam.minuteOperational = game.date.minute + TICK_MINUTES - age * year;
+    const design = dam.reservoirCapacityWh!;
+    dam.reservoirWh = design;
+    dam.currentW = dam.peakW;
+    dam.hydroMeanMonthlyInflowWh = design * 10;
+    tickState(game);
+    const now = currentTick(game)!;
+    expect(now.hydroMandatedReleaseW / dam.peakW).toBeCloseTo(power, 10);
+    expect(now.hydroReservoirCapacityWh / design).toBeCloseTo(storage, 10);
+    expect(now.hydroSpillWh).toBeCloseTo(
+      design + dam.hydroLastInflowWh! - design * storage,
+    );
+    expect(
+      dam.reservoirWh! +
+        dam.hydroLastBypassWh! +
+        (dam.currentW / TICKS_PER_HOUR) * GAME_TO_REAL_YEARS,
+    ).toBeCloseTo(design * storage);
+  },
+);
+
+it("opens Kariba full at its inherited age and renews only equipment", () => {
+  const game = cloneDeep(createGame({ scenarioId: 114, seed: 4242 }));
+  const dam = game.facilities.find((f) => f.fuel === "Hydro")!;
+  const design = dam.reservoirCapacityWh!;
+  expect(dam.reservoirWh! / design).toBeCloseTo(0.81, 8);
+  const cost = retrofitCost(dam, game)!;
+  currentTick(game)!.cash = cost * 2;
+  const paid = cloneDeep(
+    reducer(game, renewFacility({ facilityId: dam.id, quotedCost: cost })),
+  );
+  paid.date = getDateFromMinute(
+    game.date.minute + MINUTES_PER_MONTH,
+    game.startingYear,
+  );
+  completeRetrofits(paid);
+  const renewed = paid.facilities.find((f) => f.id === dam.id)!;
+  expect(renewed.renewal).toBeDefined();
+  expect(facilityOutputFactor(renewed, paid.date.minute)).toBe(1);
+  expect(renewed.minuteOperational).toBe(dam.minuteOperational);
+  expect(renewed.reservoirWh).toBe(dam.reservoirWh);
 });
