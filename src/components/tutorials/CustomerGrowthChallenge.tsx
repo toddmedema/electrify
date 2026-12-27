@@ -27,7 +27,10 @@ function CustomerGrowthChallenge({
       <TutorialPrompt
         text={`Customers now ${customerCount.format(currentCustomers)}. Reach ${customerCount.format(target)} (+${customersAdded(target - startingCustomers)}) in six months.`}
       />
-      <TutorialPrompt text="Finish with a profitable last month and no blackouts." />
+      <TutorialPrompt
+        text="Finish with a profitable last month and no blackouts."
+        controllerText="Select 12× to run the clock. Finish with a profitable last month and no blackouts."
+      />
     </>
   );
 }

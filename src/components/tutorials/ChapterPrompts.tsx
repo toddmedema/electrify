@@ -134,7 +134,12 @@ export const chapterPrompts: Record<
     content: (
       <TutorialPrompt
         text="The clock starts at midnight. Select 1× or press 1 to see demand rise as the city wakes up."
-        controllerText="Select the highlighted 1× speed to start the clock and see demand rise as the city wakes up."
+        controllerText={
+          <>
+            Press <TutorialBinding action="confirm" fallback="Select" /> on 1×
+            to start the clock. Watch demand rise as the city wakes up.
+          </>
+        }
       />
     ),
   },
@@ -145,7 +150,13 @@ export const chapterPrompts: Record<
     content: (
       <TutorialPrompt
         text="Solar output rises after sunrise. You can pause with the pause button or Space. At noon the clock pauses. Select Next when you’re ready."
-        controllerText="Solar output rises after sunrise. You can move to Pause to stop the clock. At noon it pauses on its own. Select Next when you’re ready."
+        controllerText={
+          <>
+            Solar output rises after sunrise. Press{" "}
+            <TutorialBinding action="pause" fallback="Pause" /> to pause or
+            resume. The clock stops at noon. Select Next when you’re ready.
+          </>
+        }
       />
     ),
   },
@@ -223,9 +234,15 @@ export const chapterPrompts: Record<
   },
   "generators.diversify": {
     hideUi: ["balance"],
+    controllerFocusTarget: `${BUILD_DOCK}, ${projectTarget(
+      ':is([aria-label="Choose sites for Solar"], [aria-label="Select site for Solar"])',
+    )}`,
     action: "Build a second type of generator",
     content: (
-      <TutorialPrompt text="Order 50 MW of Solar on the marked site. It generates in daylight without fuel. In practice you can choose any technology, size, or available site." />
+      <TutorialPrompt
+        text="Order 50 MW of Solar on the marked site. It generates in daylight without fuel. In practice you can choose any technology, size, or available site."
+        controllerText="Select 50 MW of Solar, then the marked site. Choose Cash or Loan. Solar generates in daylight without fuel."
+      />
     ),
   },
   "finances.openInsights": {
@@ -314,6 +331,7 @@ export const chapterPrompts: Record<
     ),
   },
   "pricing.growCustomers": {
+    controllerFocusTarget: FAST_CLOCK,
     action: "Grow customers 5% while staying profitable",
     content: <CustomerGrowthChallenge />,
     reviewText:
@@ -348,7 +366,7 @@ export const chapterPrompts: Record<
       content: (
         <TutorialPrompt
           text="Power is how much a plant can supply at once. Set it to 50 MW."
-          controllerText="Select Generators in the left bar to open its size slider. Move left or right to set it to 50 MW."
+          controllerText="Move left or right on the Generators slider to set it to 50 MW."
         />
       ),
     },
