@@ -235,7 +235,8 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
       ...line("spain-portugal-upgrade", 31, 24),
       ...dispatch([1, 2, 7], 11),
       { month: 47, type: "toggle", facilityId: 1 },
-      ...programs(44),
+      // Cut peak demand before the last dry summer drains the smaller reservoir.
+      ...programs(40),
     ],
   },
   110: {
