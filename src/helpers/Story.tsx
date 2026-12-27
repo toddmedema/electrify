@@ -9,7 +9,11 @@ import {
 import { WEATHER_DEPENDENT_FUELS } from "../Constants";
 import { summarizeHistory } from "./DateTime";
 import { hasWinterization } from "./Winterization";
-import { facilityAgeYears } from "./Financials";
+import {
+  facilityAgeYears,
+  facilityOutputFactor,
+  usableStorageWh,
+} from "./Financials";
 
 /**
  * The share of rated output that active story effects leave a facility: its fuel's derate times
@@ -79,6 +83,8 @@ export function buildStorySnapshot(
       fuel: generatorFuel,
       ageYears: facilityAgeYears(facility, currentMinute),
       peakW: facility.peakW,
+      effectivePeakW:
+        facility.peakW * facilityOutputFactor(facility, currentMinute),
       operational: facility.yearsToBuildLeft <= 0 && !facility.paused,
       ...(facility.yearsToBuildLeft <= 0 && facility.paused
         ? { paused: true }
@@ -97,10 +103,10 @@ export function buildStorySnapshot(
       return;
     }
     if (isStorage(facility)) {
-      storagePeakW += facility.peakW;
-      storagePeakWh += facility.peakWh;
+      storagePeakW += fleet[index].effectivePeakW;
+      storagePeakWh += usableStorageWh(facility, currentMinute);
     } else if (!WEATHER_DEPENDENT_FUELS.includes(facility.fuel)) {
-      firmPeakW += facility.peakW;
+      firmPeakW += fleet[index].effectivePeakW;
     }
   });
   const expenses =

@@ -809,7 +809,18 @@ describe("SaveGame", () => {
             ...save,
             game: {
               ...save.game,
-              facilities: [{ ...save.game.facilities[0], ...patch }],
+              facilities: [
+                {
+                  ...save.game.facilities[0],
+                  annualOutputDegradation:
+                    patch.fuel === "Sun"
+                      ? 0.005
+                      : patch.fuel === "Natural Gas"
+                        ? 0.002
+                        : undefined,
+                  ...patch,
+                },
+              ],
             },
           }),
         ),

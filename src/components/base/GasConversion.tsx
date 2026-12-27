@@ -1,3 +1,4 @@
+import { effectiveHeatRate } from "../../helpers/Financials";
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
 import * as React from "react";
@@ -77,7 +78,7 @@ export default function GasConversion(props: {
               {
                 concept: "fuel",
                 label: "Fuel use",
-                value: `${formatNumber((facility.btuPerWh ?? 0) * 1000)} → ${formatNumber((quote.target.btuPerWh ?? 0) * 1000)} Btu/kWh`,
+                value: `${formatNumber(effectiveHeatRate(facility, game.date.minute) * 1000)} → ${formatNumber(effectiveHeatRate(facility, game.date.minute, quote.target.btuPerWh) * 1000)} Btu/kWh`,
               },
               {
                 concept: "time",

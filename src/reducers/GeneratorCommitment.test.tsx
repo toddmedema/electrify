@@ -1,3 +1,4 @@
+import { facilityOutputFactor } from "../helpers/Financials";
 import { TICK_MINUTES } from "../Constants";
 import {
   prepareGeneratorCommitment,
@@ -49,7 +50,9 @@ describe("minimum stable generator dispatch", () => {
 
     expect(coal.committed).toBe(true);
     expect(coal.currentW).toBeCloseTo(
-      coal.peakW * (coal.minimumStableOutput || 0),
+      coal.peakW *
+        facilityOutputFactor(coal, state.date.minute) *
+        (coal.minimumStableOutput || 0),
       5,
     );
     expect(

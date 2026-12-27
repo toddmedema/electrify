@@ -5,6 +5,7 @@ import {
 } from "../helpers/UtilityMarket";
 import {
   facilityMaintenanceCost,
+  effectiveHeatRate,
   getPaymentInterest,
 } from "../helpers/Financials";
 import { getCostTableIndex, getInflationIndex } from "../data/Economy";
@@ -153,7 +154,7 @@ export function settleOperatingAccounts(
         // Burned for delivered output only: a paused plant still winding down internally sells
         // nothing, so it buys no fuel and emits nothing, like its variable O&M above.
         const fuelBtu =
-          ((deliveredW * (g.btuPerWh || 0)) / ticksPerHour) *
+          ((deliveredW * effectiveHeatRate(g, now.minute)) / ticksPerHour) *
           GAME_TO_REAL_YEARS; // Output-dependent #'s converted to real months, since we don't simulate every day
         // Hydro and geothermal carry a zero-emission FUELS entry so carbon accounting can name
         // them, but they do not buy a fuel and therefore have no entry in the price table. In

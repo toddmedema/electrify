@@ -181,15 +181,18 @@ function openNextMonth(
   logFuelPriceMoves(state, storyPriceFuels);
   logFuelCrossovers(state);
   // Advised once per plant: a paused-and-resumed plant is the player's informed choice
-  generatorsAboveDemandFloor(state.facilities, state.monthlyHistory[0]).forEach(
-    (generator) =>
-      logGameEvent(state, "WORLD_EVENT", mothballAdvice(generator), {
-        title: "Plant running above demand",
-        concept: "fuel",
-        importance: "NOTABLE",
-        actionTarget: { card: "FACILITIES", view: "FLEET" },
-        reportedKey: `above-demand-floor:${generator.id}`,
-      }),
+  generatorsAboveDemandFloor(
+    state.facilities,
+    state.monthlyHistory[0],
+    state.date.minute,
+  ).forEach((generator) =>
+    logGameEvent(state, "WORLD_EVENT", mothballAdvice(generator), {
+      title: "Plant running above demand",
+      concept: "fuel",
+      importance: "NOTABLE",
+      actionTarget: { card: "FACILITIES", view: "FLEET" },
+      reportedKey: `above-demand-floor:${generator.id}`,
+    }),
   );
 
   // Pre-roll compensates for temperature and demand jumps at the start of the month.

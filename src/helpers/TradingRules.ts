@@ -1,3 +1,4 @@
+import { effectiveHeatRate } from "./Financials";
 import {
   BUYING_RULES,
   BuyingRuleType,
@@ -28,10 +29,8 @@ export function isSellingRule(value: unknown): value is SellingRuleType {
 
 /** Added operating cost only; fixed O&M, construction and already-paid starts are sunk. */
 export function incrementalGenerationCostPerMWh(
-  generator: Pick<
-    GeneratorOperatingType,
-    "fuel" | "btuPerWh" | "variableOperatingCostPerMWh"
-  >,
+  generator: GeneratorOperatingType,
+  minute: number,
   prices: FuelPricesType,
   carbonFee: number,
   operatingEscalation: number,
@@ -41,7 +40,7 @@ export function incrementalGenerationCostPerMWh(
     (generator.variableOperatingCostPerMWh || 0) *
       operatingEscalation *
       operatingMultiplier +
-    (generator.btuPerWh || 0) *
+    effectiveHeatRate(generator, minute) *
       ((prices[generator.fuel] || 0) +
         feeableKgCO2ePerBtu(generator.fuel) * carbonFee * 1e6)
   );

@@ -372,6 +372,7 @@ function retainedStorageSave() {
       id: 100 + index,
       currentW: 0,
       currentWh: index === 1 ? 0 : quote.peakWh / 2,
+      minuteOperational: index === 1 ? undefined : 0,
       yearsToBuildLeft: index === 1 ? quote.yearsToBuild / 2 : 0,
       paused: index === 1,
       minuteCreated: 0,

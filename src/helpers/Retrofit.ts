@@ -1,4 +1,4 @@
-import { storagePowerW } from "../data/FacilityCapacity";
+import { storageTechnology } from "../data/FacilityCapacity";
 import {
   FacilityOperatingType,
   FuelNameType,
@@ -39,19 +39,11 @@ const FULL_LIFE_SHARE: Record<FuelNameType, number> = {
 
 function fullLifeShare(facility: FacilityOperatingType) {
   if (isStorage(facility)) {
-    // Inherited sites may have a different duration. Use duration as a fallback for local labels.
-    if (
-      facility.name === "Pumped Hydro" ||
-      facility.peakW === storagePowerW("Pumped Hydro", facility.peakWh)
-    )
-      return FULL_LIFE_SHARE.Hydro;
+    const technology = storageTechnology(facility);
+    if (technology === "Pumped Hydro") return FULL_LIFE_SHARE.Hydro;
     // Form Energy's installed cost includes discounted repowering (NY study, Table B1).
     // Estimate one 65% refit at year 20 discounted at 5%: 0.65 / (1 + 0.65 / 1.05^20).
-    if (
-      facility.name === "Iron-Air Battery" ||
-      facility.peakW === storagePowerW("Iron-Air Battery", facility.peakWh)
-    )
-      return 0.52;
+    if (technology === "Iron-Air Battery") return 0.52;
     // Packs account for 56% of four-hour installed cost. Allow for fitting and
     // commissioning of new lithium-ion packs.
     // https://docs.nlr.gov/docs/fy21osti/78882.pdf#page=83

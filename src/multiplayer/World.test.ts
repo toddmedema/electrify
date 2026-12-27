@@ -1197,6 +1197,7 @@ test("co-op forecasts charge storage from surplus like any grid", () => {
   ).toBeUndefined();
   const battery = world.grids[0].facilities.at(-1)!;
   battery.yearsToBuildLeft = 0;
+  battery.minuteOperational = world.grids[0].date.minute;
   battery.currentWh = 0;
   // A trading rule change reforecasts the rest of the month as a simulated pass.
   for (const rule of ["SURPLUS", "PROFITABLE"])
@@ -1319,6 +1320,7 @@ test("a shared tick imports paid charging energy after customer service and resu
   customerGenerator.minimumStableOutput = 0;
   const battery = buyer.facilities.at(-1)!;
   battery.yearsToBuildLeft = 0;
+  battery.minuteOperational = buyer.date.minute;
   battery.currentWh = 0;
   buyer.facilities = [customerGenerator, battery];
   const seller = world.grids[0];
@@ -1421,6 +1423,7 @@ test("co-op keeps ordinary retrofit and renewal settlements separate across a re
   const wind = grid.facilities.find((f) => f.fuel === "Wind")!;
   const gas = grid.facilities.find((f) => f.fuel === "Natural Gas")!;
   wind.minuteOperational = -20 * 12 * MINUTES_PER_MONTH;
+  wind.annualOutputDegradation = 0.005;
   const quotedCost = retrofitCost(wind, grid)!;
   const before = currentTick(grid)!;
   expect(
@@ -1467,6 +1470,7 @@ test.each([false, true])(
       command(world, player, { kind: "speed", speed: "NORMAL" });
     const wind = world.grids[0].facilities.find((f) => f.fuel === "Wind")!;
     wind.minuteOperational = -20 * 12 * MINUTES_PER_MONTH;
+    wind.annualOutputDegradation = 0.005;
     const quotedCost = retrofitCost(wind, world.grids[0])!;
     if (advance) stepWorld(world);
     const before = currentTick(world.grids[0])!;

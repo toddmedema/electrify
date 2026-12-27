@@ -620,7 +620,7 @@ for (const theme of ["dark"] as const) {
       animations: "disabled",
     });
     const emissions = card.getByRole("row", {
-      name: /Direct emissions.*1,180kg\/MWh/,
+      name: /Lifetime average direct emissions.*1,210kg\/MWh/,
     });
     await emissions.scrollIntoViewIfNeeded();
     await expect(emissions).toBeInViewport();

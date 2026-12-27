@@ -71,6 +71,7 @@ export function modExampleRoute(id: ModExampleId): Partial<SimOptionsType> {
     case "two-dry-years":
       return {
         initialBuild: { name: "Oil", peakW: 200e6, financed: true },
+        initialPrograms: { efficiency: "On" },
         dollarsPerkWh: 0.1,
         scheduledActions: [3, 1, 2].map((facilityId) => ({
           type: "reprioritize",

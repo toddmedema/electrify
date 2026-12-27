@@ -103,19 +103,21 @@ describe("story snapshots", () => {
     wind.fuel = "Wind";
     wind.peakW = 50;
     wind.minuteOperational = 0;
-    const storage = cloneDeep(coal);
+    const storage = createGame({ scenarioId: 108 }).facilities.find(
+      (f) => f.name === "Battery",
+    )!;
     storage.id = coal.id + 2;
-    storage.name = "Battery";
     storage.peakW = 25;
     storage.peakWh = 100;
     storage.minuteOperational = 0;
+    coal.minuteOperational = 0;
     game.facilities = [coal, wind, storage];
 
     const currentMinute = 2 * 12 * MINUTES_PER_MONTH;
     const snapshot = buildStorySnapshot([], game.facilities, currentMinute);
-    expect(snapshot.firmPeakW).toEqual(coal.peakW);
+    expect(snapshot.firmPeakW).toBeCloseTo(coal.peakW * 0.996004);
     expect(snapshot.storagePeakW).toEqual(25);
-    expect(snapshot.storagePeakWh).toEqual(100);
+    expect(snapshot.storagePeakWh).toBeCloseTo(97.0225, 4);
     expect(
       snapshot.facilities.find((facility) => facility.id === coal.id),
     ).toMatchObject({ fuel: "Coal", operational: true });

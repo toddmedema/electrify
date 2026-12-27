@@ -130,8 +130,8 @@ The EIA AEO2025 reference designs also update:
   factor, and 40-year life.
 
 Battery storage is now a four-hour device (`peakW = peakWh / 4`), the representative utility-scale
-duration used by both NREL and EIA. It has a 20-year / 7,300-cycle life, an 18-month reference lead
-time, and $10/kWh-year O&M including augmentation for degradation. Round-trip efficiency remains
+duration used by both NREL and EIA. It has a 20-year accounting life, an 18-month reference lead
+time and $4/kWh-year maintenance before inflation and difficulty adjustments. Round-trip efficiency remains
 85%.
 
 Iron-Air Battery adds **100-hour multi-day storage from 2030**. Form Energy calls its chemistry
@@ -235,31 +235,33 @@ overhauls.
 
 ## Operating age and performance degradation
 
-The simulation now distinguishes three aging effects that were previously easy to conflate:
+Equipment age starts at commissioning, including any inherited years. A completed retrofit
+resets wear. The accounting lifetime still governs depreciation, and equipment keeps operating
+past that date. Expansion increases nameplate size at the existing equipment age. Neither
+expansion nor renewal adds stored energy. The rates below compound continuously with fractional
+game years and represent modeling assumptions.
 
-1. **Asset age and value.** Every operating facility has a commissioning minute and an economic
-   design life. Age already reduced resale value linearly; scenario authors can now set
-   `initialAgeYears` for inherited fleets, and the facility detail panel shows age against design
-   life. Reaching design life does not automatically close a plant.
-2. **Renewable output.** Solar output compounds down by 0.5% per operating year. Onshore wind uses
-   0.5% for pre-2008 vintages and 0.2% for newer vintages, rounded from the 0.53% and 0.17% annual
-   performance declines measured across 917 U.S. plants. Offshore wind remains unchanged because
-   the evidence is less settled and its model already applies an explicit availability/loss factor.
-3. **Battery use.** Battery capacity remains constant. Its existing $10/kWh-year O&M assumption
-   includes augmentation for roughly 1.5% annual capacity loss, so reducing usable capacity as well
-   would charge for degradation twice. The facility panel instead reports equivalent full cycles
-   as cumulative discharged energy divided by original energy capacity, against the existing
-   7,300-cycle design-life assumption.
+| Equipment                                       | Annual change                  | Rationale                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Coal, oil, biomass and all gas cycles           | −0.2% maximum MW, +0.2% Btu/Wh | [GE turbine performance](https://www.gevernova.com/content/dam/gepower-new/global/en_US/downloads/gas-new-site/resources/reference/ger-3695e-ge-aero-gas-turbine-design-op-features.pdf) motivates the two effects. The common rates are game assumptions across technologies. |
+| Solar and onshore wind commissioned before 2008 | −0.5% maximum MW               | Solar uses the NREL ATB moderate case at all vintages. [Berkeley Lab](https://emp.lbl.gov/publications/how-does-wind-project-performance) measured faster decline in older U.S. wind farms.                                                                                    |
+| Modern onshore, offshore and airborne wind      | −0.2% maximum MW               | Rounded modern onshore rate, extrapolated to offshore and airborne equipment.                                                                                                                                                                                                  |
+| Conventional and enhanced geothermal            | −0.5% maximum MW               | A proxy for machinery wear and [well performance](https://www.energy.gov/hgeo/geothermal/geothermal-faqs). Renewal includes well rehabilitation.                                                                                                                               |
+| Conventional and pumped hydro                   | −0.1% turbine MW               | Pumped hydro keeps its full energy capacity. Sediment affects only conventional reservoirs and remains after turbine renewal.                                                                                                                                                  |
+| Lithium batteries                               | −1.5% usable MWh               | Calendar proxy for one full cycle a day. Power stays constant.                                                                                                                                                                                                                 |
+| Nuclear and iron-air                            | No additional wear             | Nuclear maintenance and iron-air repowering remain in existing costs.                                                                                                                                                                                                          |
 
-At 0.5% annual degradation, solar retains `0.995^20 = 90.5%` of its original output after 20
-years—about a 9.5% loss, not 20%. Weather and curtailment still vary actual production around that
-aged maximum. The build screen's lifetime cost integrates the same compounding output curve. Fixed
-annual O&M does not fall with output but escalates with inflation from purchase; Oil variable O&M, fuel, and carbon costs scale only with energy actually
-produced.
+[EIA AEO2025, case 19, Table 19-2](https://www.eia.gov/analysis/studies/powerplants/capitalcost/pdf/capital_cost_AEO2025.pdf#page=160)
+splits $6 million in annual fixed costs for 600 MWh into $2.4 million for maintenance and
+$3.6 million for augmentation. Modeling fade explicitly removes the latter $6/kWh-year.
+After 20 years, a 100 MWh installation holds about 74 MWh. Charge above the shrinking ceiling
+counts as storage loss. Lifetime cycles divide cumulative discharge by rated energy and have
+no additional effect on wear.
 
-Scenario starting ages are deliberately authored rather than inferred from technology or scenario
-year. The narrative scenarios now begin with mixed-age inherited fleets; tutorials keep new assets
-so their introductory economics and controls remain predictable.
+After 40 years, a thermal unit retains 92.3% of its original MW and burns 8.3% more fuel per MWh.
+Lifetime costs integrate output and fuel use separately. Fuel use scales with the product of
+remaining MW and heat rate. Carbon fees weight each year's fuel consumption, variable upkeep
+follows delivered energy, and fixed costs continue through the accounting lifetime.
 
 The facility panel now reports equivalent operating hours for generators. It also reports
 equivalent starts for both gas plants, Coal, Nuclear, Biomass, Geothermal, and Enhanced Geothermal.

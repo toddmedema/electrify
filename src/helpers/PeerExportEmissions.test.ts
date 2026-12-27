@@ -1,4 +1,4 @@
-import { FUELS } from "../Constants";
+import { DAYS_PER_YEAR, FUELS } from "../Constants";
 import { STORAGE } from "../data/Facilities";
 import { createGame } from "../testing/Simulator";
 import { isStorage } from "../Types";
@@ -15,6 +15,7 @@ const gas: GeneratorOperatingType = {
   ...template,
   fuel: "Natural Gas",
   currentW: 50,
+  minuteOperational: 0,
   btuPerWh: 7,
   paused: false,
 };
@@ -38,7 +39,7 @@ it("weights actual native output and treats storage discharge as zero-emission s
   };
   const paused = { ...gas, currentW: 1000, paused: true };
   expect(
-    pooledPeerExportEmissions(40, 40, 100, [gas, wind, storage, paused], []),
+    pooledPeerExportEmissions(40, 40, 100, [gas, wind, storage, paused], [], 0),
   ).toBeCloseTo(gasIntensity * 0.5);
 });
 
@@ -53,17 +54,32 @@ it("uses only exported incremental headroom in dispatch order", () => {
         { generator: wind, watts: 20 },
         { generator: gas, watts: 1000 },
       ],
+      0,
     ),
   ).toBeCloseTo(gasIntensity * 0.65);
 });
 
 it("handles incremental exports with no native supply", () => {
   expect(
-    pooledPeerExportEmissions(20, 0, 0, [], [{ generator: gas, watts: 50 }]),
+    pooledPeerExportEmissions(20, 0, 0, [], [{ generator: gas, watts: 50 }], 0),
   ).toBe(gasIntensity);
 });
 
 it("reports no intensity without an export", () => {
-  expect(pooledPeerExportEmissions(0, 0, 0, [], [])).toBe(0);
-  expect(pooledPeerExportEmissions(0, 40, 80, [gas, wind], [])).toBe(0);
+  expect(pooledPeerExportEmissions(0, 0, 0, [], [], 0)).toBe(0);
+  expect(pooledPeerExportEmissions(0, 40, 80, [gas, wind], [], 0)).toBe(0);
+});
+
+it("uses worn heat rate for both pooled surplus and marginal exports", () => {
+  const minute = 40 * DAYS_PER_YEAR * 1440;
+  expect(
+    pooledPeerExportEmissions(
+      100,
+      50,
+      50,
+      [gas],
+      [{ generator: gas, watts: 50 }],
+      minute,
+    ) / gasIntensity,
+  ).toBeCloseTo(1.0832, 4);
 });

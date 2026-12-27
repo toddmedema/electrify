@@ -1,3 +1,7 @@
+import {
+  usableStorageWh,
+  facilityOutputFactor,
+} from "../../helpers/Financials";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { IconButton, Typography } from "@mui/material";
@@ -117,8 +121,11 @@ export default function TileWorkspaceSurface({
     )
       ? operatingFacility.facility.currentW
       : 0;
-  const outputFraction =
-    facility && facility.peakW > 0 ? outputW / facility.peakW : 0;
+  const effectivePeakW = operatingFacility
+    ? operatingFacility.facility.peakW *
+      facilityOutputFactor(operatingFacility.facility, operatingFacility.minute)
+    : 0;
+  const outputFraction = effectivePeakW > 0 ? outputW / effectivePeakW : 0;
   const titleId = React.useId();
   const surface = React.useRef<HTMLElement>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
@@ -260,7 +267,7 @@ export default function TileWorkspaceSurface({
         {facility && status && (
           <div className="tileWorkspaceFacilityReadout">
             <span className="tileFacilityOutput">
-              {formatWattsOfPeak(outputW, facility.peakW)}
+              {formatWattsOfPeak(outputW, effectivePeakW)}
               {!storage &&
                 ` · ${formatPercent(Math.min(1, Math.abs(outputFraction)))}`}
             </span>
@@ -270,7 +277,10 @@ export default function TileWorkspaceSurface({
               <>
                 {" · "}
                 <span>
-                  {formatWattHoursOfPeak(storage.currentWh, storage.peakWh)}{" "}
+                  {formatWattHoursOfPeak(
+                    storage.currentWh,
+                    usableStorageWh(storage, operatingFacility.minute),
+                  )}{" "}
                   stored
                 </span>
               </>

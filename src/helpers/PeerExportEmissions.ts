@@ -1,3 +1,4 @@
+import { effectiveHeatRate } from "./Financials";
 import { FUELS } from "../Constants";
 import { isStorage } from "../Types";
 import type { FacilityOperatingType, GeneratorOperatingType } from "../Types";
@@ -9,9 +10,10 @@ export function pooledPeerExportEmissions(
   nativeSupplyW: number,
   facilities: readonly FacilityOperatingType[],
   headroom: readonly { generator: GeneratorOperatingType; watts: number }[],
+  minute: number,
 ): number {
   const intensity = (generator: GeneratorOperatingType) =>
-    (generator.btuPerWh || 0) *
+    effectiveHeatRate(generator, minute) *
     (FUELS[generator.fuel]?.kgCO2ePerBtu || 0) *
     1e6;
   const surplusW = Math.min(exportedW, availableSurplusW);

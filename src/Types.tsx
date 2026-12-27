@@ -752,6 +752,7 @@ export type FacilityShoppingType =
   | Exclusive<StorageShoppingType, GeneratorShoppingType>;
 
 export interface StorageShoppingType extends SharedShoppingType {
+  annualEnergyDegradation?: number;
   peakWh: number;
   maxPeakWh: number; // Maximum size the technology is currently buildable
   roundTripEfficiency: number; // 0 - 1, percentage (even though it's round trip, applied when inserting so capacity looks correct-to-user)
@@ -763,9 +764,6 @@ export interface GeneratorShoppingType extends SharedShoppingType {
   fuel: FuelNameType;
   maxPeakW: number; // Maximum size the technology is currently buildable
   capacityFactor: number; // 0 - 1, percent of theoretical output actually produced across a year
-  // Fraction of nameplate output permanently lost each operating year. Optional because most
-  // generator types do not have a well-supported secular output decline.
-  annualOutputDegradation?: number;
   btuPerWh: number; // Heat Rate, but per W for less math per frame
   // Lowest steady output as a fraction of nameplate. Starting and shutdown ramps may pass below
   // it transiently; an online unit otherwise produces at least this much.
@@ -811,6 +809,8 @@ export interface GeneratorShoppingType extends SharedShoppingType {
 }
 
 interface SharedShoppingType {
+  // Fraction of remaining maximum output lost per operating year.
+  annualOutputDegradation?: number;
   hydroSiteId?: string;
   name: string;
   description: string;
@@ -1590,6 +1590,7 @@ export interface StorySnapshotType {
     fuel?: FuelNameType;
     ageYears: number;
     peakW: number;
+    effectivePeakW?: number;
     operational: boolean;
     /** A commissioned unit held in reserve. */
     paused?: boolean;

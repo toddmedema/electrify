@@ -79,3 +79,20 @@ export function storagePowerW(name: string, peakWh: number): number {
       return 0;
   }
 }
+
+/** Local labels replace catalog names for some inherited sites. */
+export function storageTechnology(facility: {
+  name: string;
+  peakW: number;
+  peakWh: number;
+}) {
+  if (
+    facility.name === "Battery" ||
+    facility.name === "Iron-Air Battery" ||
+    facility.name === "Pumped Hydro"
+  )
+    return facility.name;
+  return (["Pumped Hydro", "Iron-Air Battery", "Battery"] as const).find(
+    (name) => facility.peakW === storagePowerW(name, facility.peakWh),
+  );
+}

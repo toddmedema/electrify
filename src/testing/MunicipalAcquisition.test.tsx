@@ -480,8 +480,8 @@ it("keeps a town's running plants online when it is bought at midday", () => {
   const game = copyOfficialGame(
     borderingGame([targetId], { ...options, cash: 1e13 }),
   );
-  // Noon in the second month, when a coal plant restarting from zero cannot catch up.
-  for (let i = 0; i < 144; i++) tickState(game);
+  // Noon in the first month, when a coal plant restarting from zero cannot catch up.
+  for (let i = 0; i < 48; i++) tickState(game);
   const shortTicks = (state: typeof game) => {
     let short = 0;
     for (let i = 0; i < 24; i++) {
@@ -501,6 +501,12 @@ it("keeps a town's running plants online when it is bought at midday", () => {
     ),
   );
   expect(parseSave(serializeSave(bought))).not.toBeNull();
+  // Verify the load still distinguishes an online transfer from a cold restart.
+  const cold = copyOfficialGame(bought);
+  for (const facility of cold.facilities)
+    if (!game.facilities.some((f) => f.id === facility.id))
+      facility.currentW = 0;
+  expect(shortTicks(cold)).toBeGreaterThan(0);
   expect(shortTicks(bought)).toBe(0);
 });
 

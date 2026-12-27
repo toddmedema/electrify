@@ -1,3 +1,4 @@
+import { facilityOutputFactor } from "./Financials";
 import { reservoirCapacityAt } from "./Hydro";
 import { nextFacilityId } from "./FacilityIds";
 import {
@@ -79,7 +80,7 @@ import {
   openingOutput,
   startingFacilityStarts,
 } from "./StartingFacilityStarts";
-import { windAnnualOutputDegradation } from "../data/Facilities";
+import { windAnnualOutputDegradation } from "../data/FacilityAging";
 import {
   buildoutComplete,
   isOperatingPolicy,
@@ -620,8 +621,10 @@ export function transferUtility(game: GameType, value: unknown): boolean {
   // restarting from zero. Authored sellers keep their published restart behavior.
   if (game.municipalUtilities)
     for (const asset of assets)
-      if (!isStorage(asset) && !WEATHER_DEPENDENT_FUELS.includes(asset.fuel))
+      if (!isStorage(asset) && !WEATHER_DEPENDENT_FUELS.includes(asset.fuel)) {
         Object.assign(asset, openingOutput(asset, true));
+        asset.currentW *= facilityOutputFactor(asset, game.date.minute);
+      }
   game.facilities.push(...assets);
   for (const asset of assets)
     if (

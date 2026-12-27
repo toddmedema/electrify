@@ -1,4 +1,10 @@
 import {
+  OUTPUT_WEAR,
+  LITHIUM_FADE,
+  windAnnualOutputDegradation,
+} from "./data/FacilityAging";
+import { isStorage } from "./Types";
+import {
   reservoirCapacityAt,
   HYDRO_TURBINE_DEGRADATION,
 } from "./helpers/Hydro";
@@ -22,6 +28,7 @@ import { validScenarioMod } from "./helpers/ScenarioMod";
 import { validSavedCustomScenario } from "./helpers/CustomSetup";
 import {
   maxLoanAmount,
+  usableStorageWh,
   validFacilityMaintenanceObligation,
   facilityPermanentlyShutdown,
 } from "./helpers/Financials";
@@ -32,7 +39,7 @@ import {
   IntertieAccessContext,
 } from "./data/IntertieAccess";
 import { validHydroClaims } from "./data/HydroSites";
-import { storageMaxPeakWh } from "./data/FacilityCapacity";
+import { storageMaxPeakWh, storageTechnology } from "./data/FacilityCapacity";
 import {
   validRunIdentity,
   carrySavedRunForward,
@@ -504,8 +511,7 @@ export function parseSave(
         return true;
       if (
         facility.fuel === "Hydro" &&
-        (facility.annualOutputDegradation !== HYDRO_TURBINE_DEGRADATION ||
-          !Number.isFinite(facility.reservoirCapacityWh) ||
+        (!Number.isFinite(facility.reservoirCapacityWh) ||
           !(facility.reservoirCapacityWh! > 0) ||
           !Number.isFinite(facility.reservoirWh) ||
           facility.reservoirWh! < 0 ||
@@ -514,6 +520,56 @@ export function parseSave(
             ? !Number.isFinite(facility.minuteOperational) ||
               facility.minuteOperational! > saveMinute
             : facility.minuteOperational !== undefined))
+      )
+        return true;
+      if (isStorage(facility)) {
+        // Local display labels can replace the technology name on inherited assets.
+        const technology = inheritedAsset?.name ?? storageTechnology(facility);
+        if (
+          facility.annualEnergyDegradation !==
+            (technology === "Battery" ? LITHIUM_FADE : undefined) ||
+          facility.annualOutputDegradation !==
+            (technology === "Pumped Hydro"
+              ? HYDRO_TURBINE_DEGRADATION
+              : undefined) ||
+          !Number.isFinite(facility.currentWh) ||
+          facility.currentWh < 0 ||
+          facility.currentWh > usableStorageWh(facility, saveMinute) ||
+          (facility.yearsToBuildLeft > 0 && facility.currentWh !== 0)
+        )
+          return true;
+      } else {
+        // Inherited wind uses its original vintage. Purchased turbines keep
+        // the technology quoted when ordered, including across 2008.
+        if (
+          facility.fuel === "Wind" &&
+          (!Number.isSafeInteger(facility.minuteCreated) ||
+            facility.minuteCreated > saveMinute)
+        )
+          return true;
+        const vintage = Math.min(
+          facility.minuteOperational ?? facility.minuteCreated,
+          facility.minuteCreated,
+        );
+        const expected =
+          facility.fuel === "Wind"
+            ? windAnnualOutputDegradation(
+                getMonthYearFromMinute(vintage, game.startingYear!).year,
+              )
+            : OUTPUT_WEAR[facility.fuel];
+        if (
+          facility.annualOutputDegradation !== expected ||
+          facility.annualEnergyDegradation !== undefined
+        )
+          return true;
+      }
+      if (
+        (facility.annualOutputDegradation ||
+          facility.annualEnergyDegradation) &&
+        (facility.yearsToBuildLeft === 0
+          ? !Number.isFinite(facility.minuteOperational) ||
+            facility.minuteOperational! > saveMinute
+          : facility.minuteOperational !== undefined)
       )
         return true;
       const renewal = facility.renewal;

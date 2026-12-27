@@ -2,6 +2,7 @@ import cloneDeep from "lodash.clonedeep";
 import * as transmissionHelpers from "../helpers/Transmission";
 import {
   TICKS_PER_YEAR,
+  TICK_MINUTES,
   YEARS_PER_TICK,
   TICKS_PER_HOUR,
   GAME_TO_REAL_YEARS,
@@ -137,6 +138,7 @@ function tradingFixture(withGenerator = false) {
   )!;
   const generator = {
     ...base,
+    minuteOperational: state.date.minute + TICK_MINUTES,
     id: 1,
     peakW: 100,
     currentW: 100,
@@ -151,6 +153,7 @@ function tradingFixture(withGenerator = false) {
   } as GeneratorOperatingType;
   const battery: StorageOperatingType = {
     ...base,
+    annualOutputDegradation: undefined,
     id: 2,
     name: "Battery",
     peakW: 100,

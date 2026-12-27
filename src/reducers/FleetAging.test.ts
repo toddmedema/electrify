@@ -1,10 +1,17 @@
+import { buildFacilityHelper } from "../engine/Projects";
+import { completeRenewal, scheduledRenewal } from "../helpers/FacilityRenewal";
 import { parseSave, serializeSave } from "../SaveGame";
-import { FacilityOperatingType } from "../Types";
-import { DIFFICULTIES, DAYS_PER_YEAR, TICK_MINUTES } from "../Constants";
+import { FacilityOperatingType, isStorage } from "../Types";
+import {
+  LOCATIONS,
+  DIFFICULTIES,
+  DAYS_PER_YEAR,
+  TICK_MINUTES,
+} from "../Constants";
 import { getCostTableIndex } from "../data/Economy";
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import { getTimeFromTimeline } from "../helpers/DateTime";
-import { facilityOutputFactor } from "../helpers/Financials";
+import { facilityOutputFactor, usableStorageWh } from "../helpers/Financials";
 import { createGame } from "../testing/Simulator";
 import { tickState } from "./Game";
 
@@ -109,5 +116,104 @@ it("round trips the opening fleet and rejects extra charge and altered wear", ()
   for (const rate of [undefined, 0, "bad", 1]) {
     gas.annualOutputDegradation = rate;
     expect(parseSave(saved)).toBeNull();
+  }
+});
+
+it("applies the right wear to each technology and restores output without adding charge", () => {
+  const game = createGame({ scenarioId: 108, seed: 44 });
+  const location = LOCATIONS.SF;
+  const catalog = (year: number) =>
+    GENERATORS(
+      { ...game, location, date: { ...game.date, year } },
+      1e8,
+      [],
+      [],
+    );
+  const generators = [...catalog(2035), ...catalog(1985)];
+  const base = game.facilities.find((f) => !isStorage(f))!;
+  if (isStorage(base)) throw new Error("missing generator");
+  for (const [name, remaining] of [
+    ["Coal", 0.96075],
+    ["Oil", 0.96075],
+    ["Biomass", 0.96075],
+    ["Natural Gas Peaker", 0.96075],
+    ["Natural Gas Steam", 0.96075],
+    ["Natural Gas CC", 0.96075],
+    ["Wind", 0.96075],
+    ["Offshore Wind", 0.96075],
+    ["Airborne Wind", 0.96075],
+    ["Geothermal", 0.90461],
+    ["Enhanced Geothermal", 0.90461],
+    ["Solar", 0.90461],
+    ["Nuclear", 1],
+  ] as const) {
+    const quote = generators.find((q) => q.name === name);
+    if (!quote) throw new Error("missing quote for " + name);
+    const plant = {
+      ...base,
+      ...quote,
+      annualOutputDegradation: quote.annualOutputDegradation,
+      minuteOperational: 0,
+    };
+    expect(facilityOutputFactor(plant, years(20))).toBeCloseTo(remaining, 4);
+    expect(
+      facilityOutputFactor(
+        { ...plant, minuteOperational: undefined },
+        years(20),
+      ),
+    ).toBe(1);
+    completeRenewal(plant, scheduledRenewal(years(20), 100));
+    expect(facilityOutputFactor(plant, plant.renewal!.minute)).toBe(1);
+  }
+  const storage = game.facilities.find(isStorage)!;
+  for (const quote of STORAGE(
+    { ...game, location, date: { ...game.date, year: 2035 } },
+    1e8,
+  )) {
+    const store = {
+      ...storage,
+      ...quote,
+      annualEnergyDegradation: quote.annualEnergyDegradation,
+      minuteOperational: 0,
+      currentWh: 5e7,
+    };
+    expect(facilityOutputFactor(store, years(20))).toBeCloseTo(
+      store.name === "Pumped Hydro" ? 0.98019 : 1,
+      4,
+    );
+    expect(usableStorageWh(store, years(20)) / 1e8).toBeCloseTo(
+      store.name === "Battery" ? 0.73914 : 1,
+      4,
+    );
+    completeRenewal(store, scheduledRenewal(years(20), 100));
+    expect(usableStorageWh(store, store.renewal!.minute)).toBe(1e8);
+    expect(store.currentWh).toBe(5e7);
+  }
+});
+
+it("uses the commissioning month for fractional inherited wind ages", () => {
+  const game = createGame({ scenarioId: 108, seed: 44 });
+  game.startingYear = game.date.year = 2008;
+  game.date.minute = years(11 / 12);
+  game.timeline[0].minute = game.date.minute;
+  const wind = GENERATORS(game, 1e8, [], []).find((g) => g.fuel === "Wind")!;
+  game.facilities = [];
+  buildFacilityHelper(game, wind, {
+    financed: false,
+    newGame: true,
+    initialAgeYears: 0.5,
+  });
+  expect(game.facilities[0].annualOutputDegradation).toBe(0.002);
+});
+
+it("rejects missing and malformed creation times on wind turbines", () => {
+  const game = createGame({ scenarioId: 108, seed: 44 });
+  const wind = GENERATORS(game, 1e8, [], []).find((g) => g.fuel === "Wind")!;
+  buildFacilityHelper(game, wind, { financed: false, newGame: true });
+  const saved = JSON.parse(JSON.stringify(serializeSave(game)));
+  expect(parseSave(saved)).not.toBeNull();
+  for (const value of [undefined, "bad", game.date.minute + 1]) {
+    saved.game.facilities[0].minuteCreated = value;
+    expect(!!parseSave(saved)).toBe(false);
   }
 });

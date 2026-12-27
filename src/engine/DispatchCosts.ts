@@ -1,3 +1,4 @@
+import { effectiveHeatRate, facilityOutputFactor } from "../helpers/Financials";
 import { getDateFromMinute } from "../helpers/DateTime";
 import { getInflationIndex } from "../data/Economy";
 import { retrofitOutputMultiplier } from "../helpers/Hazards";
@@ -48,6 +49,7 @@ export function minimumStableOperatingCost(
       : 1;
   const minimumW =
     generator.peakW *
+    facilityOutputFactor(generator, tick.minute) *
     Math.min(generator.minimumStableOutput || 0, renewalLimit);
   const generatedWh = (minimumW / ticksPerHour) * GAME_TO_REAL_YEARS;
   const tickDate = getDateFromMinute(tick.minute, state.startingYear);
@@ -64,7 +66,7 @@ export function minimumStableOperatingCost(
     return variableOM;
   }
   const fuelBtu =
-    ((minimumW * (generator.btuPerWh || 0)) / ticksPerHour) *
+    ((minimumW * effectiveHeatRate(generator, tick.minute)) / ticksPerHour) *
     GAME_TO_REAL_YEARS;
   const fuelCost = (fuelBtu * (tick[generator.fuel] ?? 0)) / 1000000;
   const carbonCost =

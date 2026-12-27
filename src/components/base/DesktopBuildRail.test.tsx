@@ -859,7 +859,7 @@ it("opens just one compact card on hover without spending or stealing focus", ()
     "Lifetime profit",
     "Lifetime cost",
     "Expected capacity factor",
-    "Direct emissions",
+    "Lifetime average direct emissions",
   ]);
   const advanced = within(preview).getByRole("button", { name: "Advanced" });
   expect(advanced).toHaveAttribute("aria-expanded", "false");

@@ -1,3 +1,4 @@
+import { usableStorageWh } from "../../helpers/Financials";
 import "./Fleet.scss";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import { getTutorialStep } from "../../data/Scenarios";
@@ -309,7 +310,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     // Past the full charge level the meter reads 100%, so a trickle of charging would print
     // "100% · charging"; report idle instead.
     activity =
-      facility.currentW < 0 && !storageIsFull(storage)
+      facility.currentW < 0 && !storageIsFull(storage, game.date.minute)
         ? "CHARGING"
         : facility.currentW > 0
           ? "DISCHARGING"
@@ -322,9 +323,11 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   const capacityFraction = facilityStoredFraction(facility, game.date.minute);
   // Signed: storage sets a negative currentW while it charges, which used to scaleX the row
   // bar backwards off its own left edge and read as an idle battery.
+  const effectivePeakW =
+    facility.peakW * facilityOutputFactor(facility, game.date.minute);
   const outputFraction =
-    facility.peakW > 0
-      ? Math.max(-1, Math.min(1, outputW / facility.peakW))
+    effectivePeakW > 0
+      ? Math.max(-1, Math.min(1, outputW / effectivePeakW))
       : 0;
   // The row's second line has to stay one line on a 360px phone, so it leads with the reading
   // and the state and leaves anything else to a trailing detail that truncates first. Rated
@@ -334,23 +337,19 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     ? (constructionFraction(facility) ?? 0)
     : upgradeWork?.progress;
   const builtFraction = progress ?? 1;
-  const turbinePeakW =
-    fuel === "Hydro"
-      ? facility.peakW * facilityOutputFactor(facility, game.date.minute)
-      : facility.peakW;
-  const unit = getWattUnit(turbinePeakW);
-  // Show the worn turbine rating before applying any temporary event limit.
+  const unit = getWattUnit(effectivePeakW);
+  // Show the worn rating before applying any temporary event limit.
   const outputReading =
     storyOutputMultiplier < 1 ? (
       <>
-        {formatWattsOfPeak(outputW, turbinePeakW).split("/")[0]}/
+        {formatWattsOfPeak(outputW, effectivePeakW).split("/")[0]}/
         <s>
-          {formatWattsInUnit(turbinePeakW, unit, 3).replace(/[^0-9.,]/g, "")}
+          {formatWattsInUnit(effectivePeakW, unit, 3).replace(/[^0-9.,]/g, "")}
         </s>{" "}
-        {formatWattsInUnit(turbinePeakW * storyOutputMultiplier, unit, 3)}
+        {formatWattsInUnit(effectivePeakW * storyOutputMultiplier, unit, 3)}
       </>
     ) : (
-      formatWattsOfPeak(outputW, turbinePeakW)
+      formatWattsOfPeak(outputW, effectivePeakW)
     );
   const repowerPercent = Math.floor(builtFraction * 100);
   const activityLabel = waitingForGrid
@@ -408,7 +407,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
       </>
     );
   } else if (facility.peakWh) {
-    reading = `${formatWattHoursOfPeak(facility.currentWh, facility.peakWh)} stored`;
+    reading = `${formatWattHoursOfPeak(facility.currentWh, usableStorageWh(facility, game.date.minute))} stored`;
   } else {
     reading = outputReading;
     // A reservoir row's percentage would read as how full it is, which its gauge already shows.
@@ -602,7 +601,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                             color="warning"
                             size="small"
                             label={`${Math.round(storyOutputMultiplier * 100)}% limit`}
-                            aria-label={`Temporarily limited to ${Math.round(storyOutputMultiplier * 100)}% of rated output`}
+                            aria-label={`Temporarily limited to ${Math.round(storyOutputMultiplier * 100)}% of current maximum`}
                           />
                         </Tooltip>
                       )}

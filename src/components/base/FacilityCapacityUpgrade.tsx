@@ -1,3 +1,5 @@
+import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
+import { usableStorageWh } from "../../helpers/Financials";
 import * as React from "react";
 import {
   Button,
@@ -85,6 +87,15 @@ export default function FacilityCapacityUpgrade({
   const { currency } = money;
   const storage = isStorage(facility);
   const size = facility.peakWh ?? facility.peakW;
+  const usableAtCompletion = (target: number, years: number) =>
+    storage && facility.annualEnergyDegradation
+      ? formatWattHours(
+          usableStorageWh(
+            { ...facility, peakWh: target },
+            game.date.minute + years * 12 * MINUTES_PER_MONTH,
+          ),
+        )
+      : undefined;
   const capacity = storage ? formatWattHours : formatWatts;
   const upgradeCapacity = (value: number) =>
     upgradeCapacityNumber.format(value / 1e6) + (storage ? " MWh" : " MW");
@@ -341,6 +352,8 @@ export default function FacilityCapacityUpgrade({
           </Typography>
           <Typography variant="body2">
             {capacity(size)} → {capacity(expansion.targetSize)}
+            {facility.annualEnergyDegradation &&
+              ` rated · ${usableAtCompletion(expansion.targetSize, expansion.yearsToBuildLeft)} usable at completion`}
           </Typography>
           <Typography variant="body2" color="textSecondary">
             {formatBuildMonths(expansion.yearsToBuildLeft, "long")} left ·{" "}
@@ -443,7 +456,13 @@ export default function FacilityCapacityUpgrade({
             leadingFacts={[
               {
                 concept: "build",
-                label: "Capacity",
+                label: facility.annualEnergyDegradation
+                  ? "Rated capacity"
+                  : "Capacity",
+                detail:
+                  ready && facility.annualEnergyDegradation
+                    ? `${usableAtCompletion(selectedSize, ready.yearsToBuild)} usable at completion`
+                    : undefined,
                 value: `${upgradeCapacity(size)} → ${upgradeCapacity(selectedSize)}`,
               },
             ]}

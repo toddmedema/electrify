@@ -244,8 +244,7 @@ test("reduced output stays inline beside capacity and fuel history shares the gr
     const gas = game.facilities.find(
       (facility) => facility.name === "Natural Gas CC",
     )!;
-    gas.annualOutputDegradation = 0.005;
-    gas.minuteOperational = game.date.minute - 0.7 * 12 * MINUTES_PER_MONTH;
+    gas.minuteOperational = game.date.minute - 1.75 * 12 * MINUTES_PER_MONTH;
   });
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -587,7 +586,37 @@ test("Retrofit reviews the cost and resets only the selected facility's age", as
   await expect(operation).toContainText("25 / 30 yr");
   await offer.click();
   await review.getByRole("button", { name: /^Pay / }).click();
-  await expect(operation).toContainText("0 / 30 yr");
-  await expect(offer).toHaveCount(0);
   await expect(operation).toBeFocused();
+  await expect(operation).toContainText("25 / 30 yr");
+  await expect(operation).toContainText("50% capacity when running");
+  await expect(offer).toHaveCount(0);
+  const appbar = page.locator("#appbar:visible").first();
+  await appbar
+    .getByRole("button", { name: "normal speed", exact: true })
+    .click();
+  await expect(appbar).toContainText("Feb 2000");
+  await appbar.getByRole("button", { name: "pause", exact: true }).click();
+  await expect(operation).toContainText(/Age0(?:\.0\d+)? \/ 30 yr/);
+  await expect(operation).not.toContainText("50% capacity when running");
+});
+
+test("Fleet shows worn lithium energy separately from battery power and lifetime cycles", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await openFleet(page);
+  const row = page.locator(
+    '.facilities:visible .facilityRow[data-facility="Battery"]',
+  );
+  await expect(row).toContainText("/124MWh");
+  await row.locator(".facilityDisclosure").click();
+  const operation = row.getByRole("region", { name: "Operation" });
+  await expect(operation).toContainText("33MW");
+  await expect(operation).toContainText("Usable capacity124MWh");
+  await expect(operation).toContainText("Lifetime cycles");
+  await expect(operation).toContainText("1.5% a year");
+  expect(
+    await operation.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
 });

@@ -1,3 +1,8 @@
+import {
+  facilityOutputFactor,
+  usableStorageWh,
+  effectiveHeatRate,
+} from "../helpers/Financials";
 import { pooledPeerExportEmissions } from "../helpers/PeerExportEmissions";
 import { dispatchAgreementSources } from "../helpers/Expansion";
 import { retrofitOutputMultiplier } from "../helpers/Hazards";
@@ -54,6 +59,7 @@ export function planStorageCharging(
   ticksPerHour: number,
   peerSettlement: boolean,
   chargeRequests: Map<number, number>,
+  settlementEndMinute = minute,
 ) {
   // Pre-check how much extra supply we'll need to charge batteries
   let indexOfLastUnchargedBattery = -1;
@@ -61,18 +67,16 @@ export function planStorageCharging(
   chargeRequests.clear();
   if (peerSettlement) return { indexOfLastUnchargedBattery, totalChargeNeeded };
   facilities.forEach((g: FacilityOperatingType, i: number) => {
-    if (
-      g.peakWh &&
-      g.currentWh < g.peakWh &&
-      g.yearsToBuildLeft === 0 &&
-      !g.paused
-    ) {
+    if (!isStorage(g)) return;
+    const usableWh = usableStorageWh(g, settlementEndMinute);
+    if (g.currentWh < usableWh && g.yearsToBuildLeft === 0 && !g.paused) {
       indexOfLastUnchargedBattery = i;
       const requestedW = Math.min(
         g.peakW *
+          facilityOutputFactor(g, minute) *
           retrofitOutputMultiplier(g, minute) *
           storyOutputMultiplier(g, tickStoryEffects, minute),
-        ((g.peakWh - g.currentWh) * ticksPerHour) / g.roundTripEfficiency,
+        ((usableWh - g.currentWh) * ticksPerHour) / g.roundTripEfficiency,
       );
       chargeRequests.set(g.id, requestedW);
       totalChargeNeeded += requestedW;
@@ -87,6 +91,7 @@ export function storageChargeCapacity(
   battery: import("../Types").StorageOperatingType,
   storageHeadroom: ReturnType<typeof createDispatchScratch>["storageHeadroom"],
   ticksPerHour: number,
+  minute: number,
 ) {
   const alreadyChargingW = Math.max(
     0,
@@ -97,7 +102,7 @@ export function storageChargeCapacity(
     Math.min(
       (storageHeadroom.get(battery.id)?.peakW ?? battery.peakW) -
         alreadyChargingW,
-      ((battery.peakWh - battery.currentWh) * ticksPerHour) /
+      ((usableStorageWh(battery, minute) - battery.currentWh) * ticksPerHour) /
         battery.roundTripEfficiency,
     ),
   );
@@ -140,7 +145,7 @@ export function preparePeerPlan(
   const surplusW = Math.max(0, supply - charge - now.demandW);
   const exportSurplusW = Math.max(0, surplusW - reserveW);
   const intensity = (g: GeneratorOperatingType) =>
-    (g.btuPerWh || 0) * (FUELS[g.fuel]?.kgCO2ePerBtu || 0) * 1e6;
+    effectiveHeatRate(g, now.minute) * (FUELS[g.fuel]?.kgCO2ePerBtu || 0) * 1e6;
   const plan: PeerPlan = {
     storageChargeW,
     offerW:
@@ -164,6 +169,7 @@ export function preparePeerPlan(
           supply - entitlementDeliveredW,
           facilities,
           peerExportHeadroom,
+          now.minute,
         );
       }
       let watts = entitlementDeliveredW,
