@@ -12,7 +12,12 @@ import {
   showMapFacilityStatus,
 } from "./layout";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
-import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
+import {
+  stageConstruction,
+  editSavedGame,
+  readSavedGame,
+  waitForSavedGame,
+} from "./save-fixture";
 import { hexRadius } from "../src/data/RegionalGeography";
 import {
   HEX_WIDTH,
@@ -849,7 +854,7 @@ test("tapping a construction completion centers and highlights the facility with
     const plant = game.facilities.find(
       ({ name }) => name === "Natural Gas CC",
     )!;
-    plant.yearsToBuildLeft = 0.00005;
+    stageConstruction(plant, 0.00005);
   });
   await page.reload();
   await page.getByRole("button", { name: "Continue", exact: true }).click();

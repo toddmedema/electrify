@@ -2,12 +2,24 @@ import { expect, Page } from "@playwright/test";
 import { decodeSave, encodeSave } from "../src/SaveEncoding";
 import { SAVE_DATABASE_NAME } from "../src/SaveRepository";
 import { selectContinueSave } from "../src/SaveModel";
+import { isStorage } from "../src/Types";
 import type {
+  FacilityOperatingType,
   GameType,
   SaveGameType,
   SaveMetadata,
   SavedRunResult,
 } from "../src/Types";
+
+/** Put an opening plant back under construction before resuming a completion journey. */
+export function stageConstruction(
+  facility: FacilityOperatingType,
+  yearsLeft: number,
+) {
+  facility.yearsToBuildLeft = yearsLeft;
+  delete facility.minuteOperational;
+  if (isStorage(facility)) facility.currentWh = 0;
+}
 
 type WireRecord = { metadata: SaveMetadata; save: unknown };
 

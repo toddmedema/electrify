@@ -8,7 +8,11 @@ import {
 } from "./layout";
 import { expect, Page, test } from "./fixtures";
 import path from "node:path";
-import { editSavedGame, readSavedGame } from "./save-fixture";
+import {
+  stageConstruction,
+  editSavedGame,
+  readSavedGame,
+} from "./save-fixture";
 import { TICK_MS, YEARS_PER_TICK } from "../src/Constants";
 
 const theme = "dark";
@@ -99,7 +103,7 @@ async function commissionPlants(page: Page, theme: "light" | "dark") {
     game.facilities[0].name = "Offshore Wind Farm";
     // Each project finishes on its own tick to exercise the ordinary snackbar queue.
     game.facilities.slice(0, 4).forEach((facility, index) => {
-      facility.yearsToBuildLeft = (index + 0.5) * YEARS_PER_TICK;
+      stageConstruction(facility, (index + 0.5) * YEARS_PER_TICK);
     });
   });
   await page.clock.install();

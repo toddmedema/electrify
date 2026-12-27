@@ -5,7 +5,7 @@ import {
   openFleet,
   returnToTerritoryMap,
 } from "./layout";
-import { editSavedGame } from "./save-fixture";
+import { stageConstruction, editSavedGame } from "./save-fixture";
 import { reviewScreenshot } from "./review-screenshot";
 import { buildTutorialProject } from "./tutorial-fixture";
 import type { GameType } from "../src/Types";
@@ -76,7 +76,7 @@ for (const theme of ["light"] as const) {
       const other = save.game.facilities.find(
         (candidate) => candidate !== plant,
       )!;
-      other.yearsToBuildLeft = plant.yearsToBuildLeft;
+      stageConstruction(other, plant.yearsToBuildLeft);
       return {
         id: plant.id,
         tile: plantTile(save.game, plant),
