@@ -1560,12 +1560,10 @@ async function confirmProject(page: Page, name: string) {
   );
 }
 
-test("controller builds the tutorial battery and reorders Coal", async ({
-  page,
-}) => {
+async function resumeTutorial(page: Page, completed: number[]) {
   await page.addInitScript(
     ({ key, value }) => localStorage.setItem(key, value),
-    tutorialJournal([0, 1]),
+    tutorialJournal(completed),
   );
   await page.goto("/");
   await select(
@@ -1573,6 +1571,36 @@ test("controller builds the tutorial battery and reorders Coal", async ({
     page.getByRole("button", { name: /^(Resume )?tutorial$/i }),
   );
   await input(page, "confirm");
+}
+
+test("controller moves from the tutorial rate slider to the growth challenge clock", async ({
+  page,
+}) => {
+  await resumeTutorial(page, [0, 1, 2, 4]);
+  await confirmFocused(
+    page,
+    page.getByRole("button", { name: "Programs", exact: true }),
+  );
+  const rate = page.locator("#rateSlider").getByRole("slider");
+  await expect(rate).toBeFocused();
+  // Lower the starting rate from 7 to 6 cents, one tenth of a cent at a time.
+  for (let i = 0; i < 10; i++) await input(page, "left");
+  const hud = page.locator(".tutorialHud");
+  await expect(hud).toContainText("Find customer growth");
+  await confirmFocused(
+    page,
+    hud.getByRole("button", { name: "Next", exact: true }),
+  );
+  await expect(hud).toContainText("Grow customers");
+  await expect(
+    page.getByRole("button", { name: "fast speed", exact: true }),
+  ).toBeFocused();
+});
+
+test("controller builds the tutorial battery and reorders Coal", async ({
+  page,
+}) => {
+  await resumeTutorial(page, [0, 1]);
   const hud = page.locator(".tutorialHud");
   const capacity = page.getByRole("slider", { name: "Storage capacity" });
   await expect(capacity).toBeFocused();
@@ -1591,8 +1619,17 @@ test("controller builds the tutorial battery and reorders Coal", async ({
   await input(page, "up");
   await input(page, "confirm");
   await expect(hud).toContainText("Watch storage charge");
-  await expect(
+  await confirmFocused(
+    page,
     page.getByRole("button", { name: "slow speed", exact: true }),
+  );
+  await confirmFocused(
+    page,
+    hud.getByRole("button", { name: "Start final challenge" }),
+  );
+  await expect(hud).toContainText("Cover peak demand");
+  await expect(
+    page.getByRole("button", { name: "Choose sites for Battery" }),
   ).toBeFocused();
 });
 
