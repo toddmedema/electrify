@@ -261,7 +261,12 @@ it("releases a mapped Hydro site after cancellation or sale of the commissioned 
     getBuildFacilityQuote(cancelled, facility, undefined, tileId)?.hydroSiteId,
   ).toBe(facility.hydroSiteId);
 
+  expect(project.minuteOperational).toBeUndefined();
   commission(built, project);
+  expect(project.minuteOperational).toBe(built.date.minute);
+  expect(currentTick(built)!.hydroReservoirCapacityWh).toBe(
+    project.reservoirCapacityWh,
+  );
   const reopened = parseSave(JSON.parse(JSON.stringify(serializeSave(built))))!;
   expect(reopened.game.commissionedHydroSiteIds).toContain(
     facility.hydroSiteId,
@@ -735,4 +740,26 @@ it("keeps paid land through construction, cancellation and sale at all 15 LA dam
       getBuildFacilityQuote(sold, facility, undefined, tile.id),
     ).toMatchObject(facility);
   }
+});
+
+it("rejects impossible hydro ages, storage and turbine wear and resumes the same pool", () => {
+  const game = cloneDeep(createGame({ scenarioId: 114, seed: 4242 }));
+  tickState(game);
+  const saved = JSON.parse(JSON.stringify(serializeSave(game)));
+  const resumed = parseSave(saved)!.game;
+  for (const change of [
+    { minuteOperational: game.date.minute + TICK_MINUTES },
+    { annualOutputDegradation: 0 },
+    { reservoirWh: game.facilities[0].reservoirCapacityWh },
+  ]) {
+    const bad = cloneDeep(saved);
+    Object.assign(bad.game.facilities[0], change);
+    expect(parseSave(bad) === null).toBe(true);
+  }
+  tickState(game);
+  tickState(resumed);
+  expect(resumed.facilities[0]).toEqual(game.facilities[0]);
+  expect(currentTick(resumed)!.hydroReservoirWh).toBe(
+    currentTick(game)!.hydroReservoirWh,
+  );
 });
