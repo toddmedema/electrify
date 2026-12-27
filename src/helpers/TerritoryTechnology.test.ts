@@ -33,7 +33,7 @@ it.each(["Solar", "Wind", "Coal", "Nuclear"])(
     expect(on(game, tileId)).toBeUndefined();
     const technology = generator(game, name);
     expect(technology).toBeDefined();
-    const quote = getBuildFacilityQuote(game, technology)!;
+    const quote = getBuildFacilityQuote(game, technology, undefined, tileId)!;
     expect(quote).toBeDefined();
     const built = reducer(
       game,
