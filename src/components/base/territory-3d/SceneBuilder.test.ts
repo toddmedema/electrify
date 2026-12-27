@@ -624,7 +624,9 @@ test.each(["standard", "high"] as const)(
     const scene = builder.build([{ ...site, tile }], tiles, [], 0, "run");
     expect(
       scene.find(({ id }) => id === `structure:${tile.id}`)?.model.key,
-    ).toBe("structure:tower");
+    ).toBe(
+      graphicsQuality === "high" ? "structure:tower:high" : "structure:tower",
+    );
     const buildings = scene.find(
       ({ id }) => id === `city-buildings:${tile.id}`,
     )!;
@@ -991,7 +993,12 @@ test("open water has no pylon while developed dry land has a quiet tower", () =>
     "run",
   );
   expect(structure).toHaveBeenCalledTimes(1);
-  expect(structure).toHaveBeenCalledWith("tower", undefined, undefined);
+  expect(structure.mock.calls[0].slice(0, 3)).toEqual([
+    "tower",
+    undefined,
+    undefined,
+  ]);
+  expect(result[1].active).toBe(false);
   expect(result.map((item) => item.id)).toEqual([
     "terrain:green-uplands:site-1",
     "structure:green-uplands:site-1",
@@ -3118,3 +3125,68 @@ test("Taipei infill keeps the neighboring building lots clear", () => {
   }
   expect(lots.length).toBeGreaterThan(1);
 });
+
+test.each(["plains", "hills", "mountain"] as const)(
+  "only commissioned tracker arrays on %s pivot, and hail stows them",
+  (terrain) => {
+    const site = view();
+    site.tile = { ...site.tile, terrain };
+    const board = [site.tile];
+    const builder = new SceneBuilder({
+      terrain: getTerrainModel,
+      structure: getStructureModel,
+    });
+    const plant = (
+      solarTrackers: boolean,
+      yearsToBuildLeft = 0,
+      hail = false,
+    ) =>
+      builder
+        .build(
+          [
+            {
+              ...site,
+              facility: {
+                name: "Solar",
+                fuel: "Sun",
+                peakW: 200e6,
+                yearsToBuildLeft,
+                yearsToBuild: 1,
+                resilience: { solarTrackers },
+              },
+              disaster: hail
+                ? { hail: "impact", condition: "Hail strike" }
+                : undefined,
+            },
+          ],
+          board,
+          [],
+          0,
+          "run",
+        )
+        .find((i) => i.id.startsWith("structure:"))!.model;
+    const fixed = plant(false);
+    const moving = plant(true);
+    expect(moving.parts.filter((p) => p.motion === "tracker")).toHaveLength(3);
+    expect(fixed.parts.some((p) => p.motion === "tracker")).toBe(false);
+    expect(moving.terminals).toEqual(fixed.terminals);
+    expect(plant(true, 1).parts.some((p) => p.motion === "tracker")).toBe(
+      false,
+    );
+    const stowed = plant(true, 0, true);
+    expect(stowed.parts.some((p) => p.motion === "tracker")).toBe(false);
+    expect(stowed).not.toBe(plant(false, 0, true));
+    // The stowed panels are baked into the solid mesh so hail can hit them.
+    const { colors, normals } = stowed.parts[0].mesh;
+    const glass = colors.findIndex(
+      (_, i) =>
+        i % 3 === 0 &&
+        PALETTE.solar.every((c, j) => Math.abs(c - colors[i + j]) < 1e-5) &&
+        normals[i + 1] > 0.45,
+    );
+    expect(glass).toBeGreaterThanOrEqual(0);
+    expect(normals[glass + 1]).toBeCloseTo(0.5);
+    expect(Math.abs(normals[glass])).toBeGreaterThan(0.8);
+    expect(plant(true)).toBe(moving);
+  },
+);

@@ -552,6 +552,120 @@ function solarContactFootprint(
   };
 }
 
+function solarPanel(
+  width: number,
+  size: FacilitySize,
+  index: number,
+  broken: boolean,
+  high: boolean,
+) {
+  const halfWidth = width / 2;
+  const center = (halfWidth - 0.136) * (index === 1 ? -1 : 1);
+  const panel = new MeshBuilder().box(
+    [0, 0, 0],
+    [width + 0.012, 0.014, 0.152],
+    P.steel,
+  );
+  const intact = broken
+    ? [
+        [-halfWidth, center - 0.106],
+        [center + 0.106, halfWidth],
+      ]
+    : [[-halfWidth, halfWidth]];
+  for (const [left, right] of intact) {
+    const mid = (left + right) / 2;
+    if (high) solarModules(panel, left, right);
+    else
+      panel
+        .box([mid, 0.009, 0], [right - left, 0.004, 0.14], P.solar)
+        .box([mid, 0.012, 0], [right - left, 0.002, 0.003], P.steel);
+  }
+  if (!high)
+    for (const x of [-width / 4, 0, width / 4])
+      if (!broken || Math.abs(center - x) > 0.106)
+        panel.box([x, 0.012, 0], [0.003, 0.002, 0.14], P.steel);
+  if (broken) shatteredPanel(panel, center);
+  if (size !== "medium")
+    panel.box([0, 0.015, -0.071], [width + 0.012, 0.004, 0.01], P.steelShade);
+  return panel;
+}
+
+const trackerRows = new Map<string, MapMesh>();
+
+// North-south torque tubes let the panels turn across the map's east-west sun path.
+// Share a single row mesh, even on uneven sites where each axle needs its own height.
+function trackedSolar(
+  size: FacilitySize,
+  terrain: MapModel | undefined,
+  damaged: boolean,
+  high: boolean,
+): MapModel {
+  const { rows, width, height, supportX, feederX, feederZ } =
+    solarLayouts[size];
+  const body = new MeshBuilder();
+  const parts: ModelPart[] = [];
+  const rowMesh = (index: number, broken: boolean) =>
+    new MeshBuilder()
+      .merge(
+        solarPanel(width, size, index, broken, high).build(),
+        [0, 0, 0],
+        [0, Math.PI / 2, 0],
+        [1, 1, size === "large" ? 0.76 : 1],
+      )
+      .build();
+  const rowKey = `${size}:${high}`;
+  const intact = trackerRows.get(rowKey) ?? rowMesh(0, false);
+  trackerRows.set(rowKey, intact);
+  for (const [index, x] of rows.entries()) {
+    const y = terrain
+      ? surfaceClearance(terrain, x, 0, 0.08, width / 2 + 0.007) + 0.085
+      : height;
+    for (const z of [-supportX, supportX]) {
+      const base = terrain ? surfaceHeight(terrain, x, z) - 0.009 : 0;
+      body.box([x, (base + y) / 2, z], [0.016, y - base, 0.016], P.steelShade);
+    }
+    const position: Vec3 = [x, y, 0];
+    if (damaged)
+      body.merge(index % 2 ? rowMesh(index, true) : intact, position, [
+        0,
+        0,
+        Math.PI / 3,
+      ]);
+    else
+      parts.push({
+        mesh: intact,
+        position,
+        motion: "tracker",
+        castsShadow: true,
+      });
+  }
+  const locations = [
+    [-feederX, 0],
+    [feederX, 0],
+    [0, -feederZ],
+    [0, feederZ],
+  ] as const;
+  const terminals = terrain
+    ? slopeFeeders(body, terrain, locations, 0.049)
+    : feederPosts(
+        body,
+        locations.map(([x, z]): Vec3 => [x, 0.036, z]),
+        0,
+      );
+  return facilityModel(
+    damaged ? "solar-hail-damaged" : "solar",
+    body,
+    terminals,
+    parts,
+    {
+      x: 0,
+      z: supportX,
+      halfWidth: rows[rows.length - 1] + 0.045,
+      halfDepth: 0.045,
+    },
+  );
+}
+
 function solar(
   damaged: boolean,
   size: FacilitySize,
@@ -580,37 +694,7 @@ function solar(
     const paneled = index < panelRows;
     const broken = damaged && (index === 1 || index === rows.length - 1);
     if (paneled) {
-      const center = (halfWidth - 0.136) * (index === 1 ? -1 : 1);
-      const panel = new MeshBuilder().box(
-        [0, 0, 0],
-        [width + 0.012, 0.014, 0.152],
-        P.steel,
-      );
-      const intact = broken
-        ? [
-            [-halfWidth, center - 0.106],
-            [center + 0.106, halfWidth],
-          ]
-        : [[-halfWidth, halfWidth]];
-      for (const [left, right] of intact) {
-        const mid = (left + right) / 2;
-        if (high) solarModules(panel, left, right);
-        else
-          panel
-            .box([mid, 0.009, 0], [right - left, 0.004, 0.14], P.solar)
-            .box([mid, 0.012, 0], [right - left, 0.002, 0.003], P.steel);
-      }
-      if (!high)
-        for (const x of [-width / 4, 0, width / 4])
-          if (!broken || Math.abs(center - x) > 0.106)
-            panel.box([x, 0.012, 0], [0.003, 0.002, 0.14], P.steel);
-      if (broken) shatteredPanel(panel, center);
-      if (size !== "medium")
-        panel.box(
-          [0, 0.015, -0.071],
-          [width + 0.012, 0.004, 0.01],
-          P.steelShade,
-        );
+      const panel = solarPanel(width, size, index, broken, high);
       body.merge(panel.build(), [0, height, z], [tilt, 0, 0]);
     } else {
       const rack = new MeshBuilder();
@@ -4424,6 +4508,7 @@ export function getStructureModel(
   stage?: FacilityConstructionStage,
   terrain?: MapModel,
   quality: "standard" | "high" = "standard",
+  trackers = false,
 ): MapModel {
   // These technologies share operating artwork with their conventional counterparts.
   const resolvedKind =
@@ -4439,8 +4524,13 @@ export function getStructureModel(
       ? highFacilityFactories[resolvedKind]
       : undefined;
   const highCity = isCity && quality === "high";
-  const variant =
-    facility && size !== "medium"
+  const tracking =
+    trackers &&
+    stage === undefined &&
+    (kind === "solar" || kind === "solar-hail-damaged");
+  const variant = tracking
+    ? `${kind}:tracked:${size}`
+    : facility && size !== "medium"
       ? `${resolvedKind}:${size}`
       : isCity && growth.length
         ? `${resolvedKind}:${growth.join("-").toLowerCase()}`
@@ -4460,13 +4550,20 @@ export function getStructureModel(
   }
   const cached = cache.get(key);
   if (cached) return cached;
-  const result = isCity
-    ? city(citySizes[resolvedKind], growth, key, highCity)
-    : resolvedKind === "tower"
-      ? tower(1, key, quality === "standard")
-      : highFactory
-        ? highFactory(size, terrain)
-        : facilityFactories[resolvedKind](size, stage, terrain);
+  const result = tracking
+    ? trackedSolar(
+        size,
+        terrain,
+        kind === "solar-hail-damaged",
+        quality === "high",
+      )
+    : isCity
+      ? city(citySizes[resolvedKind], growth, key, highCity)
+      : resolvedKind === "tower"
+        ? tower(1, key, quality === "standard")
+        : highFactory
+          ? highFactory(size, terrain)
+          : facilityFactories[resolvedKind](size, stage, terrain);
   const modelKey = terrain
     ? `structure:${key}:on:${terrain.key}`
     : `structure:${key}`;

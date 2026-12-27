@@ -110,15 +110,7 @@ export default function TerritoryScene3D({
               ? { ...options, graphicsQuality }
               : options,
           ),
-        structure: (kind, growth, size, stage, terrain) =>
-          getStructureModel(
-            kind,
-            growth,
-            size,
-            stage,
-            terrain,
-            graphicsQuality,
-          ),
+        structure: getStructureModel,
       }),
     [graphicsQuality, sites],
   );

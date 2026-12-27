@@ -31,6 +31,7 @@ import {
 import {
   DEFAULT_FLOW_AMPLITUDE,
   FacilityMotionClock,
+  usesMotionClock,
   MOTION_CYCLE,
 } from "./MotionClock";
 import {
@@ -750,6 +751,8 @@ export class MapRenderer {
   private meshes = new Map<MapMesh, GpuMesh>();
   private passes = emptyPasses();
   private motionItems: RenderItem[] = [];
+  private trackerBatches: Batch[] = [];
+  private trackerAngle = 0;
   private waterBatches: Batch[] = [];
   private surfaceWater: MapInstance[] = [];
   private surfaceWaterVisible = false;
@@ -1067,6 +1070,7 @@ export class MapRenderer {
     this.releaseResources(this.state !== "lost");
     this.instances = [];
     this.motionItems = [];
+    this.trackerBatches = [];
     if (this.canvas.map3DDiagnostics === this.sampleDiagnostics)
       delete this.canvas.map3DDiagnostics;
   }
@@ -1507,6 +1511,7 @@ export class MapRenderer {
       transparent: new Map<MapMesh, RenderItem[]>(),
     };
     this.motionItems = [];
+    this.trackerBatches = [];
     this.waterBatches = [];
     this.surfaceWater = [];
     this.sceneInstanceCount = 0;
@@ -1554,7 +1559,8 @@ export class MapRenderer {
           if (visible) {
             item = { instance, part, pose: new Float32Array(INSTANCE_FLOATS) };
             this.pose(item);
-            if (part.motion && instance.active) this.motionItems.push(item);
+            if (usesMotionClock(part) && instance.active)
+              this.motionItems.push(item);
           }
           const add = (pass: Map<MapMesh, RenderItem[]>) => {
             let items = pass.get(part.mesh);
@@ -1637,10 +1643,12 @@ export class MapRenderer {
               (item) => item.part.material === "ocean-water",
             ),
             animated: items.some(
-              (item) => item.part.motion && item.instance.active,
+              ({ part, instance }) => usesMotionClock(part) && instance.active,
             ),
             revision: this.poseRevision,
           };
+          if (items[0].part.motion === "tracker")
+            this.trackerBatches.push(batch);
           if (items.some((item) => hasReservoirLevel(item.part)))
             this.waterBatches.push(batch);
           if (!batch.hasOcean) this.hasLandBatch = true;
@@ -1678,6 +1686,9 @@ export class MapRenderer {
       alpha = 1,
       glow = 0;
     switch (part.motion) {
+      case "tracker":
+        angle = this.trackerAngle;
+        break;
       case "rotor":
         angle = rotorAngle(phase);
         break;
@@ -1839,6 +1850,30 @@ export class MapRenderer {
     if (moving) {
       for (const item of this.motionItems) this.pose(item);
       this.poseRevision++;
+    }
+    // Follow painted sunlight, including transitions, without scheduling any frames.
+    // The mirrored moon arc must not turn the panels at night.
+    if (this.trackerBatches.length) {
+      const [x, y] = lighting.direction;
+      const limit = Math.PI / 3;
+      const angle =
+        Math.max(-limit, Math.min(limit, Math.atan2(-x, y))) *
+        (1 - lighting.night);
+      if (angle !== this.trackerAngle) {
+        this.trackerAngle = angle;
+        // All rows share the rotation. Keep translations and material data intact.
+        const c = Math.cos(angle),
+          s = Math.sin(angle);
+        for (const batch of this.trackerBatches) {
+          for (const [index, { pose }] of batch.items.entries()) {
+            pose[0] = pose[5] = c;
+            pose[1] = s;
+            pose[4] = -s;
+            batch.data.set(pose, index * INSTANCE_FLOATS);
+          }
+          batch.revision++;
+        }
+      }
     }
     // Keep compact Low maps at CSS resolution. The DOM controls and camera
     // projection still use the same CSS coordinates, independent of GL pixels.
@@ -2095,6 +2130,7 @@ export class MapRenderer {
     this.highShaders = undefined;
     this.passes = emptyPasses();
     this.motionItems = [];
+    this.trackerBatches = [];
     this.waterBatches = [];
     this.surfaceWater = [];
     this.surfaceWaterVisible = false;

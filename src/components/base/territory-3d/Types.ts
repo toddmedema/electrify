@@ -13,7 +13,8 @@ export interface MapMesh {
   /** Optional face finish on each vertex of an authored High Quality mesh. */
   finishes?: Uint8Array;
 }
-export type MapMotion = "rotor" | "steam" | "flow" | "pulse" | "sway" | "hail";
+export type MapMotion =
+  "tracker" | "rotor" | "steam" | "flow" | "pulse" | "sway" | "hail";
 export interface ModelPart {
   mesh: MapMesh;
   material?:

@@ -1,3 +1,4 @@
+import { mapLighting } from "./Lighting";
 import { buildSelectionBorder } from "./BorderGeometry";
 import { getCityBuildingsModel } from "./CityBuildings";
 import { getCityStreetModel } from "./CityStreets";
@@ -2655,5 +2656,81 @@ it("keeps a translated edge tree's fog offset separate from its world position",
   expect(pose[14]).toBeCloseTo(4 + z);
   expect(pose[3]).toBeCloseTo(x);
   expect(pose[11]).toBeCloseTo(z);
+  renderer.dispose();
+});
+
+test("tracker normals face the sun, park at night and stay still between lighting changes", () => {
+  const { renderer, gl } = setup();
+  const model = getStructureModel(
+    "solar",
+    [],
+    "medium",
+    undefined,
+    undefined,
+    "standard",
+    true,
+  );
+  const instances = [{ ...scene(false)[0], model }];
+  const normalX = (minute: number) => {
+    gl.bufferSubData.mockClear();
+    renderer.update(instances, {
+      ...frame,
+      playbackRate: 0,
+      motionAllowed: false,
+      lighting: mapLighting({
+        minute,
+        sunrise: 360,
+        sunset: 1080,
+        daylight: "normal",
+      }),
+    });
+    flush(minute);
+    expect(callbacks.size).toBe(0);
+    const rows = gl.bufferSubData.mock.calls.find(
+      ([, , data]) => data.length === 3 * 24,
+    );
+    return rows![2][4];
+  };
+  expect(normalX(480)).toBeGreaterThan(0.6);
+  expect(normalX(720)).toBeCloseTo(0);
+  expect(normalX(960)).toBeLessThan(-0.6);
+  expect(normalX(1200)).toBeCloseTo(0);
+  expect(renderer.diagnostics().phases).toEqual({});
+  renderer.dispose();
+});
+
+test("nighttime wind keeps spinning without reuploading parked trackers", () => {
+  const { renderer, gl } = setup();
+  const [solar, wind] = scene();
+  renderer.update(
+    [
+      {
+        ...solar,
+        model: getStructureModel(
+          "solar",
+          [],
+          "medium",
+          undefined,
+          undefined,
+          "standard",
+          true,
+        ),
+      },
+      { ...wind, model: getStructureModel("wind") },
+    ],
+    {
+      ...frame,
+      lighting: mapLighting({
+        minute: 0,
+        sunrise: 360,
+        sunset: 1080,
+        daylight: "normal",
+      }),
+    },
+  );
+  flush(0);
+  gl.bufferSubData.mockClear();
+  flush(100);
+  expect(gl.bufferSubData).toHaveBeenCalledTimes(1);
   renderer.dispose();
 });

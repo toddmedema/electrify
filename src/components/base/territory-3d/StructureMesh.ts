@@ -151,7 +151,11 @@ export function model(
       const x = positions[i],
         y = positions[i + 1],
         z = positions[i + 2];
-      if (part.motion === "rotor" || part.motion === "sway") {
+      if (
+        part.motion === "tracker" ||
+        part.motion === "rotor" ||
+        part.motion === "sway"
+      ) {
         // Full rotation is a conservative bound for the wing's gentle sway too.
         const reach = Math.hypot(x, y);
         radius = Math.max(radius, Math.hypot(Math.abs(px) + reach, pz + z));
