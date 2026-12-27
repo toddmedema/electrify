@@ -348,18 +348,32 @@ function GoalHeading({
   React.useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { run, status };
-    term.current?.classList.toggle(
-      "goalJustMet",
-      before.run === run &&
-        met &&
-        (before.status === "pending" || before.status === "in-progress") &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    );
+    const heading = term.current;
+    if (
+      !heading ||
+      before.run !== run ||
+      !met ||
+      (before.status !== "pending" && before.status !== "in-progress")
+    )
+      return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motion.matches) return;
+    const settle = () => heading.classList.remove("goalJustMet");
+    heading.classList.add("goalJustMet");
+    // Reducing motion cancels the animation without firing animationend.
+    motion.addEventListener("change", settle, { once: true });
+    return () => {
+      motion.removeEventListener("change", settle);
+      settle();
+    };
   }, [run, status, met]);
 
   return (
     <dt
       ref={term}
+      aria-live="polite"
+      aria-atomic="true"
+      aria-relevant="additions"
       onAnimationEnd={(event) =>
         event.currentTarget.classList.remove("goalJustMet")
       }
@@ -411,8 +425,12 @@ export function ScenarioDetailsContent({
   const mission = getMissionStatus(game, currency);
   const objectives = scenarioObjectiveDefinitions(scenario, game);
   const objectiveIds = new Set(objectives.map((objective) => objective.id));
+  // Authored goals always specify required, including optional mod goals.
+  // Built-in obligations have no such flag and can share an authored ID.
   const statuses = new Map(
-    mission.requirements.map(({ id, status }) => [id, status]),
+    mission.requirements
+      .filter((row) => row.required !== undefined)
+      .map(({ id, status }) => [id, status]),
   );
   const goals = [
     ...objectiveGoalGroups(
@@ -421,9 +439,9 @@ export function ScenarioDetailsContent({
       scenario.durationMonths,
       legacyMonthOffset(game),
       currency,
-    ),
+    ).map((goal) => ({ ...goal, status: statuses.get(goal.id) })),
     ...mission.requirements
-      .filter((requirement) => !objectiveIds.has(requirement.id))
+      .filter((row) => row.required === undefined || !objectiveIds.has(row.id))
       .map((requirement) => ({
         ...requirement,
         goals: [requirement.target],
@@ -507,10 +525,12 @@ export function ScenarioDetailsContent({
                   Number(a.required === false) - Number(b.required === false),
               )
               .map((requirement) => (
-                <div key={`${scenario.id}:${requirement.id}`}>
+                <div
+                  key={`${scenario.id}:${requirement.required === undefined ? "builtin" : "objective"}:${requirement.id}`}
+                >
                   <GoalHeading
                     run={game.runIdentity ?? game.location}
-                    status={statuses.get(requirement.id)}
+                    status={requirement.status}
                     label={requirement.label}
                     required={requirement.required}
                   />
