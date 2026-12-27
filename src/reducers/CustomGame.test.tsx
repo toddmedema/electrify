@@ -1,7 +1,13 @@
+import { getEffectiveFuelPrices } from "../engine/Stories";
+import { GENERATORS } from "../data/Facilities";
 import { LOCATIONS } from "../Constants";
 import { CUSTOM_SCENARIO_ID, DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
 import { getTimeFromTimeline } from "../helpers/DateTime";
-import { facilityAgeYears, facilityOutputFactor } from "../helpers/Financials";
+import {
+  facilityAgeYears,
+  facilityOutputFactor,
+  fleetFuelPrices,
+} from "../helpers/Financials";
 import { getPlayedScenarioIds } from "../LocalStorage";
 import { createGame, runSimulation } from "../testing/Simulator";
 import {
@@ -201,6 +207,70 @@ describe("a custom game", () => {
     expect(now.windOffshoreKph).toBeGreaterThan(0);
     expect(offshore.currentW).toBeGreaterThan(0);
     expect(offshore.currentW).toBeLessThanOrEqual(offshore.peakW);
+  });
+
+  it("prices the whole biomass fleet by commissioned capacity, including in build quotes", () => {
+    const fleet = (...sizes: number[]) =>
+      createGame({
+        scenarioId: CUSTOM_SCENARIO_ID,
+        scenario: {
+          ...CUSTOM,
+          startingYear: 2019,
+          facilities: sizes.map((mw) => ({
+            name: "Biomass" as const,
+            peakW: mw * 1e6,
+          })),
+        },
+      });
+    const small = fleet(50);
+    const base = getEffectiveFuelPrices(small.date, small);
+    const opening = getTimeFromTimeline(small.date.minute, small.timeline)!;
+    const baseCostPerW = opening.expensesFuel / opening.supplyByFuel.Biomass!;
+    const quote = GENERATORS(small, 150e6, [], []).find(
+      (g) => g.name === "Biomass",
+    )!;
+    expect(quote.maxPeakW).toBe(500e6);
+    for (const game of [fleet(200), fleet(50, 50, 50, 50)]) {
+      const prices = getEffectiveFuelPrices(game.date, game);
+      expect(prices.Biomass).toBeCloseTo(base.Biomass * 1.2);
+      expect(prices.Coal).toBe(base.Coal);
+      const now = getTimeFromTimeline(game.date.minute, game.timeline)!;
+      expect(now.Biomass).toBeCloseTo(prices.Biomass);
+      expect(
+        now.expensesFuel / now.supplyByFuel.Biomass! / baseCostPerW,
+      ).toBeCloseTo(1.2);
+    }
+    const large = fleet(500);
+    expect(
+      getEffectiveFuelPrices(large.date, large).Biomass / base.Biomass,
+    ).toBeCloseTo(1.43246, 5);
+    const pending = {
+      ...large,
+      facilities: large.facilities.map((g) => ({ ...g, yearsToBuildLeft: 1 })),
+    };
+    expect(getEffectiveFuelPrices(pending.date, pending)).toEqual(base);
+    const proposal = (game: typeof large) => {
+      const generator = GENERATORS(game, 150e6, [], []).find(
+        (g) => g.fuel === "Biomass",
+      )!;
+      const fuel = fleetFuelPrices(
+        game.date,
+        game.seed,
+        game.location,
+        game.facilities,
+        generator,
+      );
+      return { price: fuel.Biomass, lcWh: generator.lcWh };
+    };
+    expect(proposal(pending)).toEqual(proposal(large));
+    expect(proposal(pending).price).toBeGreaterThan(proposal(small).price);
+    const emptyQuote = GENERATORS(
+      { ...small, facilities: [] },
+      150e6,
+      [],
+      [],
+    ).find((g) => g.name === "Biomass")!;
+    expect(quote.lcWh).toBeGreaterThan(emptyQuote.lcWh);
   });
 
   it("runs a biomass starting facility with finite fuel costs and emissions", () => {

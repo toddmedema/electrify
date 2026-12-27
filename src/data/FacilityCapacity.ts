@@ -33,7 +33,7 @@ export function generatorMaxPeakW(
     case "Natural Gas Steam":
       return gasSteamMaxPeakW(year);
     case "Biomass":
-      return 50000000;
+      return 500000000;
     case "Wind":
       return 1500000000;
     case "Offshore Wind":

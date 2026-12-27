@@ -26,6 +26,35 @@ import {
 import { pow } from "./Pow";
 import { exp, log, log1p } from "./Libm";
 
+// One supply area per company grid. A quote assumes all pending plants open.
+// Uniform feedstock per acre makes haul distance grow with the square root
+// of capacity. The 20% haul share is a game assumption, not a measured tariff.
+export function fleetFuelPrices(
+  date: DateType,
+  seed: number,
+  location: LocationType | undefined,
+  facilities: readonly FacilityOperatingType[] = [],
+  proposal?: GeneratorShoppingType,
+): FuelPricesType {
+  const prices = getFuelPricesPerMBTU(date, seed, location);
+  if (proposal && proposal.fuel !== "Biomass") return prices;
+  let watts = proposal?.peakW ?? 0;
+  for (const plant of facilities) {
+    if (
+      plant.fuel === "Biomass" &&
+      !facilityPermanentlyShutdown(plant, date.minute) &&
+      (proposal || plant.yearsToBuildLeft === 0)
+    ) {
+      watts += proposal
+        ? (plant.expansionInProgress?.targetPeakW ?? plant.peakW)
+        : plant.peakW;
+    }
+  }
+  if (watts <= 50e6) return prices;
+  const premium = 0.2 * (Math.sqrt(watts / 50e6) - 1);
+  return { ...prices, Biomass: prices.Biomass * (1 + premium) };
+}
+
 /** The asset remains owned, but its scheduled permanent disconnection cannot be resumed. */
 export function facilityPermanentlyShutdown(
   facility: Pick<FacilityOperatingType, "permanentShutdownMonth">,
@@ -305,11 +334,14 @@ export function LCWH(
   location?: LocationType,
   feePerKgCO2eAtYear?: (yearsFromQuote: number) => number,
   discountRate = 0,
+  facilities?: readonly FacilityOperatingType[],
 ) {
   const kgCO2ePerBtu = feeableKgCO2ePerBtu(g.fuel);
   const fuelCostPerWh =
-    generatorFuelCostPerMWh(g, getFuelPricesPerMBTU(date, seed, location)) /
-    1000000;
+    generatorFuelCostPerMWh(
+      g,
+      fleetFuelPrices(date, seed, location, facilities, g),
+    ) / 1000000;
   let lifetimeFee = feePerKgCO2e;
   if (feePerKgCO2eAtYear) {
     let weightedFee = 0;

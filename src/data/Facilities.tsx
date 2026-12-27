@@ -680,9 +680,6 @@ export function GENERATORS(
       // https://www.bls.gov/regions/mid-atlantic/data/ConsumerPriceIndexAnnualandSemiAnnual_Table.htm
       buildCost: scaledBuildCost(4.843 * CPI_2025_TO_2023, 50000000, peakW),
       peakW,
-      // DOE's project-screening guidance describes 10-50 MW as the economic range; larger
-      // fleets can still be assembled as several plants with separate feedstock logistics.
-      // https://www.energy.gov/indianenergy/transcript-may-2019-tribal-energy-webinar-series-initial-scoping-energy-projects-back
       maxPeakW: generatorMaxPeakW(state, "Biomass"),
       btuPerWh: 13.3,
       spinMinutes: 240,
@@ -1026,6 +1023,7 @@ export function GENERATORS(
           Number.isFinite(state.interestRate)
             ? state.interestRate
             : DEFAULT_LCOE_DISCOUNT_RATE,
+          state.facilities,
         )
       : Infinity;
     // Keep site-limited generators visible so the catalogue can explain missing sites, and

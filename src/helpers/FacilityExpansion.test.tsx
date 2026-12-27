@@ -24,7 +24,7 @@ import {
   acquireUtility,
 } from "../reducers/GameActions";
 import { currentCash, currentTick } from "./GameSelectors";
-import { facilityCashBack, getTotalDebt } from "./Financials";
+import { facilityCashBack, fleetFuelPrices, getTotalDebt } from "./Financials";
 import {
   facilityExpansionQuote,
   facilityExpansionRefund,
@@ -74,6 +74,29 @@ function begin(
     ),
   );
 }
+
+it("quotes biomass using the expansion target but bills only commissioned capacity", () => {
+  const game = setup(116);
+  const plant = game.facilities.find(
+    (f) => f.fuel === "Biomass" && f.peakW === 6e6,
+  )!;
+  const expanding = begin(game, plant.id, 20e6);
+  const completed = cloneDeep(expanding);
+  const expanded = completed.facilities.find((f) => f.id === plant.id)!;
+  expanded.expansionInProgress!.yearsToBuildLeft = 0;
+  completeFacilityExpansion(expanded);
+  expect(expanded.peakW).toBe(20e6);
+  const price = (state: GameType) =>
+    fleetFuelPrices(state.date, state.seed, state.location, state.facilities)
+      .Biomass;
+  const quote = (state: GameType) =>
+    FacilityCatalog.GENERATORS(state, 50e6, [], []).find(
+      (g) => g.fuel === "Biomass",
+    )!.lcWh;
+  expect(price(expanding)).toBe(price(game));
+  expect(price(completed)).toBeGreaterThan(price(game));
+  expect(quote(expanding)).toBe(quote(completed));
+});
 
 it("indexes seller equipment from the opening quote even when purchased later", () => {
   const game = valleyBorder();
@@ -1096,7 +1119,7 @@ it("reconciles completed and canceled work on an acquired plant without relaxing
 });
 
 it.each([
-  ["biomass", 12e6, 51e6],
+  ["biomass", 12e6, 501e6],
   // No tile limit on the regional board: only the 6 GW oil technology limit applies.
   ["oil", 28e6, 6.1e9],
 ] as const)(
