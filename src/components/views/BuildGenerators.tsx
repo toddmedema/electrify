@@ -47,6 +47,7 @@ import { getTimeFromTimeline } from "../../helpers/DateTime";
 import {
   estimatedAnnualOperatingCost,
   facilityLoanMonths,
+  fleetFuelPrices,
   generatorFuelCostPerMWh,
   purchaseTerms,
 } from "../../helpers/Financials";
@@ -57,7 +58,6 @@ import {
   formatWattHours,
   formatWatts,
 } from "../../helpers/Format";
-import { getFuelPricesPerMBTU } from "../../data/FuelPrices";
 import {
   FUELS,
   MONTH_NAMES,
@@ -351,10 +351,12 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
     useMoney();
   const { generator, cash } = props;
   const units = useUnits();
-  const fuelPrices = getFuelPricesPerMBTU(
+  const fuelPrices = fleetFuelPrices(
     props.date,
     props.seed,
     props.location,
+    props.game?.facilities,
+    generator,
   );
   const [open, setOpen] = React.useState(false);
   const siteSummary = React.useRef<HTMLDivElement>(null);

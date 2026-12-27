@@ -178,7 +178,7 @@ it("keeps a forest maximum separate from the open catalogue", () => {
   expect(pick).toHaveBeenCalledWith(expect.objectContaining({ peakW: 20e6 }));
 });
 
-it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
+it("lets Delhi Summer size a 600 MW generator despite the Biomass cap", () => {
   const game = createGame({ scenarioId: 115, seed: 611 });
   render(
     <BuildGenerators
@@ -188,10 +188,10 @@ it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
     />,
   );
   const slider = screen.getByRole("slider");
-  fireEvent.change(slider, { target: { value: String(wToSliderTick(500e6)) } });
-  expect(slider).toHaveAttribute("aria-valuetext", "500MW");
+  fireEvent.change(slider, { target: { value: String(wToSliderTick(600e6)) } });
+  expect(slider).toHaveAttribute("aria-valuetext", "600MW");
   expect(buildOption("Biomass")).toHaveTextContent(
-    "Maximum available size: 50MW",
+    "Maximum available size: 500MW",
   );
   const solar = buildOption("Solar").textContent;
   fireEvent.click(
@@ -199,7 +199,7 @@ it("lets Delhi Summer size a 500 MW generator despite the Biomass cap", () => {
       name: "Use max size",
     }),
   );
-  expect(slider).toHaveAttribute("aria-valuetext", "500MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "600MW");
   expect(buildOption("Solar").textContent).toBe(solar);
   expect(buildOption("Biomass")).not.toHaveTextContent(
     "Maximum available size",
@@ -263,21 +263,21 @@ it("keeps the Biomass limit separate from the available Hydro sites", () => {
     />,
   );
   const slider = screen.getByRole("slider", { name: "Generator capacity" });
-  expect(Number(slider.getAttribute("max"))).toBeGreaterThan(13);
-  fireEvent.change(slider, { target: { value: "14" } });
-  expect(slider).toHaveAttribute("aria-valuetext", "60MW");
-  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(Number(slider.getAttribute("max"))).toBeGreaterThan(22);
+  fireEvent.change(slider, { target: { value: "23" } });
+  expect(slider).toHaveAttribute("aria-valuetext", "600MW");
+  expect(buildOption("Biomass")).toHaveTextContent("500MW technology limit");
   expect(buildOption("Solar")).toHaveTextContent("depends on site");
   fireEvent.click(
     screen.getByRole("button", { name: "Use max size for Biomass" }),
   );
-  expect(slider).toHaveAttribute("aria-valuetext", "60MW");
+  expect(slider).toHaveAttribute("aria-valuetext", "600MW");
   expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
   fireEvent.click(
     screen.getByRole("button", { name: "Select site for Biomass" }),
   );
   expect(onPickSite).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Biomass", peakW: 50e6 }),
+    expect.objectContaining({ name: "Biomass", peakW: 500e6 }),
   );
 });
 
@@ -297,18 +297,21 @@ it("keeps the Biomass limit on its card when larger generators are available", (
       onPickSite={jest.fn()}
     />,
   );
+  fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
+    target: { value: String(wToSliderTick(500e6)) },
+  });
   expect(buildOption("Biomass")).not.toHaveTextContent("technology limit");
   expect(buildOption("Solar")).toHaveTextContent("depends on site");
   expect(
     screen.queryByRole("button", { name: "Use max size for Biomass" }),
   ).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
-    target: { value: String(wToSliderTick(60e6)) },
+    target: { value: String(wToSliderTick(600e6)) },
   });
   expect(
     screen.getByRole("slider", { name: "Generator capacity" }),
-  ).toHaveAttribute("aria-valuetext", "60MW");
-  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  ).toHaveAttribute("aria-valuetext", "600MW");
+  expect(buildOption("Biomass")).toHaveTextContent("500MW technology limit");
   expect(
     screen.getByRole("button", { name: "Use max size for Biomass" }),
   ).toBeEnabled();
@@ -320,7 +323,7 @@ it("explains whether technology or the site sets the build limit", () => {
   render(
     <GameToolMemoryContext.Provider
       value={
-        new Map([["generators.exactSizes", { Biomass: 60e6, Solar: 200e6 }]])
+        new Map([["generators.exactSizes", { Biomass: 600e6, Solar: 200e6 }]])
       }
     >
       <BuildGenerators
@@ -331,9 +334,9 @@ it("explains whether technology or the site sets the build limit", () => {
     </GameToolMemoryContext.Provider>,
   );
   expect(buildOption("Biomass")).toHaveTextContent(
-    "Maximum available size: 50MW",
+    "Maximum available size: 500MW",
   );
-  expect(buildOption("Biomass")).toHaveTextContent("50MW technology limit");
+  expect(buildOption("Biomass")).toHaveTextContent("500MW technology limit");
   expect(buildOption("Solar").textContent).toMatch(
     /Up to \d+MW · depends on site|\d+MW site limit/,
   );

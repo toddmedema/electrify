@@ -100,6 +100,9 @@ export function settleOperatingAccounts(
     state,
     fuelDate.minute === now.minute ? tickStoryEffects : undefined,
   );
+  // Commissioning can change the delivered price after the timeline was prepared.
+  // Rebooking at rollover must leave the closing frame's historical price intact.
+  if (fuelDate.minute === now.minute) now.Biomass = fuelPrices.Biomass;
   // Non-fuel operating costs were quoted in each facility's purchase-month dollars and escalate
   // with inflation from there (see operatingCostEscalation)
   const costIndexNow = getInflationIndex(

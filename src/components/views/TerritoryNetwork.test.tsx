@@ -1566,15 +1566,15 @@ it("retains an inspected site when its oversized rail preview chooses the techno
   const game = ready();
   currentTick(game)!.cash = 1e12;
   const siteId = freeTile(game).id;
-  const maximum = GENERATORS(game, 80e6, [], []).find(
+  const maximum = GENERATORS(game, 800e6, [], []).find(
     ({ name }) => name === "Biomass",
   )!.maxPeakW;
-  expect(maximum).toBeLessThan(80e6);
+  expect(maximum).toBeLessThan(800e6);
   const { store } = show(game, 1280);
   inspect(siteId);
   fireEvent.click(screen.getByRole("button", { name: /Generators:/ }));
   fireEvent.change(screen.getByRole("slider", { name: "Generator capacity" }), {
-    target: { value: wToSliderTick(80e6) },
+    target: { value: wToSliderTick(800e6) },
   });
   fireEvent.keyDown(
     screen.getByRole("slider", { name: "Generator capacity" }),

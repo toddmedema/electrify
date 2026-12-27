@@ -391,9 +391,7 @@ it("starts a managed fleet with biomass below the manual picker minimum", () => 
   answerFleet([{ name: "Biomass", fuel: "Biomass", peakW: 1_000_000 }]);
   expect(screen.getByRole("button", { name: "Remove Biomass" })).toBeVisible();
   fireEvent.mouseDown(setupCombobox("Facility type"));
-  expect(
-    screen.queryByRole("option", { name: "Biomass" }),
-  ).not.toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Biomass" })).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
 
   const start = screen.getByRole("button", { name: /^Start$/ });

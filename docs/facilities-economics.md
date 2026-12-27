@@ -526,3 +526,18 @@ are translated back to the asset's original cost-index basis so subsequent
 inflation is applied exactly once. Cancellation before completion refunds
 payment and removes the investment decision. The retrofit
 save path preserves both the outage and completion.
+
+## Biomass fuel supply
+
+Each new plant can reach 500 MW where the site allows. The construction cost reference
+remains 50 MW. For fuel, one company's grid (including acquired plants) shares one supply
+area. Separate co-op companies have separate supply areas. Completed capacity counts even
+while paused, so dispatch order and splitting a project cannot change the price. Sold and
+permanently closed units drop out. Build estimates include the proposal and pending plants.
+
+Assume uniform feedstock per acre and similar fuel needs per MW. Doubling capacity doubles
+the collection area, so haul distance grows with the square root of capacity. We assume
+hauling accounts for 20% of the delivered price at 50 MW and hold the price flat below
+that point. The multiplier is `1 + 0.2 × (sqrt(max(50, MW) / 50) − 1)`. This adds 20% at
+200 MW and about 43% at 500 MW. The haul share, threshold and project ceiling are game
+assumptions. The model omits site-specific feedstock yields and imported pellets.

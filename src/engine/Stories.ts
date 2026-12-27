@@ -14,7 +14,7 @@ import {
   scenarioRuleForecastOccurrences,
 } from "../helpers/ScenarioRuleRuntime";
 import { buildStoryPeriodSnapshot, buildStorySnapshot } from "../helpers/Story";
-import { getFuelPricesPerMBTU } from "../data/FuelPrices";
+import { fleetFuelPrices } from "../helpers/Financials";
 import { combineStoryEffects, resolveStoryAtDate } from "../data/WorldEvents";
 import { getScenario } from "../data/Scenarios";
 import {
@@ -375,7 +375,12 @@ export function getEffectiveFuelPrices(
   state: GameType,
   effects = storyEffectsAt(date, state),
 ): FuelPricesType {
-  const prices = getFuelPricesPerMBTU(date, state.seed, state.location);
+  const prices = fleetFuelPrices(
+    date,
+    state.seed,
+    state.location,
+    state.facilities,
+  );
   const multipliers = effects.fuelPriceMultipliers;
   if (!multipliers) {
     return prices;

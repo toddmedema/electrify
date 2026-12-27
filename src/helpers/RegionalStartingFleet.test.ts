@@ -18,6 +18,7 @@ import { createGame } from "../testing/Simulator";
 import { forecastCustomGameYearOne } from "./CustomGameForecast";
 import { getDateFromMinute } from "./DateTime";
 import {
+  allocateCalibratedFleet,
   regionalStartingFleet,
   withRegionalStartingFleet,
 } from "./RegionalStartingFleet";
@@ -168,9 +169,16 @@ it("covers constrained opening capacity using local fuels or modeled backup", ()
 
 it.each([
   ["SF", "Natural Gas Peaker", 2e9],
-  ["HNL", "Biomass", 50e6],
+  ["HNL", "Biomass", 500e6],
 ])("initializes the capped %s plants at playable sizes", (id, name, capW) => {
   const scenario = largeCustomSetup(id, 1980);
+  if (name === "Biomass") {
+    scenario.facilities = allocateCalibratedFleet(
+      [{ name: "Biomass", fuel: "Biomass", peakW: 600e6 }],
+      getSimLocation(id)!,
+      1980,
+    );
+  }
   const game = createGame({ scenarioId: scenario.id, scenario });
   const generators = game.facilities.filter(
     (facility) => facility.name === name,
