@@ -106,7 +106,11 @@ export function isControllerKey(event: KeyboardEvent): boolean {
   return controllerKeys.has(event);
 }
 
-function key(target: HTMLElement, value: string): KeyboardEvent {
+function key(
+  target: HTMLElement,
+  value: string,
+  defaultAction?: () => void,
+): KeyboardEvent {
   // The reorder library uses the legacy numeric key fields, as real keyboard events do.
   const keyCode = keyCodes[value] ?? 0;
   const options = {
@@ -122,6 +126,8 @@ function key(target: HTMLElement, value: string): KeyboardEvent {
   controllerKeys.add(event);
   controllerKeys.add(release);
   target.dispatchEvent(event);
+  // Sliders commit their current value on keyup, after the browser default.
+  if (!event.defaultPrevented) defaultAction?.();
   target.dispatchEvent(release);
   return event;
 }
@@ -150,15 +156,17 @@ function changeValue(
 }
 
 export function adjustInputRange(element: HTMLInputElement, step: number) {
-  const min = Number(element.min || 0);
-  const max = Number(element.max || 100);
-  const increment = element.step === "any" ? 1 : Number(element.step || 1);
-  changeValue(
-    element,
-    String(
-      Math.max(min, Math.min(max, Number(element.value) + step * increment)),
-    ),
-  );
+  key(element, step > 0 ? "ArrowRight" : "ArrowLeft", () => {
+    const min = Number(element.min || 0);
+    const max = Number(element.max || 100);
+    const increment = element.step === "any" ? 1 : Number(element.step || 1);
+    changeValue(
+      element,
+      String(
+        Math.max(min, Math.min(max, Number(element.value) + step * increment)),
+      ),
+    );
+  });
 }
 
 /** Follow rendered rows, keeping a scrolling list together before leaving for fixed chrome. */
@@ -365,12 +373,12 @@ export function moveInputFocus(
     target.getAttribute("aria-expanded") !== "true";
   // Keep a way out of value controls: horizontal adjusts, vertical changes focus.
   if (!(vertical && (range || select || closedCombo))) {
-    const arrow = `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
-    if (key(target, arrow).defaultPrevented) return;
     if (range) {
       adjustInputRange(target, step);
       return;
     }
+    const arrow = `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
+    if (key(target, arrow).defaultPrevented) return;
     if (select) {
       const options = Array.from(target.options).filter(
         (option) =>
@@ -490,5 +498,19 @@ export function confirmElement(element: HTMLElement): void {
 
 /** Dispatch only to the current surface; its owner decides whether Back may dismiss it. */
 export function backInput(): boolean {
-  return key(actionTarget(inputScope()), "Escape").defaultPrevented;
+  const scope = inputScope();
+  const target = actionTarget(scope);
+  const handled = key(target, "Escape").defaultPrevented;
+  // Leaving the guided chart should put Confirm back on Next.
+  if (
+    handled &&
+    target === document.activeElement &&
+    target.matches('.tutorialTarget .accessibleChart > [role="img"]')
+  ) {
+    const next = scope.querySelector<HTMLElement>(
+      ".tutorialHud [data-tutorial-controller-objective]",
+    );
+    if (next && visibleControls(next).includes(next)) focus(next);
+  }
+  return handled;
 }

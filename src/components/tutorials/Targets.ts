@@ -8,7 +8,7 @@ export const FAST_CLOCK = '#speedChangeButtons [aria-label="fast speed"]';
 
 export function projectTarget(technology: string) {
   return [
-    `${technology}:not([aria-disabled="true"])`,
+    `${technology}:not([aria-disabled="true"], [aria-pressed="true"])`,
     '.territoryNetwork:not(:has(.projectCandidateActions)) [data-project-site="owned"]',
     PROJECT_PAYMENT,
   ].join(", ");
