@@ -55,6 +55,7 @@ it("charges fuel and records emissions at the worn heat rate for equal productio
 
 it("books lost battery energy even while paused and retains only maintenance O&M", () => {
   const game = createGame({ scenarioId: 103, seed: 44 });
+  game.date.year = 2030;
   const quoteDate = game.date;
   const quote = STORAGE(game, 1e8).find((g) => g.name === "Battery")!;
   const minute = game.date.minute + TICK_MINUTES;
