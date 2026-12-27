@@ -100,7 +100,7 @@ export function technologyCapacityFactor(
   }
   if (
     context &&
-    !!context.game.multiplayer?.territorial &&
+    (context.tileId !== undefined || !!context.game.multiplayer?.territorial) &&
     (technology.fuel === "Wind" || technology.fuel === "Offshore Wind")
   ) {
     const { game, tileId } = context;

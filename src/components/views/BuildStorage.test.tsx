@@ -586,7 +586,7 @@ it("puts buildable storage first for every sort while retaining oversized compat
       name: "Show Lithium Battery details",
     }),
   ).toBeEnabled();
-  expect(battery).not.toHaveTextContent("Not buildable on this tile");
+  expect(battery).not.toHaveTextContent("No sites available");
   expect(screen.queryByText(/Infinity|∞/)).not.toBeInTheDocument();
 });
 

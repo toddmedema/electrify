@@ -12,7 +12,7 @@ import {
   getDateFromMinute,
   MINUTES_PER_MONTH,
 } from "../../helpers/DateTime";
-import { computeOutlook } from "./OutlookForecast";
+import { computeOutlook, type BuildImpactForecast } from "./OutlookForecast";
 import { forecastShortfalls } from "../../helpers/ForecastShortfalls";
 import { forecastWorkerSnapshot } from "./ForecastWorkerSnapshot";
 import {
@@ -31,9 +31,29 @@ function fixture() {
   return { game, generator };
 }
 
-it.each(["generator", "storage"] as const)(
+function checkHillWind(
+  placed: BuildImpactForecast,
+  regional: BuildImpactForecast,
+) {
+  expect(placed.before).toEqual(regional.before);
+  placed.after.averageDayW.forEach((margin, slot) =>
+    expect(margin).toBeGreaterThan(regional.after.averageDayW[slot]!),
+  );
+}
+
+function checkStorage(
+  placed: BuildImpactForecast,
+  regional: BuildImpactForecast,
+) {
+  expect(placed).toEqual(regional);
+}
+
+it.each([
+  ["generator", checkHillWind],
+  ["storage", checkStorage],
+] as const)(
   "forecasts a %s on a chosen regional site exactly as the purchased fleet",
-  (kind) => {
+  (kind, checkSiteImpact) => {
     const game = createGame({ scenarioId: 116, seed: 188 });
     game.date.year = 2020;
     game.timeline.forEach((tick) => {
@@ -98,8 +118,9 @@ it.each(["generator", "storage"] as const)(
         site,
       ),
     );
-    // A regional site changes nothing about the grid itself, so the site-less forecast agrees.
-    expect(placed).toEqual(computeOutlook("buildImpact", game, facility));
+    const regional = computeOutlook("buildImpact", game, facility)!;
+    expect(sites[1].terrain).toBe("hills");
+    checkSiteImpact(placed, regional);
   },
 );
 

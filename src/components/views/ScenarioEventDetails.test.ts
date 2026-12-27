@@ -32,7 +32,7 @@ function phaseKeys(prefix: string, events: readonly RuleEvent[] = []) {
   ]);
 }
 
-test("every official scenario, legacy phase, decision and direct notice has a cause", () => {
+test("apart from the self-explanatory reactor trip, every official scenario, legacy phase, decision and direct notice has a cause", () => {
   const expected = [
     ...OFFICIAL_SCENARIO_RULES.flatMap(({ scenarioId, arcId, definitions }) =>
       phaseKeys(`story:${scenarioId}:${arcId}`, definitions.events),
@@ -58,9 +58,9 @@ test("every official scenario, legacy phase, decision and direct notice has a ca
     "scenario:111:wildfire-damage",
     "scenario:111:wildfire-repair",
   ];
-  expect(expected.filter((key) => !scenarioEventDetail(key)?.trim())).toEqual(
-    [],
-  );
+  expect(expected.filter((key) => !scenarioEventDetail(key)?.trim())).toEqual([
+    "story:110:nuclear-trip:trip",
+  ]);
 });
 
 test("an imported scenario keeps its original causes and a native mod keeps its own messages", () => {

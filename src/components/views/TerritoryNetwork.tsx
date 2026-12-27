@@ -63,9 +63,11 @@ import {
   formatConnectionDuration,
   tileConnectionStatus,
 } from "../../helpers/TerritoryConnections";
+import { terrainModifiers } from "../../helpers/TerrainModifiers";
 import { tileSiteLimitLabel } from "../../helpers/SiteLimitCopy";
 import {
   citySizeLabel,
+  formatTerrainPercent,
   tileHasConstructionTechnology,
 } from "../base/TerritoryTileFacts";
 import { cityDemandByType } from "../../helpers/CityDemand";
@@ -329,12 +331,11 @@ function TileNetwork(props: Props) {
     (showingLiveProject && !catalogue && !boundTile ? project : undefined);
   const windSpeeds = useBuildForecast(
     game,
-    !regional && mapProject?.fuel === "Wind",
+    mapProject?.fuel === "Wind",
   )?.windSpeeds;
   const projectWindOutput = React.useMemo(
-    () =>
-      !regional && windSpeeds ? windOutputByTerrain(windSpeeds) : undefined,
-    [regional, windSpeeds],
+    () => (windSpeeds ? windOutputByTerrain(windSpeeds) : undefined),
+    [windSpeeds],
   );
   const [pickedSite, setPickedSite] = React.useState<TerritoryTileId>();
   const candidate = boundTile?.id ?? pickedSite;
@@ -1155,6 +1156,9 @@ function TileNetwork(props: Props) {
             {territorial && (
               <TileSiteLimit tile={tile} occupied={!!view.facility} />
             )}
+            {!view.facility && !tile.city && (
+              <TileTerrainModifiers terrain={tile.terrain} />
+            )}
             {companyCity && tick && (
               <div className="tileCityMetrics">
                 <div>
@@ -1391,5 +1395,38 @@ function TileSiteLimit({
     <Typography variant="body2" className="tileSiteLimit">
       {label}
     </Typography>
+  );
+}
+
+function TileTerrainModifiers({
+  terrain,
+}: {
+  terrain: TerritoryTileView["tile"]["terrain"];
+}) {
+  const { onshoreWindSpeed, buildCost, buildTime } = terrainModifiers(
+    terrain,
+    "Wind",
+  );
+  const modifiers = [
+    {
+      label: "wind speed",
+      value: onshoreWindSpeed,
+      good: onshoreWindSpeed > 1,
+    },
+    { label: "build cost", value: buildCost, good: buildCost < 1 },
+    { label: "build time", value: buildTime, good: buildTime < 1 },
+  ].filter(({ value }) => value !== 1);
+  if (!modifiers.length) return null;
+  return (
+    <section aria-label="Terrain modifiers">
+      <ul className="tileTerrainModifiers">
+        {modifiers.map(({ label, value, good }) => (
+          <li key={label}>
+            <strong data-favorable={good}>{formatTerrainPercent(value)}</strong>{" "}
+            {label}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

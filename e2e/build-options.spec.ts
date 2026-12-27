@@ -494,7 +494,7 @@ test("ordinary starting land offers general technologies and retains special-sit
       // It still explains why this technology cannot be built. The regional board has no
       // frontier hydro or geothermal parcels, so the rail reports location availability.
       await expect(preview.locator(".buildOptionWarning")).toHaveText(
-        "Not available here yet.",
+        "No sites available",
       );
       await expect(preview.getByRole("table")).toBeVisible();
       await expect(
@@ -690,7 +690,7 @@ test.describe(() => {
             '[data-build-option="Geothermal"]',
           );
           const warning = preview.locator(".buildOptionWarning");
-          await expect(warning).toHaveText("Not available here yet.");
+          await expect(warning).toHaveText("No sites available");
           await expect(
             warning.locator('svg[aria-hidden="true"]'),
           ).toBeVisible();
@@ -767,9 +767,7 @@ test.describe(() => {
       await page.getByRole("tab", { name: "Generators", exact: true }).click();
       const options = page.getByRole("list", { name: "Generator options" });
       const geothermal = options.locator('[data-build-option="Geothermal"]');
-      await expect(geothermal).toContainText(
-        `No geothermal sites near ${place}.`,
-      );
+      await expect(geothermal).toContainText("No sites available");
       const geothermalReview = geothermal.getByRole("button", {
         name: "Select site for Geothermal",
         exact: true,

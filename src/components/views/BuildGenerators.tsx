@@ -132,6 +132,8 @@ import {
 import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
   catalogueSlider,
+  NO_SITES,
+  noBuildSites,
   catalogueSiteAvailability,
   projectCatalogueGame,
   oceanBuildSite,
@@ -694,19 +696,14 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
       <BuildOptionCard
         name={generator.name}
         iconSrc={iconSrc}
-        context="Not buildable on this tile"
+        context={NO_SITES}
       />
     );
   }
   // Nothing left to build: keep the card as a quiet one-line entry rather than a full pitch
   if (
     !props.preview &&
-    (props.hydroAvailability?.remaining.length === 0 ||
-      sites?.remaining === 0 ||
-      (generator.name === "Geothermal" &&
-        (territorialSites?.remaining ?? generator.viableLocationsRemaining) ===
-          0) ||
-      (props.tileId !== undefined && props.territoryAvailability?.total === 0))
+    noBuildSites(generator, territorialSites, props.hydroAvailability)
   ) {
     return (
       <BuildOptionCard
@@ -721,11 +718,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
           disabled: true,
           onClick: () => undefined,
         }}
-        context={
-          props.hydroAvailability
-            ? "No remaining buildable locations"
-            : secondaryText
-        }
+        context={NO_SITES}
       />
     );
   }
@@ -1512,7 +1505,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
   );
   // Forecast readiness gates review buttons. Keep the affordable options in place
   // when the background forecast arrives while the player is scrolling.
-  const affordableBuildByName = new Map(
+  const priorityByName = new Map(
     shownGenerators.map((generator, index) => {
       const territoryAvailability = territoryAvailabilityByName.get(
         generator.name,
@@ -1531,12 +1524,16 @@ function BuildGenerators(props: Props): React.JSX.Element {
             ? hydroAvailability
             : undefined,
       });
-      return [
-        generator.name,
+      const noSites = noBuildSites(
+        generator,
+        territoryAvailability,
+        hydroAvailability,
+      );
+      const ready =
         availability.buildable &&
-          (territoryAvailability?.buildable ?? true) &&
-          (!!onPickSite || affordability[index] === "1"),
-      ];
+        (territoryAvailability?.buildable ?? true) &&
+        (!!onPickSite || affordability[index] === "1");
+      return [generator.name, noSites ? 0 : ready ? 2 : 1] as const;
     }),
   );
   const sort =
@@ -1549,8 +1546,8 @@ function BuildGenerators(props: Props): React.JSX.Element {
       : generator[sort];
   const generators = shownGenerators.sort((a, b) => {
     return (
-      Number(affordableBuildByName.get(b.name)) -
-        Number(affordableBuildByName.get(a.name)) || sortValue(a) - sortValue(b)
+      Number(priorityByName.get(b.name)) - Number(priorityByName.get(a.name)) ||
+      sortValue(a) - sortValue(b)
     );
   });
   const outputShapes = new Map(

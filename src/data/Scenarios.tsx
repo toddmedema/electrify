@@ -1097,6 +1097,7 @@ export const SCENARIOS: ScenarioType[] = [
         peakW: 500000000,
         initialAgeYears: 22,
         label: "Grand Nuclear Unit",
+        saleRestricted: true,
       },
       {
         assetId: "scenario-110-wind",

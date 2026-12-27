@@ -408,7 +408,7 @@ function expectReplacementIsolated(
   expectNoStaleTarget(legacy, key, targetId);
 }
 
-test("the real native nuclear outage keeps a paused original and ignores sold or same-ID replacement assets", () => {
+test("the real native nuclear outage retains the original reactor and ignores same-ID replacements", () => {
   const scenarioId = 110;
   const rules = scenarioRules(getScenario(scenarioId), {
     difficulty: "CEO",
@@ -432,10 +432,19 @@ test("the real native nuclear outage keeps a paused original and ignores sold or
     resolveStoryAtDate(nativeContext(paused)).effects
       .facilityOutputMultipliersById?.[String(original.id)],
   ).toBe(0);
-  const sold = officialCommand(before!, sellFacility(original.id));
+  for (const game of [before!, onset]) {
+    const attempted = officialCommand(game, sellFacility(original.id));
+    expect(attempted.facilities.map((item) => item.id)).toContain(original.id);
+  }
+  // A save from before the restriction may have already sold the reactor.
+  const sold = copyOfficialGame(before!);
+  sold.facilities = sold.facilities.filter((item) => item.id !== original.id);
   tickState(sold);
   expectNoStaleTarget(sold, event.key, original.id);
-  expectReplacementIsolated(onset, event.key, original.id);
+  const oldOnset = copyOfficialGame(onset);
+  delete oldOnset.facilities.find((item) => item.id === original.id)!
+    .saleRestricted;
+  expectReplacementIsolated(oldOnset, event.key, original.id);
   expect(
     resolveStoryAtDate(nativeContext(onset)).effects
       .facilityOutputMultipliersById?.[String(original.id)],
