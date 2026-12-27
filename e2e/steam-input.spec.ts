@@ -1,4 +1,5 @@
 import { expect, test as base, Page, Locator, TestInfo } from "./fixtures";
+import { tutorialJournal } from "./tutorial-fixture";
 import path from "node:path";
 import { exposeValleyShortage } from "./layout";
 import { verifyMenuKeyboard, waitForDesktopInput } from "./menu-keyboard";
@@ -1540,6 +1541,50 @@ test("controller opens Workshop and enters a multiplayer invite with Steam text 
   ).toBeVisible();
 });
 
+test("controller builds the tutorial battery and reorders Coal", async ({
+  page,
+}) => {
+  await page.addInitScript(
+    ({ key, value }) => localStorage.setItem(key, value),
+    tutorialJournal([0, 1]),
+  );
+  await page.goto("/");
+  await select(
+    page,
+    page.getByRole("button", { name: /^(Resume )?tutorial$/i }),
+  );
+  await input(page, "confirm");
+  const hud = page.locator(".tutorialHud");
+  const confirmFocused = async (control: Locator) => {
+    await expect(control).toBeFocused();
+    await input(page, "confirm");
+  };
+  const capacity = page.getByRole("slider", { name: "Storage capacity" });
+  await expect(capacity).toBeFocused();
+  await expect(capacity).toHaveAttribute("aria-valuetext", "100MWh");
+  await input(page, "right");
+  await confirmFocused(
+    page.getByRole("button", { name: "Choose sites for Battery" }),
+  );
+  await confirmFocused(page.locator('[data-project-site="owned"]'));
+  await confirmFocused(
+    page
+      .locator(".projectCandidateActions")
+      .getByRole("button", { name: "Cash" }),
+  );
+  await confirmFocused(
+    page.getByRole("button", { name: "Fleet", exact: true }),
+  );
+  await confirmFocused(hud.getByRole("button", { name: "Next", exact: true }));
+  await confirmFocused(page.getByLabel("Reorder Coal"));
+  await input(page, "up");
+  await input(page, "confirm");
+  await expect(hud).toContainText("Watch storage charge");
+  await expect(
+    page.getByRole("button", { name: "slow speed", exact: true }),
+  ).toBeFocused();
+});
+
 test("controller advances the first tutorial through inspection, chart and clock @controller-touch @controller-minimum", async ({
   page,
 }) => {
@@ -1603,12 +1648,24 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
+  await input(page, "nextChart");
+  const chart = page.locator('#chartSupplyDemand [role="img"][tabindex="0"]');
+  await expect(chart).toBeFocused();
+  await input(page, "confirm");
+  await input(page, "right");
+  await expect(page.locator(".chartTooltip:visible").first()).toBeVisible();
+  await input(page, "back");
+  await expect(page.locator(".chartTooltip:visible")).toHaveCount(0);
+  const next = hud.getByRole("button", { name: "Next", exact: true });
+  await expect(next).toBeFocused();
   await input(page, "confirm");
   await expect(hud).toContainText("Pan the map");
   await expect(
     prompt.getByRole("img", { name: "Right stick", exact: true }),
   ).toBeVisible();
   await expect(prompt).toContainText("to pan the map.");
+  for (const name of ["B", "D-pad up"])
+    await expect(prompt.getByRole("img", { name, exact: true })).toBeVisible();
   await expect(
     hud.getByRole("button", { name: "Next", exact: true }),
   ).toBeFocused();
@@ -1651,6 +1708,17 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(
     page.getByRole("button", { name: "Map layers", exact: true }),
   ).toBeFocused();
+  await input(page, "confirm");
+  const panel = page.getByRole("dialog", { name: "Map layers" });
+  const status = panel.getByRole("checkbox", { name: "Facility status" });
+  await expect(status).toBeFocused();
+  const checked = await status.isChecked();
+  await input(page, "confirm");
+  await expect(status).toBeChecked({ checked: !checked });
+  await input(page, "back");
+  await expect(panel).toBeHidden();
+  await input(page, "up");
+  await expect(next).toBeFocused();
   // Re-enter aim so reaching Next requires escaping the viewport, too.
   await input(page, "panLeft");
   await expect(viewport).toBeFocused();
@@ -1667,6 +1735,29 @@ test("controller advances the first tutorial through inspection, chart and clock
   await expect(
     page.locator(".tileWorkspaceBuilding:visible, .desktopBuildRail:visible"),
   ).toHaveCount(0);
+  await expect(
+    prompt.getByRole("img", { name: "Y", exact: true }),
+  ).toBeVisible();
+  await input(page, "speedUp");
+  await input(page, "speedUp");
+  await expect(next).toBeFocused({ timeout: 30000 });
+  await input(page, "confirm");
+  for (const name of ["Pause Solar", "Resume Solar"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+    await input(page, "confirm");
+  }
+  await expect(hud).toContainText("Read the year progress bar");
+  await expect(next).toBeFocused();
+  await input(page, "confirm");
+  await expect(page.getByRole("button", { name: "fast speed" })).toBeFocused();
+  await input(page, "confirm");
+  const advance = page.getByRole("button", {
+    name: "Next chapter",
+    exact: true,
+  });
+  await expect(advance).toBeFocused({ timeout: 45000 });
+  await input(page, "confirm");
+  await expect(hud).toContainText("Chapter 2: Generators");
 });
 
 /** Burlington stands at the origin of the regional board, whatever the run's seed. */
