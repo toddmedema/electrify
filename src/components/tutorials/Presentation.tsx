@@ -41,7 +41,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
         content: (
           <TutorialPrompt
             text="Storage is how much energy a battery can hold. Set it to 200 MWh in the left bar."
-            controllerText="Select Storage in the left bar to open its size slider. Move left or right to set it to 200 MWh."
+            controllerText="Move left or right on the Storage slider to set it to 200 MWh."
           />
         ),
       },
@@ -63,7 +63,10 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       desktop: {
         target: `:is([aria-label="Choose sites for Battery"], [aria-label="Select site for Lithium Battery"]):not([aria-disabled="true"]), #tab-BUILD_STORAGE:not([aria-selected="true"]), ${PROJECT_PAYMENT}`,
         content: (
-          <TutorialPrompt text="Storage saves spare electricity for busier hours. Choose the 200 MWh Battery in the left bar, then pick the marked site." />
+          <TutorialPrompt
+            text="Storage saves spare electricity for busier hours. Choose the 200 MWh Battery in the left bar, then pick the marked site."
+            controllerText="Select Battery, then the marked site. Review the cost and choose Cash or Loan."
+          />
         ),
       },
       action: "Build a battery",
