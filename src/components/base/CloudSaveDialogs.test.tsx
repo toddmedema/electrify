@@ -403,21 +403,30 @@ it("explains routine cloud state changes and supports hover, touch and Escape", 
   }
   const [, label, message] = states[states.length - 1];
   const icon = screen.getByLabelText(label);
-  await userEvent.hover(icon);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(message);
-  // Touch has no hover, so a tap pins the same explanation open
-  await userEvent.click(icon);
-  expect(icon).toHaveAttribute("aria-expanded", "true");
-  expect(screen.getByRole("dialog")).toHaveTextContent(message);
-  expect(screen.queryByText("Retry now")).not.toBeInTheDocument();
-  await userEvent.keyboard("{Escape}");
-  await waitFor(() =>
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-  );
-  expect(icon).toHaveFocus();
-  // Focus coming back after Escape doesn't bring the explanation straight back up
-  await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
-  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  jest.useFakeTimers();
+  try {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await user.hover(icon);
+    act(() => jest.advanceTimersByTime(299));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(message);
+    // Touch has no hover, so a tap pins the same explanation open
+    await user.click(icon);
+    expect(icon).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog")).toHaveTextContent(message);
+    expect(screen.queryByText("Retry now")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(icon).toHaveFocus();
+    // Focus coming back after Escape doesn't bring the explanation straight back up
+    act(() => jest.advanceTimersByTime(400));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it.each([
