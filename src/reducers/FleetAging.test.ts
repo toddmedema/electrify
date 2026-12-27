@@ -1,3 +1,5 @@
+import { parseSave, serializeSave } from "../SaveGame";
+import { FacilityOperatingType } from "../Types";
 import { DIFFICULTIES, DAYS_PER_YEAR, TICK_MINUTES } from "../Constants";
 import { getCostTableIndex } from "../data/Economy";
 import { GENERATORS, STORAGE } from "../data/Facilities";
@@ -50,7 +52,7 @@ it("charges fuel and records emissions at the worn heat rate for equal productio
   const fresh = dispatchGas(40, 8e7, true).tick;
   expect(old.supplyW).toBe(fresh.supplyW);
   expect(old.expensesFuel / fresh.expensesFuel).toBeCloseTo(1.0832, 4);
-  expect(old.localKgco2e / fresh.localKgco2e).toBeCloseTo(1.0832, 4);
+  expect(old.localKgco2e! / fresh.localKgco2e!).toBeCloseTo(1.0832, 4);
 });
 
 it("books lost battery energy even while paused and retains only maintenance O&M", () => {
@@ -89,4 +91,23 @@ it("books lost battery energy even while paused and retains only maintenance O&M
       DIFFICULTIES[game.difficulty].expensesOM *
       getCostTableIndex(quoteDate, game.startingYear, game.seed),
   );
+});
+
+it("round trips the opening fleet and rejects extra charge and altered wear", () => {
+  const game = createGame({ scenarioId: 108, seed: 44 });
+  const saved = JSON.parse(JSON.stringify(serializeSave(game)));
+  expect(parseSave(saved)?.game.facilities).toEqual(saved.game.facilities);
+  const battery = saved.game.facilities.find(
+    (f: FacilityOperatingType) => f.name === "Battery",
+  );
+  battery.currentWh = battery.peakWh;
+  expect(parseSave(saved)).toBeNull();
+  battery.currentWh = 0;
+  const gas = saved.game.facilities.find(
+    (f: FacilityOperatingType) => f.fuel === "Natural Gas",
+  );
+  for (const rate of [undefined, 0, "bad", 1]) {
+    gas.annualOutputDegradation = rate;
+    expect(parseSave(saved)).toBeNull();
+  }
 });
