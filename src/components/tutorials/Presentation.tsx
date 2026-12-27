@@ -142,6 +142,7 @@ const storagePrompts: Record<StorageTutorialStepId, TutorialStepPresentation> =
       ),
     },
     "storage.coverPeak": {
+      controllerFocusTarget: `${BUILD_DOCK}, [aria-label="Choose sites for Battery"]`,
       hideUi: ["balance"],
       action: "Cover peak demand with storage",
       content: (

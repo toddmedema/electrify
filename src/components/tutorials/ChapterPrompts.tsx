@@ -331,6 +331,7 @@ export const chapterPrompts: Record<
     ),
   },
   "pricing.growCustomers": {
+    controllerFocusTarget: FAST_CLOCK,
     action: "Grow customers 5% while staying profitable",
     content: <CustomerGrowthChallenge />,
     reviewText:
