@@ -175,12 +175,9 @@ export function projectMapSites(
   if (!territorial) {
     const conventionalHydro =
       project.fuel === "Hydro" && project.peakWh === undefined;
-    // Ordinary regional sites share an engineering price and vary by urban land cost.
+    // Group quotes by terrain and urban land pricing.
     // Named dams on older shared maps can also have different capacity limits.
-    const quotes = new Map<
-      TerritoryMapTileKey | boolean | number,
-      FacilityShoppingType | undefined
-    >();
+    const quotes = new Map<string | number, FacilityShoppingType | undefined>();
     const connected = new Set(
       conventionalHydro && isSoloRegionalGame(game)
         ? views.filter((v) => v.owned).map((v) => v.tile.id)
@@ -198,7 +195,7 @@ export function projectMapSites(
             ? offshoreDistance(game, tile.id)
             : conventionalHydro && tile.hydroSiteId
               ? territoryMapTileKey(tile)
-              : isCityTerrain(tile);
+              : `${tile.terrain}:${isCityTerrain(tile)}`;
         if (!quotes.has(key))
           quotes.set(
             key,

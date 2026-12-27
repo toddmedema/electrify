@@ -441,7 +441,10 @@ test("the real native nuclear outage retains the original reactor and ignores sa
   sold.facilities = sold.facilities.filter((item) => item.id !== original.id);
   tickState(sold);
   expectNoStaleTarget(sold, event.key, original.id);
-  expectReplacementIsolated(onset, event.key, original.id);
+  const oldOnset = copyOfficialGame(onset);
+  delete oldOnset.facilities.find((item) => item.id === original.id)!
+    .saleRestricted;
+  expectReplacementIsolated(oldOnset, event.key, original.id);
   expect(
     resolveStoryAtDate(nativeContext(onset)).effects
       .facilityOutputMultipliersById?.[String(original.id)],

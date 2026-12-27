@@ -431,6 +431,18 @@ export function parseSave(
     }
   }
   let inheritedFleet = inheritedScenario?.facilities;
+  // Earlier Paris saves allowed selling the reactor. Keep completed sales and
+  // apply the restriction to the original unit if it is still in the fleet.
+  if (game.scenarioId === 110) {
+    const id = "scenario-110-grand-nuclear-unit";
+    const reactor = game.facilities.find((f) => f?.startingAssetId === id);
+    if (!reactor)
+      inheritedFleet = inheritedFleet?.filter((f) => f.assetId !== id);
+    else if (reactor.saleRestricted === undefined)
+      game.facilities = game.facilities.map((f) =>
+        f === reactor ? { ...f, saleRestricted: true } : f,
+      );
+  }
   // Reconstruct the binding grant from its receipt. Rule validation below checks
   // the answer, timing and funding independently of these plant obligations.
   if (

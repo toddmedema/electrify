@@ -6,7 +6,7 @@ Each hex holds a city with no construction slot, or exactly one facility site.
 Facilities and storage serve every owned customer's demand automatically. On the
 regional map, location never limits power transfers or adds a separate line
 project or fee beyond a tile's connection cost. Regional weather remains shared.
-Local [terrain modifiers](terrain-modifiers.md) apply on co-op boards only.
+Local [terrain modifiers](terrain-modifiers.md) apply on regional and co-op boards.
 
 The map labels the player's utility "You" and names neighboring utilities directly,
 with distinct ownership borders. Acquired utility land joins the player's border.

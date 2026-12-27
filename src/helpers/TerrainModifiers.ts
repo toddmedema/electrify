@@ -7,9 +7,9 @@ import type {
 } from "../Types";
 import { getOffshoreWindOutputFactor, getWindOutputFactor } from "./Energy";
 import { multiplayerTerritoryTile } from "./MultiplayerTerritory";
+import { regionalTile } from "./RegionalMap";
 
-/** Rounded residual siting assumptions, not universal measured terrain averages, for the co-op
- * board. The regional board's terrain draws the map but leaves output, cost and lead time alone.
+/** Apply the same siting assumptions to every mapped project.
  * The existing wind reference already includes height/siting; see docs/terrain-modifiers.md.
  */
 export function getTerrainModifiers(
@@ -19,7 +19,7 @@ export function getTerrainModifiers(
 ): { onshoreWindSpeed: number; buildCost: number; buildTime: number } {
   const terrain = game.multiplayer?.territorial
     ? multiplayerTerritoryTile(game, tileId)?.terrain
-    : undefined;
+    : regionalTile(game, tileId)?.terrain;
   return terrainModifiers(terrain, fuel);
 }
 

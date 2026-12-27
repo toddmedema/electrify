@@ -16,7 +16,6 @@ import { multiplayerTerritoryTiles } from "../../helpers/MultiplayerTerritory";
 import { coopBoardGame } from "../../testing/CoopBoardFixtures";
 
 it("previews the selected co-op build tile and rejects a city", () => {
-  // Terrain sets onshore wind on a co-op board only; a regional board's sites are alike.
   const { game, tiles } = coopBoardGame(["plains", "mountain"]);
   const facility = GENERATORS(game, 50e6, [], []).find(
     (candidate) => candidate.name === "Wind",

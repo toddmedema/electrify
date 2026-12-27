@@ -57,6 +57,8 @@ import {
 import { BuildCashWarning } from "../base/PurchaseReviewDialog";
 import {
   catalogueSlider,
+  NO_SITES,
+  noBuildSites,
   catalogueSiteAvailability,
   projectCatalogueGame,
   getBuildAvailability,
@@ -232,14 +234,14 @@ export function StorageBuildItem(
   if (
     !props.preview &&
     ((tile && !tileSupportsFacilityTechnology(tile, storage)) ||
-      (props.tileId !== undefined && props.territoryAvailability?.total === 0))
+      noBuildSites(storage, props.territoryAvailability))
   ) {
     return (
       <BuildOptionCard
         className="storageBuildOption"
         name={displayName}
         iconSrc={`/images/${storage.name.toLowerCase()}.svg`}
-        context="Not buildable on this tile"
+        context={NO_SITES}
       />
     );
   }
@@ -629,8 +631,11 @@ function StorageBuildDialog(props: Props): React.JSX.Element {
       : preferredSort;
   storage.sort(
     (a, b) =>
+      Number(noBuildSites(a, territoryAvailabilityByName.get(a.name))) -
+        Number(noBuildSites(b, territoryAvailabilityByName.get(b.name))) ||
       Number(canReviewByName.get(b.name)) -
-        Number(canReviewByName.get(a.name)) || a[sort] - b[sort],
+        Number(canReviewByName.get(a.name)) ||
+      a[sort] - b[sort],
   );
 
   if (!now) return <span />;

@@ -156,8 +156,8 @@ mix; it does not keep its own customer population, weather or dispatch.
 Old callers retain their original demand calculation exactly. Later regional
 end-use trends continue normally; no data-center or mining block is scheduled.
 Acquired facilities join the existing fleet and use the same operating-area
-weather. Terrain draws the map but leaves wind speed and construction cost
-neutral; the [terrain modifiers](terrain-modifiers.md) apply on co-op boards only.
+weather. [Terrain modifiers](terrain-modifiers.md) affect wind speed, construction
+cost and build time on mapped sites.
 
 Existing Champlain and Valley hydro plants have bounded, explicitly fictional
 inherited inventory claims. The catalogue provenance names the issue rather than
