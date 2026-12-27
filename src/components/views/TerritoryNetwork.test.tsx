@@ -1331,7 +1331,9 @@ it.each(["Escape", "Cancel", "map focus redirect"])(
       within(rail).getByRole("button", { name: "Choose sites for Wind" }),
     );
     const project = screen.getByRole("dialog", { name: /^\S+W Wind$/ });
-    expect(within(project).getByRole("heading")).toHaveFocus();
+    expect(
+      within(project).getByRole("heading", { level: 2, name: /^\S+W Wind$/ }),
+    ).toHaveFocus();
     expect(within(project).getByRole("button", { name: "Cash" })).toBeEnabled();
     const cancel = within(project).getByRole("button", { name: "Cancel" });
     if (action === "Escape") fireEvent.keyDown(cancel, { key: "Escape" });
