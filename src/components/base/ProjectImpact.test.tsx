@@ -85,6 +85,11 @@ it("keeps the chart but clears stale payment figures while updating", () => {
       .getAllByRole("rowheader")
       .map((row) => row.textContent),
   ).toEqual(["Lowest reserve", "Unserved energy"]);
+  const gridValues = (grid: HTMLElement) =>
+    within(grid)
+      .getAllByRole("cell", { hidden: true })
+      .map((cell) => cell.textContent);
+  expect(gridValues(table)).toEqual(["-10MW", "-10MW", "1GWh", "1GWh"]);
   expect(screen.queryByText(/Estimated from|Supply includes/)).toBeNull();
   const summary = screen.getByText("Month-end cash");
   expect(screen.queryByText(/\$3M/)).not.toBeVisible();
@@ -96,6 +101,8 @@ it("keeps the chart but clears stale payment figures while updating", () => {
   expect(screen.getByRole("status")).toHaveTextContent(/Updating/);
   expect(screen.queryByText(/\$1M/)).toBeNull();
   expect(table).not.toBeInTheDocument();
+  const pending = screen.getByRole("table", { hidden: true });
+  expect(gridValues(pending)).toEqual(["—", "—", "—", "—"]);
   flush();
   deliver();
   expect(screen.queryByRole("table")).toBeNull();
