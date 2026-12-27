@@ -36,8 +36,8 @@ describe("getBuildAvailability", () => {
   test.each([
     ["prohibited", "prohibited"],
     ["unavailable", "data unavailable"],
-    ["empty", "No suitable"],
-    ["exhausted", "used or reserved"],
+    ["empty", "No sites available"],
+    ["exhausted", "No sites available"],
     ["too-large", "Too large"],
   ] as const)("distinguishes Hydro %s", (status, message) => {
     const result = getBuildAvailability({
@@ -57,8 +57,8 @@ describe("getBuildAvailability", () => {
   });
 
   test.each([
-    ["Pumped Hydro", "No pumped hydro sites near Madrid."],
-    ["Geothermal", "No geothermal sites near Madrid."],
+    ["Pumped Hydro", "No sites available"],
+    ["Geothermal", "No sites available"],
   ])("%s explains missing sites directly", (name, message) => {
     const result = getBuildAvailability({
       ...hydroOption,

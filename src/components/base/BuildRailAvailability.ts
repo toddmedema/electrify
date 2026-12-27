@@ -1,3 +1,5 @@
+import { NO_SITES } from "./BuildAvailability";
+
 /** Short, actionable reasons for the hover card; keep full reasons in the build flow. */
 export function buildRailSiteReason(
   reason: string,
@@ -12,9 +14,6 @@ export function buildRailSiteReason(
       return "New hydro isn't allowed here.";
     case "Hydro site data unavailable.":
       return "No hydro site data.";
-    case "All Hydro sites are used or reserved.":
-    case "No sites of this type remain in this territory.":
-      return "All suitable sites are taken.";
     case "This tile already has a facility or construction project.":
       return "This tile is occupied.";
     case "This named site has already been used.":
@@ -23,15 +22,15 @@ export function buildRailSiteReason(
       return "Can't build on cities.";
     case "Not available here yet.":
       return "Not available here yet.";
+    case "All Hydro sites are used or reserved.":
+    case "No sites of this type remain in this territory.":
     case "No suitable connected or adjacent sites are available.":
-      return "No suitable nearby sites.";
     case "No vacant owned sites support this facility.":
-      return "No suitable sites you own.";
     case "No free tile supports this technology.":
-    case "No sites available":
+    case NO_SITES:
     case "No suitable Hydro sites.":
     case "No suitable sites are available.":
-      return "No suitable sites.";
+      return NO_SITES;
     case "Connect an adjacent site first, or choose a highlighted site.":
       return "Connect a nearby site first.";
     case "Acquire this tile before building.":
@@ -51,9 +50,8 @@ export function buildRailSiteReason(
     default:
       if (reason.startsWith("Reduce "))
         return `Choose a smaller size in ${sizeControl}.`;
-      if (reason.startsWith("You've used all "))
-        return "All suitable sites are taken.";
-      if (/^No .+ sites near /.test(reason)) return "No suitable sites.";
+      if (reason.startsWith("You've used all ")) return NO_SITES;
+      if (/^No .+ sites near /.test(reason)) return NO_SITES;
       return "Can’t build here.";
   }
 }

@@ -26,7 +26,10 @@ import { cityProjectBounds, getCityStreetModel } from "./CityStreets";
 import { riverProjectPlacement } from "./CityRiverBank";
 import { facilityContactModel } from "./ContactShadows";
 import { hailModel } from "./Hailstones";
-import { getTowerConstructionModel } from "./StructureModels";
+import {
+  type getStructureModel,
+  getTowerConstructionModel,
+} from "./StructureModels";
 import { MeshBuilder } from "./MeshBuilder";
 import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
 import { PALETTE, rgb } from "./Palette";
@@ -63,6 +66,7 @@ interface TileScene {
   tile: TerritoryTileDefinition;
   offMapRiverEdge?: TerritoryTileView["offMapRiverEdge"];
   kind?: StructureKind;
+  trackers: boolean;
   size?: FacilitySize;
   growth?: readonly CityGrowthSector[];
   terrain: MapInstance;
@@ -105,13 +109,7 @@ export interface ModelFactories {
   sites?: ReadonlyMap<string, import("./Landmarks").Site>;
   graphicsQuality?: TerrainModelOptions["graphicsQuality"];
   terrain: (terrain: TerrainType, options?: TerrainModelOptions) => MapModel;
-  structure: (
-    kind: StructureKind,
-    growth?: readonly CityGrowthSector[],
-    size?: FacilitySize,
-    stage?: FacilityConstructionStage,
-    terrain?: MapModel,
-  ) => MapModel;
+  structure: typeof getStructureModel;
 }
 const fuelModels: Record<FuelNameType, StructureKind> = {
   Coal: "coal",
@@ -420,6 +418,9 @@ export class SceneBuilder {
           ? this.landmarks.get(tile.id)
           : undefined,
         kind = landmark ? undefined : occupant,
+        trackers =
+          (kind === "solar" || kind === "solar-hail-damaged") &&
+          !!view.facility?.resilience?.solarTrackers,
         size =
           kind && kind !== "tower" && !tile.city && view.facility
             ? facilitySize(view.facility.peakW)
@@ -479,6 +480,7 @@ export class SceneBuilder {
         cell.tile !== tile ||
         cell.offMapRiverEdge !== view.offMapRiverEdge ||
         cell.kind !== kind ||
+        cell.trackers !== trackers ||
         cell.landmarkSource !== landmark ||
         cell.size !== size ||
         cell.sharedCityBlock !== sharedCityBlock ||
@@ -497,10 +499,18 @@ export class SceneBuilder {
             kind === "solar-hail-damaged" ||
             kind === "wind" ||
             kind === "airborne-wind");
+        const structure = (kind: StructureKind, terrain?: MapModel) =>
+          this.factories.structure(
+            kind,
+            growth,
+            size,
+            undefined,
+            terrain,
+            this.factories.graphicsQuality,
+            trackers,
+          );
         const standardModel =
-          kind && !followsTerrain
-            ? this.factories.structure(kind, growth, size)
-            : undefined;
+          kind && !followsTerrain ? structure(kind) : undefined;
         const footprint = landmark?.footprint ?? standardModel?.footprint ?? 0;
         const position = tilePosition3D(tile);
         const neighborEdges = (terrain: TerrainType) =>
@@ -602,7 +612,7 @@ export class SceneBuilder {
           position[2],
         ];
         const unfitted = followsTerrain
-          ? this.factories.structure(kind, growth, size, undefined, terrain)
+          ? structure(kind, terrain)
           : standardModel && kind === "hydro" && damAngle !== undefined
             ? facingDam(standardModel, damAngle)
             : standardModel;
@@ -678,6 +688,7 @@ export class SceneBuilder {
           structureTerrain: followsTerrain ? terrain : undefined,
           riverProject,
           kind,
+          trackers,
           size,
           growth,
           model,

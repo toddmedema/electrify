@@ -196,7 +196,6 @@
   },
   "story:108:heatwave-drought:seasonal-warning": "Air conditioning will drive the peak just as low flows limit dams and warm rivers make it harder to cool reactors.",
   "story:110:nuclear-trip:contingency-review": "Grid planners want to know what can carry the load if the city loses its largest plant.",
-  "story:110:nuclear-trip:trip": "The missing power isn’t just a peak-hour problem: the reactor was built to run around the clock.",
   "story:111:wildfire-intertie:outage": {
     "body": "Fire damage makes it unsafe to send as much power along the northern route.",
     "forecast": "Fire threatens the northern line; a second connection on the same route would face the same limit."

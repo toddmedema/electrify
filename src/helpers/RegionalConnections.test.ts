@@ -112,7 +112,7 @@ describe("connecting tiles in every scenario", () => {
       ({ tile }) => tile.terrain === "city",
     )!;
     const rural = [...sites.values()].find(
-      ({ tile }) => tile.terrain !== "city",
+      ({ tile }) => tile.terrain === "plains",
     )!;
     expect(city.facility.landCost).toBeGreaterThan(rural.facility.landCost!);
     const selected = projectSiteQuote(game, project, city.tile.id);

@@ -31,6 +31,8 @@ import {
   catalogueSiteAvailability,
   oceanBuildSite,
   getBuildAvailability,
+  NO_SITES,
+  noBuildSites,
 } from "./BuildAvailability";
 import { buildRailSiteReason } from "./BuildRailAvailability";
 import {
@@ -203,16 +205,18 @@ function catalogueSites(
           // An oversized Hydro plant still previews how many sites fit.
           reason: buildable
             ? undefined
-            : hydroTooLarge
-              ? undefined
-              : !facility.available
-                ? "Not available here yet."
-                : !sizeBuildable
-                  ? "Too large for any remaining site."
-                  : (availability?.reason ??
-                    (typeof availabilityDetails.secondaryText === "string"
-                      ? availabilityDetails.secondaryText
-                      : "No suitable sites are available.")),
+            : noBuildSites(facility, availability, hydroAvailability)
+              ? NO_SITES
+              : hydroTooLarge
+                ? undefined
+                : !facility.available
+                  ? "Not available here yet."
+                  : !sizeBuildable
+                    ? "Too large for any remaining site."
+                    : (availability?.reason ??
+                      (typeof availabilityDetails.secondaryText === "string"
+                        ? availabilityDetails.secondaryText
+                        : "No suitable sites are available.")),
         },
       ] as const;
     }),

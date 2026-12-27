@@ -73,7 +73,7 @@ export function catalogueSiteAvailability(
     ) {
       return {
         buildable: false,
-        reason: "Not buildable on this tile",
+        reason: NO_SITES,
         maxPeakW: 0,
         remaining: 0,
         total: 0,
@@ -117,9 +117,17 @@ export interface SiteInventory {
   remaining: number;
 }
 
-/** "Madrid" rather than "Madrid, Spain": the reason reads as a place, not an address. */
-export function shortPlaceName(location?: LocationType): string {
-  return (location?.name || "here").split(",")[0];
+export const NO_SITES = "No sites available";
+
+/** A smaller size can fit an open site, but cannot create one. */
+export function noBuildSites(
+  facility: FacilityShoppingType,
+  territory?: SiteInventory,
+  hydro?: ReturnType<typeof getHydroAvailability>,
+) {
+  if (territory?.remaining === 0) return true;
+  if (facility.name === "Hydro" && hydro) return hydro.remaining.length === 0;
+  return (territory?.remaining ?? facility.viableLocationsRemaining) === 0;
 }
 
 /** Total and unclaimed sites, or undefined for a technology that geography doesn't cap. */
@@ -135,13 +143,6 @@ export function getSiteInventory(
   return total === undefined ? undefined : { total, remaining };
 }
 
-// Site counts are game limits built from coarse national and survey data.
-const SITE_NOUNS: Record<string, string> = {
-  Hydro: "hydro",
-  "Pumped Hydro": "pumped hydro",
-  Geothermal: "geothermal",
-};
-
 /** Shared availability copy and state for generator and storage purchase cards. */
 export function getBuildAvailability(options: {
   hydroAvailability?: ReturnType<typeof getHydroAvailability>;
@@ -155,13 +156,12 @@ export function getBuildAvailability(options: {
   /** A purchased territory owns its site inventory instead of regional geology. */
   siteInventory?: SiteInventory;
 }): BuildAvailability {
-  const place = shortPlaceName(options.location);
   if (options.hydroAvailability) {
     const messages: Record<string, string> = {
       prohibited: "New Hydro is prohibited here.",
       unavailable: "Hydro site data unavailable.",
-      empty: "No suitable Hydro sites.",
-      exhausted: "All Hydro sites are used or reserved.",
+      empty: NO_SITES,
+      exhausted: NO_SITES,
       "too-large": "Too large for any remaining site.",
     };
     const status = options.hydroAvailability.status;
@@ -181,18 +181,8 @@ export function getBuildAvailability(options: {
       options.location,
       options.viableLocationsRemaining,
     );
-  if (sites && sites.total === 0) {
-    const noun = SITE_NOUNS[options.name] || options.name.toLowerCase();
-    return {
-      buildable: false,
-      secondaryText: `No ${noun} sites near ${place}.`,
-    };
-  }
-  if (sites && sites.remaining === 0) {
-    return {
-      buildable: false,
-      secondaryText: `You've used all ${sites.total} ${sites.total === 1 ? "site" : "sites"} near ${place}.`,
-    };
+  if (sites && (sites.total === 0 || sites.remaining === 0)) {
+    return { buildable: false, secondaryText: NO_SITES };
   }
   if (!options.available) {
     return {

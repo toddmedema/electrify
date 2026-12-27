@@ -10,7 +10,12 @@ import reducer, {
   tickState,
 } from "../reducers/Game";
 import { modScenario } from "../mods/ModScenario";
-import type { FrontierTerritoryId, FuelNameType, GameType } from "../Types";
+import type {
+  FrontierTerritoryId,
+  FuelNameType,
+  GameType,
+  TerritoryTileId,
+} from "../Types";
 import { isStorage } from "../Types";
 import { getWindOutputFactor } from "./Energy";
 import { currentTick } from "./GameSelectors";
@@ -24,7 +29,6 @@ import {
   terrainModifiers,
 } from "./TerrainModifiers";
 
-// Terrain sets siting on the co-op board only; the solo regional board leaves it neutral.
 const TERRAINS = ["plains", "forest", "hills", "mountain"] as const;
 let LOCAL: FrontierTerritoryId;
 let FLAT: FrontierTerritoryId;
@@ -39,7 +43,7 @@ function fixture(terrain: (typeof TERRAINS)[number] = "mountain") {
 }
 function quote(
   game: GameType,
-  tileId: FrontierTerritoryId,
+  tileId: TerritoryTileId,
   name = "Wind",
   wind = [20],
 ) {
@@ -339,7 +343,7 @@ it("does not manufacture named hydro or geothermal sites from visual terrain", (
 });
 
 it.each([116, 106])(
-  "leaves the regional board's terrain neutral in scenario %i and its mods",
+  "applies the same modifiers on the regional board in scenario %i and its mods",
   (baseScenarioId) => {
     const scenario = modScenario({
       schemaVersion: 1,
@@ -359,40 +363,28 @@ it.each([116, 106])(
       const { tile } = regionalMapViews(game).find(
         ({ tile }) => tile.terrain === "mountain" || tile.terrain === "hills",
       )!;
-      expect(getTerrainModifiers(game, "Wind", tile.id)).toEqual({
-        onshoreWindSpeed: 1,
-        buildCost: 1,
-        buildTime: 1,
-      });
-      const onTile = GENERATORS(
-        game,
-        50e6,
-        [20],
-        [500],
-        [],
-        [],
-        undefined,
-        tile.id,
+      const modifiers = terrainModifiers(tile.terrain, "Wind");
+      expect(getTerrainModifiers(game, "Wind", tile.id)).toEqual(modifiers);
+      const local = quote(game, tile.id);
+      const baseline = GENERATORS(game, 50e6, [20], [500]).find(
+        (g) => g.name === "Wind",
+      )!;
+      expect(local.buildCost - (local.landCost ?? 0)).toBeCloseTo(
+        (baseline.buildCost - (baseline.landCost ?? 0)) * modifiers.buildCost,
       );
-      const anywhere = GENERATORS(game, 50e6, [20], [500]);
-      // A dam needs its named site, so only Hydro's offer depends on the tile.
-      expect(
-        onTile.find(({ name }) => name === "Hydro")?.available,
-      ).toBeFalsy();
-      expect(
-        onTile.map((option, i) =>
-          option.name === "Hydro"
-            ? {
-                ...option,
-                available: anywhere[i].available,
-                maxPeakW: anywhere[i].maxPeakW,
-              }
-            : option,
-        ),
-      ).toEqual(anywhere);
+      expect(local.yearsToBuild).toBeCloseTo(
+        baseline.yearsToBuild * modifiers.buildTime,
+      );
+      const output = getWindOutputFactor(20 * modifiers.onshoreWindSpeed);
+      expect(local.capacityFactor).toBe(output);
       expect(
         getTerrainWindOutputFactor(game, { fuel: "Wind", tileId: tile.id }, 20),
-      ).toBe(getWindOutputFactor(20));
+      ).toBe(output);
+      expect(
+        GENERATORS(game, 50e6, [20], [500], [], [], undefined, tile.id).find(
+          (g) => g.name === "Hydro",
+        )?.available,
+      ).toBeFalsy();
     }
   },
 );

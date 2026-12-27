@@ -45,9 +45,10 @@ export function generatorDayProfiles(
     forecast = { hours, profiles: new Map() };
     profilesByForecast.set(timeline, forecast);
   }
-  const regionalContext = context?.game.multiplayer?.territorial
-    ? context
-    : undefined;
+  const regionalContext =
+    context?.tileId !== undefined || context?.game.multiplayer?.territorial
+      ? context
+      : undefined;
   const windMultiplier =
     regionalContext && technology.fuel === "Wind"
       ? getTerrainModifiers(

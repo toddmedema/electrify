@@ -12,6 +12,7 @@ interface Patch {
   width: number;
   depth: number;
   opacity: number;
+  skew?: number;
 }
 
 export function contactShadowPart(builder: MeshBuilder): ModelPart | undefined {
@@ -26,30 +27,28 @@ export function addContactPatch(
   patch: Patch,
   relief?: MapModel,
 ) {
-  const { x, z, opacity } = patch;
+  const { x, z, opacity, skew = 0 } = patch;
   const flank = Math.max(
     Math.abs(x),
     0.5 * Math.abs(x) + HEX_FLANK * Math.abs(z),
   );
   // Keep the penumbra inside its receiver tile so coastlines and ownership
   // outlines can continue to use the original geometry.
-  const extent = Math.max(
-    patch.width,
-    0.5 * patch.width + HEX_FLANK * patch.depth,
-  );
+  const reach = patch.width + Math.abs(skew) * patch.depth;
+  const extent = Math.max(reach, 0.5 * reach + HEX_FLANK * patch.depth);
   const scale = Math.min(1, (0.498 - flank) / extent);
   if (scale <= 0.12) return;
   const width = patch.width * scale,
     depth = patch.depth * scale;
   const bounds = [
-    [0, x - width, -1],
-    [0, x + width, 1],
+    [0, x - width - Math.abs(skew) * depth, -1],
+    [0, x + width + Math.abs(skew) * depth, 1],
     [2, z - depth, -1],
     [2, z + depth, 1],
   ] as const;
   const emit = (polygon: readonly Vec3[]) => {
     const uv = ([px, , pz]: Vec3): RGB => [
-      (px - x) / width,
+      (px - x - skew * (pz - z)) / width,
       (pz - z) / depth,
       opacity,
     ];
@@ -121,17 +120,19 @@ export function facilityContactModel(
     return undefined;
   }
   const builder = new MeshBuilder();
-  addContactPatch(
-    builder,
-    {
-      x: footing.x,
-      z: footing.z,
-      width: footing.halfWidth,
-      depth: footing.halfDepth,
-      opacity: 0.44,
-    },
-    relief,
-  );
+  for (const x of footing.rowCenters ?? [footing.x])
+    addContactPatch(
+      builder,
+      {
+        x,
+        z: footing.z,
+        skew: footing.skew,
+        width: footing.halfWidth,
+        depth: footing.halfDepth,
+        opacity: 0.44,
+      },
+      relief,
+    );
   const part = contactShadowPart(builder);
   const model = part
     ? {

@@ -181,6 +181,8 @@ it("waits for the requested tile and project rather than acknowledging an unrela
     facility,
   );
   expect(other).toBeDefined();
+  const quote = getBuildFacilityQuote(game, facility, undefined, target.id)!;
+  expect(quote.buildCost).toBeGreaterThan(facility.buildCost);
   registerMultiplayerRuntime({
     submit: async () => undefined,
     command: jest.fn(),
@@ -210,7 +212,7 @@ it("waits for the requested tile and project rather than acknowledging an unrela
     const accepted = await result;
     expect(accepted.status).toBe("accepted");
     expect(store.getState().ui.buildPayment?.amount).toBeCloseTo(
-      facility.buildCost,
+      quote.buildCost,
     );
     expect(store.getState().ui.arrivingFacilityId).toBe(
       store

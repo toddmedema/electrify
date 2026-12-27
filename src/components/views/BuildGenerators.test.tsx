@@ -178,6 +178,27 @@ it("keeps a forest maximum separate from the open catalogue", () => {
   expect(pick).toHaveBeenCalledWith(expect.objectContaining({ peakW: 20e6 }));
 });
 
+it("lists smaller projects before unavailable sites in Paris", () => {
+  const game = createGame({ scenarioId: 110, seed: 611 });
+  render(
+    <BuildGenerators
+      game={game}
+      onBack={jest.fn()}
+      onBuildGenerator={jest.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByRole("slider"), {
+    target: { value: String(wToSliderTick(600e6)) },
+  });
+  const cards = screen.getAllByRole("listitem");
+  expect(buildOption("Biomass")).toHaveTextContent("Use max size");
+  for (const name of ["Hydro", "Geothermal"]) {
+    expect(cards.indexOf(buildOption("Biomass"))).toBeLessThan(
+      cards.indexOf(buildOption(name)),
+    );
+  }
+});
+
 it("lets Delhi Summer size a 600 MW generator despite the Biomass cap", () => {
   const game = createGame({ scenarioId: 115, seed: 611 });
   render(
@@ -1601,11 +1622,7 @@ it.each([103, 110, 115, 116, "custom", "exhausted sites"] as const)(
         name: "Review purchase of Geothermal",
       }),
     )!;
-    expect(card).toHaveTextContent(
-      inventory === "exhausted sites"
-        ? /used all 4 sites/
-        : /No geothermal sites near/,
-    );
+    expect(card).toHaveTextContent("No sites available");
     expect(card).not.toHaveTextContent("in this game");
     expect(
       within(card).queryByRole("button", {
@@ -1694,7 +1711,7 @@ it("updates fit counts and distinguishes exhausted and unavailable Hydro invento
   );
   expect(screen.queryByText(/sites left/)).not.toBeInTheDocument();
   expect(
-    screen.getByText("No remaining buildable locations"),
+    within(buildOption("Hydro")).getByText("No sites available"),
   ).toBeInTheDocument();
   const reviews = screen.getAllByRole<HTMLButtonElement>("button", {
     name: /Review purchase of/,
@@ -1713,7 +1730,7 @@ it("updates fit counts and distinguishes exhausted and unavailable Hydro invento
     />,
   );
   expect(
-    screen.getByText("No remaining buildable locations"),
+    within(buildOption("Hydro")).getByText("No sites available"),
   ).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Review purchase of Hydro" }),

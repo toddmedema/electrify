@@ -13,6 +13,7 @@ import type { TileDisaster } from "./TerritoryDisasters";
 export interface TileFacilityView {
   name: FacilityOperatingType["name"];
   fuel?: FuelNameType;
+  resilience?: FacilityOperatingType["resilience"];
   peakW: number;
   peakWh?: number;
   yearsToBuildLeft: number;

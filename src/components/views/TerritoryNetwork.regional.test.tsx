@@ -277,3 +277,21 @@ it("shows a nearby utility's own load and reviews its acquisition before a grid 
   expect(review).toHaveTextContent(/Connect land/);
   expect(review).toHaveTextContent(/Operating plants/);
 });
+
+it("shows terrain changes before connecting a hill", () => {
+  const store = liveMap(1e12);
+  const { tile } = regionalMapViews(store.getState().game).find(
+    (v) => v.connectable && v.tile.terrain === "hills",
+  )!;
+  fireEvent.click(
+    screen
+      .getAllByRole("button", { name: "Inspect unconnected land" })
+      .find((button) => button.dataset.mapTarget === tile.id)!,
+  );
+  const modifiers = within(screen.getByRole("dialog")).getByRole("region", {
+    name: "Terrain modifiers",
+  });
+  expect(modifiers).toHaveTextContent("+10% wind speed");
+  expect(modifiers).toHaveTextContent("+10% build cost");
+  expect(modifiers).not.toHaveTextContent("build time");
+});
