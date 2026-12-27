@@ -8,13 +8,18 @@
     padding: 4px 0 8px;
     justify-content: center;
   }
+  .forecastDate {
+    display: inline-block;
+    width: 6em;
+    white-space: nowrap;
+  }
   table {
     width: 100%;
     @include surfaces.recessed;
     border-spacing: 0;
     padding: 4px 8px;
     font-variant-numeric: tabular-nums;
-    table-layout: auto;
+    table-layout: fixed;
     margin-bottom: 0;
   }
   details {

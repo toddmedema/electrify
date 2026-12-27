@@ -44,7 +44,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it("drops old estimates when payment changes", () => {
+it("keeps the chart but clears stale payment figures while updating", () => {
   const game = createGame({ scenarioId: 100, seed: 12345 });
   const facility = GENERATORS(game, 50e6, [], []).find(
     (f) => f.name === "Natural Gas Peaker",
@@ -85,6 +85,11 @@ it("drops old estimates when payment changes", () => {
       .getAllByRole("rowheader")
       .map((row) => row.textContent),
   ).toEqual(["Lowest reserve", "Unserved energy"]);
+  const gridValues = (grid: HTMLElement) =>
+    within(grid)
+      .getAllByRole("cell", { hidden: true })
+      .map((cell) => cell.textContent);
+  expect(gridValues(table)).toEqual(["-10MW", "-10MW", "1GWh", "1GWh"]);
   expect(screen.queryByText(/Estimated from|Supply includes/)).toBeNull();
   const summary = screen.getByText("Month-end cash");
   expect(screen.queryByText(/\$3M/)).not.toBeVisible();
@@ -92,8 +97,12 @@ it("drops old estimates when payment changes", () => {
   expect(screen.getByText(/\$3M/)).toBeVisible();
   expect(screen.getByText(/\$1M/)).toBeVisible();
   rerender(view(true));
-  expect(chart).not.toBeInTheDocument();
+  expect(chart).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent(/Updating/);
+  expect(screen.queryByText(/\$1M/)).toBeNull();
   expect(table).not.toBeInTheDocument();
+  const pending = screen.getByRole("table", { hidden: true });
+  expect(gridValues(pending)).toEqual(["—", "—", "—", "—"]);
   flush();
   deliver();
   expect(screen.queryByRole("table")).toBeNull();

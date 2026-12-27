@@ -531,6 +531,25 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
     await surface.getByRole("button", { name: "Build here" }).click();
   const catalogue = desktop ? rail : surface;
   await setMapProjectCapacity(catalogue, false, "10");
+  // Measure before the worker can reply, even on a fast machine.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message.kind === "buildComparison") {
+        const panel = document.querySelector<HTMLElement>(".projectImpact")!;
+        panel.dataset.pendingTop = String(
+          document
+            .querySelector(".projectCandidateActions")!
+            .getBoundingClientRect().top,
+        );
+        panel.dataset.pendingHeight = String(
+          panel.getBoundingClientRect().height,
+        );
+        Worker.prototype.postMessage = send;
+      }
+      return Reflect.apply(send, this, [message, ...args]);
+    };
+  });
   await catalogue
     .getByRole("button", {
       name: desktop ? "Choose sites for Wind" : "Review purchase of Wind",
@@ -547,6 +566,13 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
     "background-color",
     "rgba(0, 0, 0, 0)",
   );
+  const impact = surface.locator(".projectImpact");
+  expect((await impact.boundingBox())!.height).toBe(
+    Number(await impact.getAttribute("data-pending-height")),
+  );
+  expect(
+    (await surface.locator(".projectCandidateActions").boundingBox())!.y,
+  ).toBe(Number(await impact.getAttribute("data-pending-top")));
   const forecast = surface.getByText("Month-end cash", { exact: true });
   await forecast.click();
   await expect(
@@ -554,6 +580,9 @@ test("plans a project from a connected tile inspector", async ({ page }) => {
   ).toHaveAttribute("aria-pressed", "true");
   await expect(surface.getByText("With project (cash)")).toBeVisible();
   await surface.getByRole("button", { name: "With loan", exact: true }).click();
+  await expect(
+    impact.getByRole("table", { name: /forecast · Financed/ }),
+  ).toBeVisible();
   await expect(surface.getByText("With project (loan)")).toBeVisible();
   await forecast.click();
   await expect(surface.getByText("With project (loan)")).toBeHidden();

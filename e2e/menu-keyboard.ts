@@ -87,8 +87,8 @@ export async function verifyMenuKeyboard(
     name: "Graphics quality",
     exact: true,
   });
-  const low = graphics.getByRole("button", { name: "Low", exact: true });
-  const high = graphics.getByRole("button", { name: "High", exact: true });
+  const low = graphics.getByRole("button", { name: "Fast", exact: true });
+  const high = graphics.getByRole("button", { name: "Beautiful", exact: true });
   const startsHigh = (await high.getAttribute("aria-pressed")) === "true";
   const [selectedGraphics, otherGraphics] = startsHigh
     ? [high, low]
