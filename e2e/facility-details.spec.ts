@@ -615,7 +615,6 @@ test("Fleet shows worn lithium energy separately from battery power and lifetime
   await expect(operation).toContainText("33MW");
   await expect(operation).toContainText("Usable capacity124MWh");
   await expect(operation).toContainText("Lifetime cycles");
-  await expect(operation).toContainText("1.5% a year");
   expect(
     await operation.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);

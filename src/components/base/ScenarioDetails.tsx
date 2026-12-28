@@ -35,10 +35,7 @@ import {
   type MissionRequirement,
 } from "../../helpers/MissionStatus";
 import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";
-import {
-  objectiveGoalGroups,
-  objectiveStatusText,
-} from "../../helpers/ObjectivePresentation";
+import { objectiveGoalGroups } from "../../helpers/ObjectivePresentation";
 import {
   legacyCompletedMonths,
   legacyMonthOffset,
@@ -405,7 +402,7 @@ function GoalHeading({
       </svg>
       <span>{label}</span>
       {required === false && <span className="goalOptional">Optional</span>}
-      {met && <span className="goalMet">{objectiveStatusText.completed}</span>}
+      {met && <span className="srOnly">Completed</span>}
     </dt>
   );
 }

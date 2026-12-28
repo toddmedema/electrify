@@ -587,14 +587,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 <Stat
                   label="Lifetime cycles"
                   entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
-                  value={
-                    <>
-                      {formatCount(equivalentCycles)}
-                      <span className="facilityStatNote">
-                        Capacity falls 1.5% a year, regardless of cycles.
-                      </span>
-                    </>
-                  }
+                  value={formatCount(equivalentCycles)}
                 />
               )}
             {storage?.annualEnergyDegradation && (

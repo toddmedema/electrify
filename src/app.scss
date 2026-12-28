@@ -5318,19 +5318,10 @@ $homeSmokeCycle: 5.6s;
     }
   }
 
-  .goalOptional,
-  .goalMet {
-    font-size: var(--font-size-body2);
-  }
-
   .goalOptional {
+    font-size: var(--font-size-body2);
     font-weight: 400;
     color: $font_color_faded;
-  }
-
-  .goalMet {
-    color: var(--delta-good);
-    margin-left: auto;
   }
 
   dd.MuiTypography-root {
@@ -5344,10 +5335,6 @@ $homeSmokeCycle: 5.6s;
       stroke-dasharray: 1;
       animation: drawGoalCheck 180ms ease-out;
     }
-
-    .goalJustMet .goalMet {
-      animation: revealGoalVerdict 180ms ease-out;
-    }
   }
 }
 
@@ -5357,15 +5344,6 @@ $homeSmokeCycle: 5.6s;
   }
   to {
     stroke-dashoffset: 0;
-  }
-}
-
-@keyframes revealGoalVerdict {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 

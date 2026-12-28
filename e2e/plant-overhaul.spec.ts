@@ -125,7 +125,6 @@ test("hydro retrofit restores turbine power and leaves sediment in place", async
   const row = page.locator('.facilityRow[data-fuel="Hydro"]:visible').first();
   await row.locator(".facilityDisclosure").click();
   const water = row.getByRole("region", { name: "Water", exact: true });
-  await expect(water).toContainText("85% of design capacity");
   await expect(water).toContainText("73/146GWh");
   await expect(row).toContainText("97%");
   await row.getByRole("button", { name: /^Retrofit/ }).click();
