@@ -1,3 +1,4 @@
+import { facilityReservoirLevel } from "../../helpers/TerritoryMapState";
 import * as React from "react";
 import { Avatar, ListItemAvatar } from "@mui/material";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
@@ -53,20 +54,23 @@ function activityIcon(activity: FacilityActivityType, color: string) {
   }
 }
 
-export function facilityStoredFraction(facility: FacilityOperatingType) {
+export function facilityStoredFraction(
+  facility: FacilityOperatingType,
+  minute: number,
+) {
   if (isStorage(facility)) return facility.currentWh / facility.peakWh;
-  return facility.fuel === "Hydro" && facility.reservoirCapacityWh
-    ? (facility.reservoirWh || 0) / facility.reservoirCapacityWh
-    : null;
+  return facilityReservoirLevel(facility, minute) ?? null;
 }
 
 export default function FacilityRowIcon({
   facility,
+  minute,
   activity,
   activityLabel,
   dimmed,
 }: {
   facility: FacilityOperatingType;
+  minute: number;
   activity: FacilityActivityType;
   activityLabel?: string;
   dimmed?: boolean;
@@ -74,7 +78,9 @@ export default function FacilityRowIcon({
   const accent = facilityColor(facility.fuel);
   const storage = isStorage(facility) ? facility : undefined;
   const capacityFraction =
-    facility.yearsToBuildLeft > 0 ? null : facilityStoredFraction(facility);
+    facility.yearsToBuildLeft > 0
+      ? null
+      : facilityStoredFraction(facility, minute);
   return (
     <ListItemAvatar
       className="facilityRowIcon"

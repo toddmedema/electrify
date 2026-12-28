@@ -7,7 +7,7 @@ import {
 } from "./layout";
 import { expectDialogToFit } from "./dialog-layout";
 import { reviewScreenshot } from "./review-screenshot";
-import { readSavedGame, waitForSavedGame } from "./save-fixture";
+import { editSavedGame, readSavedGame, waitForSavedGame } from "./save-fixture";
 import { regionalMapViews } from "../src/helpers/RegionalMap";
 import { loadSimData } from "../src/testing/SimData";
 
@@ -103,4 +103,42 @@ test("an aging coal plant runs at half capacity during its planned retrofit", as
           ?.upgradeInProgress,
     )
     .toBeUndefined();
+});
+
+test("hydro retrofit restores turbine power and leaves sediment in place", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=108");
+  await page.getByRole("button", { name: "Start game", exact: true }).click();
+  await waitForSavedGame(
+    page,
+    (game) => game.scenarioId === 108,
+    "Opening fleet saved",
+  );
+  // The opening treasury cannot fund a dam overhaul.
+  await editSavedGame(page, ({ game }) => {
+    for (const tick of game.timeline) tick.cash = 200e6;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await openFleet(page);
+  const row = page.locator('.facilityRow[data-fuel="Hydro"]:visible').first();
+  await row.locator(".facilityDisclosure").click();
+  const water = row.getByRole("region", { name: "Water", exact: true });
+  await expect(water).toContainText("85% of design capacity");
+  await expect(water).toContainText("73/146GWh");
+  await expect(row).toContainText("97%");
+  await row.getByRole("button", { name: /^Retrofit/ }).click();
+  const review = page.getByRole("dialog", { name: "Retrofit Hydro?" });
+  await expectDialogToFit(review);
+  await expect(review).toContainText("Sediment stays in the reservoir");
+  await expect(review).toContainText("50% of normal capacity");
+  await expect(review.getByRole("button", { name: /^Pay / })).toBeEnabled();
+  await review.getByRole("button", { name: /^Pay / }).click();
+  await expect(
+    row.getByRole("button", { name: "Cancel retrofit of Hydro" }),
+  ).toBeVisible();
+  await expect(water).toContainText("73/146GWh");
+  await water.getByRole("button", { name: "What is reservoir?" }).click();
+  await expect(page.getByText(/A dam’s turbines lose/).first()).toBeVisible();
 });

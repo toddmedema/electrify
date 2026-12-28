@@ -1,3 +1,4 @@
+import { reservoirCapacityAt } from "../../helpers/Hydro";
 import { currentTick } from "../../helpers/GameSelectors";
 import * as React from "react";
 import { Typography } from "@mui/material";
@@ -42,7 +43,7 @@ export default function HydroWaterSection(props: {
   const { facility, game } = props;
   const outlook = useReservoirOutlook(game);
   const now = currentTick(game);
-  const capacityWh = facility.reservoirCapacityWh || 0;
+  const capacityWh = reservoirCapacityAt(facility, game.date.minute);
   const heading = (
     <Typography component="h3" className="facilityDetailHeading">
       Water
@@ -69,14 +70,24 @@ export default function HydroWaterSection(props: {
     ).length > 1;
   const fraction =
     capacityWh > 0 ? (facility.reservoirWh || 0) / capacityWh : 0;
-  const status = describeHydroStatus({
-    fraction,
-    spilling: (facility.hydroLastSpillWh || 0) > 0,
-    monthNumber: game.date.monthNumber,
-    latitude: game.location.lat,
-    outlook,
-    fleet,
-  });
+  const remaining = formatForecastPercent(
+    capacityWh / facility.reservoirCapacityWh!,
+  );
+  const status =
+    capacityWh === 0
+      ? {
+          lead: "Reservoir filled with sediment.",
+          detail: "Water can no longer be stored.",
+          tone: "bad",
+        }
+      : describeHydroStatus({
+          fraction,
+          spilling: (facility.hydroLastSpillWh || 0) > 0,
+          monthNumber: game.date.monthNumber,
+          latitude: game.location.lat,
+          outlook,
+          fleet,
+        });
   const values = outlook?.map((point) => point.fraction) || [];
   const lowIndex = values.reduce(
     (low, value, index) => (value < values[low] ? index : low),
@@ -99,6 +110,9 @@ export default function HydroWaterSection(props: {
       {heading}
       <Typography variant="body2" className="facilityWaterStatus">
         <strong className={status.tone}>{status.lead}</strong> {status.detail}
+        {capacityWh > 0 &&
+          remaining !== "100%" &&
+          ` Sediment has reduced storage to ${remaining} of design capacity.`}
       </Typography>
       <dl className="facilityStats">
         <Stat

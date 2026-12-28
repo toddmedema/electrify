@@ -676,10 +676,11 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                             " Remains paused until you resume it."}
                         </DialogContentText>
                         <DialogContentText>
-                          Then its age resets from {formatNumber(ageYears)}{" "}
-                          years to zero.{" "}
+                          Then {isHydro ? "turbine" : "its"} age resets from{" "}
+                          {formatNumber(ageYears)} years to zero.{" "}
                           {outputFactor < 1 &&
                             `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
+                          {isHydro && "Sediment stays in the reservoir. "}
                           {facility.saleRestricted
                             ? "You still can’t sell this facility."
                             : valueGain > 0

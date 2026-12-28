@@ -7,10 +7,14 @@ stored original when validation fails. A newer solo schema keeps the existing
 newer-app message.
 
 Before a schema cutover, keep the original solo save or complete co-op
-checkpoint and a compatible build. A schema 50 build cannot resume schema 49
-progress. Before rolling back, keep a separate copy of any schema 50 progress
-and its compatible build. A schema 49 build cannot resume that progress either.
+checkpoint and a compatible build. A schema 51 build cannot resume schema 50
+progress. Before rolling back, keep a separate copy of any schema 51 progress
+and its compatible build. A schema 50 build cannot resume that progress either.
 Rejection preserves the input but does not back it up against later writes.
+
+Schema 51 requires turbine wear on conventional hydro and measures stored water
+against reservoir capacity after sedimentation. Schema 50 dams could hold more
+water than this limit. There is no migration.
 
 `parseSave` decodes packed records and validates the game state at the same
 boundary for device, cloud, shared and file-import saves.

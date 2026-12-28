@@ -509,6 +509,8 @@ it("budgets a generated guest dam independently of the manual host", () => {
     forecastCustomGameYearOne(
       {
         ...scenario,
+        // Compare against the same 1971 Loon Lake vintage as the generated guest.
+        facilities: [{ ...scenario.facilities[0], initialAgeYears: 49 }],
         locationId: cities[1].id,
         location: cities[1],
         startingCustomers:

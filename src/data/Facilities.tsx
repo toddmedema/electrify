@@ -49,7 +49,11 @@ import {
   getSolarCapacityFactor,
 } from "../helpers/Energy";
 import { basinWeatherId, hasOffshoreWind } from "./Weather";
-import { HYDRO_TARGET_CAPACITY_FACTOR, hydroSizing } from "../helpers/Hydro";
+import {
+  HYDRO_TARGET_CAPACITY_FACTOR,
+  HYDRO_TURBINE_DEGRADATION,
+  hydroSizing,
+} from "../helpers/Hydro";
 import {
   getViableLocationCount,
   getViableLocationsRemaining,
@@ -855,6 +859,7 @@ export function GENERATORS(
       yearsToBuild: 5 + magnitude / 2,
       constructionKgco2ePerW: 2,
       capacityFactor: HYDRO_TARGET_CAPACITY_FACTOR,
+      annualOutputDegradation: HYDRO_TURBINE_DEGRADATION,
       lifespanYears: 50,
       ...hydroSizing(
         peakW,

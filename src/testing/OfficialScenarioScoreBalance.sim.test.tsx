@@ -81,7 +81,12 @@ const scorePlays: Readonly<Record<number, Partial<SimOptionsType>>> = {
       action.type === "rate" ? { ...action, dollarsPerkWh: 0.08 } : action,
     ),
   },
-  114: INTERN_ONE_BUILD_PLAYS[114],
+  // On CEO the gas peaker arrives after the drought. Build wind before
+  // the dry season and pay the mines to cut demand during the trough.
+  114: {
+    initialBuild: { name: "Wind", peakW: 300e6, financed: true },
+    scenarioResponses: { "story:114:kariba-drought:mine-contract": "reduce" },
+  },
   115: {
     dollarsPerkWh: 0.1,
     initialBuild: {
@@ -104,6 +109,7 @@ const shortScorePlays: Readonly<
 > = {
   104: INTERN_ONE_BUILD_PLAYS[104],
   113: INTERN_ONE_BUILD_PLAYS[113],
+  114: INTERN_ONE_BUILD_PLAYS[114],
 };
 
 const officialScoredMissions = SCENARIOS.filter(

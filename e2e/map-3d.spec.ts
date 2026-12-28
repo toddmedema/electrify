@@ -36,6 +36,7 @@ import { swapOilForGasCombinedCycle } from "./gas-fixture";
 import { editSavedGame, readSavedGame } from "./save-fixture";
 import { YEARS_PER_TICK } from "../src/Constants";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../src/helpers/DateTime";
+import { reservoirCapacityAt } from "../src/helpers/Hydro";
 import { currentTick } from "../src/helpers/GameSelectors";
 import { COLD_DEFINITION_ID, HAIL_DEFINITION_ID } from "../src/helpers/Hazards";
 import { loadSimData } from "../src/testing/SimData";
@@ -172,7 +173,8 @@ test("Lake Champlain follows its Hydro reservoir across tile joins after resume"
       );
       if (!hydro?.reservoirCapacityWh)
         throw new Error("Expected Burlington's reservoir");
-      hydro.reservoirWh = hydro.reservoirCapacityWh * fraction;
+      hydro.reservoirWh =
+        reservoirCapacityAt(hydro, game.date.minute) * fraction;
       game.speed = "PAUSED";
     });
     await page.goto("/");

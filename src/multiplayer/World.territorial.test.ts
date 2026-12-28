@@ -281,6 +281,40 @@ test("four California cities inherit unique dams on the shared map and resume wi
   );
   expect(dams.length).toBeGreaterThan(1);
   expect(new Set(dams).size).toBe(dams.length);
+  const owner = world.grids.findIndex((grid) =>
+    grid.facilities.some((f) => f.fuel === "Hydro"),
+  );
+  const grid = world.grids[owner];
+  const dam = grid.facilities.find((f) => f.fuel === "Hydro")!;
+  const peer = roomView(
+    world,
+    world.seats[(owner + 1) % world.seats.length].id,
+  ).game!;
+  const years =
+    (grid.date.minute - dam.minuteOperational!) /
+    (TICKS_PER_YEAR * TICK_MINUTES);
+  expect(
+    peer.multiplayer!.tileFacilities![dam.tileId!]!.reservoirLevel,
+  ).toBeCloseTo(
+    dam.reservoirWh! / (dam.reservoirCapacityWh! * (1 - 0.005 * years)),
+    8,
+  );
+  const resumed = hydrateWorld(save(world));
+  const forecast = generateForecastTimeline(
+    grid,
+    currentTick(grid)!.cash,
+    currentTick(grid)!.customers,
+    3,
+  );
+  for (const { id } of resumed.seats)
+    expect(send(resumed, id, { kind: "ready" })).toBeUndefined();
+  stepWorld(resumed);
+  expect(resumed.grids[owner].date.minute).toBe(
+    grid.date.minute + TICK_MINUTES,
+  );
+  expect(currentTick(resumed.grids[owner])!.hydroReservoirCapacityWh).toBe(
+    forecast[1].hydroReservoirCapacityWh,
+  );
   const board = multiplayerTerritoryTiles(world.grids[0]);
   for (const grid of hydrateWorld(save(world)).grids) {
     expect(multiplayerTerritoryTiles(grid)).toEqual(board);

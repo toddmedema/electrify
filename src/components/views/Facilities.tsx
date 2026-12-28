@@ -56,7 +56,10 @@ import {
   TransmissionLineOperatingType,
 } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
-import { facilityPermanentlyShutdown } from "../../helpers/Financials";
+import {
+  facilityPermanentlyShutdown,
+  facilityRatedW,
+} from "../../helpers/Financials";
 import { storyOutputMultiplier } from "../../helpers/Story";
 import {
   formatWattHoursOfPeak,
@@ -316,7 +319,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   }
 
   const fuel = facility.fuel;
-  const capacityFraction = facilityStoredFraction(facility);
+  const capacityFraction = facilityStoredFraction(facility, game.date.minute);
   // Signed: storage sets a negative currentW while it charges, which used to scaleX the row
   // bar backwards off its own left edge and read as an idle battery.
   const outputFraction =
@@ -331,20 +334,21 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     ? (constructionFraction(facility) ?? 0)
     : upgradeWork?.progress;
   const builtFraction = progress ?? 1;
-  const limited = storyOutputMultiplier < 1;
-  const unit = getWattUnit(facility.peakW);
-  // Keep small derates visible on GW plants, with the same precision for both capacities.
-  const outputReading = limited ? (
-    <>
-      {formatWattsOfPeak(outputW, facility.peakW).split("/")[0]}/
-      <s>
-        {formatWattsInUnit(facility.peakW, unit, 3).replace(/[^0-9.,]/g, "")}
-      </s>{" "}
-      {formatWattsInUnit(facility.peakW * storyOutputMultiplier, unit, 3)}
-    </>
-  ) : (
-    formatWattsOfPeak(outputW, facility.peakW)
-  );
+  const turbinePeakW = facilityRatedW(facility, game.date.minute);
+  const unit = getWattUnit(turbinePeakW);
+  // Show the worn turbine rating before applying any temporary event limit.
+  const outputReading =
+    storyOutputMultiplier < 1 ? (
+      <>
+        {formatWattsOfPeak(outputW, turbinePeakW).split("/")[0]}/
+        <s>
+          {formatWattsInUnit(turbinePeakW, unit, 3).replace(/[^0-9.,]/g, "")}
+        </s>{" "}
+        {formatWattsInUnit(turbinePeakW * storyOutputMultiplier, unit, 3)}
+      </>
+    ) : (
+      formatWattsOfPeak(outputW, turbinePeakW)
+    );
   const repowerPercent = Math.floor(builtFraction * 100);
   const activityLabel = waitingForGrid
     ? "waiting for grid connection"
@@ -470,6 +474,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
 
   const icon = (
     <FacilityRowIcon
+      minute={game.date.minute}
       facility={facility}
       activity={activity}
       activityLabel={activityLabel ?? ACTIVITY_LABELS[activity]}

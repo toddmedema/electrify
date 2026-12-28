@@ -1,6 +1,27 @@
-import { HOURS_PER_YEAR_REAL } from "../Constants";
+import { DAYS_PER_YEAR, HOURS_PER_YEAR_REAL } from "../Constants";
 import { getRecordedWeatherRows, getWeather } from "../data/Weather";
-import { DateType, RawWeatherType } from "../Types";
+import { DateType, FacilityOperatingType, RawWeatherType } from "../Types";
+
+// Design assumption for turbine wear. DOE Hydropower Vision ch. 2 reports
+// typical refurbishment gains of 2.5%, about 25 years of wear at this rate.
+export const HYDRO_TURBINE_DEGRADATION = 0.001;
+// Apply Reclamation RSEM's small-reservoir default uniformly for predictable play.
+// https://www.usbr.gov/tsc/techreferences/computer%20software/models/rsem/RSEM_Appendix_A_B_508.pdf
+const ANNUAL_SEDIMENT_FRACTION = 0.005;
+
+/** Expansion scales the design at this site. Neither expansion nor renewal removes sediment. */
+export function reservoirCapacityAt(
+  dam: Pick<FacilityOperatingType, "minuteOperational" | "reservoirCapacityWh">,
+  minute: number,
+): number {
+  const years =
+    Math.max(0, minute - (dam.minuteOperational ?? minute)) /
+    (DAYS_PER_YEAR * 1440);
+  return (
+    (dam.reservoirCapacityWh ?? 0) *
+    Math.max(0, 1 - years * ANNUAL_SEDIMENT_FRACTION)
+  );
+}
 
 export const HYDRO_TARGET_CAPACITY_FACTOR = 0.4;
 export const HYDRO_RESERVOIR_HOURS = 1000;

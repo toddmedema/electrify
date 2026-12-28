@@ -1,3 +1,4 @@
+import { reservoirCapacityAt } from "./Hydro";
 import { nextFacilityId } from "./FacilityIds";
 import {
   hasCompanyAgreements,
@@ -209,6 +210,7 @@ function inheritedFacility(
       packageCost - (technology.resilienceExtraBuildCost ?? 0);
     technology.resilienceExtraBuildCost = packageCost;
   }
+  const minuteOperational = age === 0 ? 0 : -age * DAYS_PER_YEAR * 24 * 60;
   return {
     ...technology,
     tileId,
@@ -226,7 +228,7 @@ function inheritedFacility(
     currentWh: quote.peakWh === undefined ? undefined : 0,
     yearsToBuildLeft: 0,
     minuteCreated: game.date.minute,
-    minuteOperational: age === 0 ? 0 : -age * DAYS_PER_YEAR * 24 * 60,
+    minuteOperational,
     loanAmountTotal: 0,
     loanAmountLeft: 0,
     loanMonthlyPayment: 0,
@@ -241,7 +243,13 @@ function inheritedFacility(
     ),
     constructionKgco2eTotal: 0,
     ...(quote.reservoirCapacityWh
-      ? { reservoirWh: quote.reservoirCapacityWh * 0.5 }
+      ? {
+          reservoirWh:
+            reservoirCapacityAt(
+              { ...quote, minuteOperational },
+              game.date.minute,
+            ) * 0.5,
+        }
       : {}),
   } as FacilityOperatingType;
 }

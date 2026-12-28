@@ -1,4 +1,8 @@
 import {
+  reservoirCapacityAt,
+  HYDRO_TURBINE_DEGRADATION,
+} from "./helpers/Hydro";
+import {
   TRANSITION_GRANT_KEY,
   TRANSITION_ASSET,
   TRANSITION_TERMS,
@@ -496,6 +500,20 @@ export function parseSave(
         current.startingAssetId === manualSite.facility.assetId &&
         (facility.fuel !== "Hydro" ||
           facility.hydroSiteId !== manualSite.hydroSiteId)
+      )
+        return true;
+      if (
+        facility.fuel === "Hydro" &&
+        (facility.annualOutputDegradation !== HYDRO_TURBINE_DEGRADATION ||
+          !Number.isFinite(facility.reservoirCapacityWh) ||
+          !(facility.reservoirCapacityWh! > 0) ||
+          !Number.isFinite(facility.reservoirWh) ||
+          facility.reservoirWh! < 0 ||
+          (facility.yearsToBuildLeft === 0
+            ? !Number.isFinite(facility.minuteOperational) ||
+              facility.minuteOperational! > saveMinute
+            : facility.minuteOperational !== undefined) ||
+          facility.reservoirWh! > reservoirCapacityAt(facility, saveMinute))
       )
         return true;
       const renewal = facility.renewal;
