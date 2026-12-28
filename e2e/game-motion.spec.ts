@@ -479,4 +479,41 @@ test.describe("map tools", () => {
     expect(await aligned()).toBeLessThan(2);
     expect(await indicator.evaluate((el) => el.getAnimations().length)).toBe(0);
   });
+
+  test("only opening Build slides its rail", async ({ page }, info) => {
+    test.skip(!!info.project.use.hasTouch, "The rail needs a desktop window");
+    // Count each new rail's transitions in the task that inserts it.
+    const watchRails = () => {
+      const runs: number[] = [];
+      const seen = new WeakSet<Element>();
+      Object.assign(window, { railRuns: runs });
+      new MutationObserver(() => {
+        const rail = document.querySelector(".desktopBuildRail");
+        if (!rail || seen.has(rail)) return;
+        seen.add(rail);
+        runs.push(rail.getAnimations().length);
+      }).observe(document, { subtree: true, childList: true });
+    };
+    const runs = () =>
+      page.evaluate(
+        () => (window as unknown as { railRuns: number[] }).railRuns,
+      );
+    const rail = page.locator(".desktopBuildRail");
+    await page.locator("#buildNav").waitFor();
+    await page.evaluate(watchRails);
+    await page.locator("#buildNav").click();
+    await page.getByRole("button", { name: "Pin Build" }).click();
+    await expect.poll(runs).toEqual([2]);
+    // Widening the window brings the pinned rail back where it was.
+    await page.setViewportSize({ width: 800, height: 800 });
+    await expect(rail).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(runs).toEqual([2, 0]);
+    // So does starting the game again with the rail still pinned.
+    await page.addInitScript(watchRails);
+    await page.goto("/?scenario=108");
+    await page.getByRole("button", { name: "Start game", exact: true }).click();
+    await expect(rail).toBeVisible();
+    expect(await runs()).toEqual([0]);
+  });
 });

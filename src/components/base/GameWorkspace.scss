@@ -515,7 +515,7 @@ html:has(
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .desktopBuildRail {
+  .desktopBuildRail[data-slide-in] {
     @include tool-motion;
 
     @starting-style {

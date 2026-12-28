@@ -481,6 +481,10 @@ function TileNetwork(props: Props) {
     railAfterProject.current = keepRail;
   }, [keepRail]);
   const showBuildRail = railAllowed && (keepRail || showingLiveProject);
+  // Only opening Build slides the rail. A reload or resize puts it back in place.
+  const railSlidesIn = React.useRef(false);
+  if (!desktopRail) railSlidesIn.current = false;
+  else if (!showBuildRail) railSlidesIn.current = true;
   const buildTrigger = () =>
     map.current
       ?.closest(".gameWorkspace")
@@ -864,6 +868,7 @@ function TileNetwork(props: Props) {
     >
       {showBuildRail && views.length > 0 && (
         <DesktopBuildRail
+          slideIn={railSlidesIn.current}
           onWidthChange={panel?.setBuildRailWidth}
           game={game}
           project={showingLiveProject && !catalogue ? project : undefined}
