@@ -1,8 +1,17 @@
+import { validRenewalPrices } from "../helpers/BuildValidation";
+import { currentTick } from "../helpers/GameSelectors";
+import { initEconomyFromCsv } from "../data/Economy";
+import { loadSimData } from "../testing/SimData";
 import { replacementValue } from "../helpers/Hazards";
 import { retrofitCost } from "../helpers/Retrofit";
 import { matchScenario } from "../multiplayer/World";
 import { validBrowseState } from "../multiplayer/Browse";
-import reducer, { quit, renewFacility, tickState } from "../reducers/Game";
+import reducer, {
+  cancelRetrofit,
+  quit,
+  renewFacility,
+  tickState,
+} from "../reducers/Game";
 import { TICKS_PER_MONTH } from "../Constants";
 import { TextEncoder } from "util";
 import { modIssue, modScenario, modValidationDiagnostics } from "./ModScenario";
@@ -541,43 +550,51 @@ test("Chernobyl mod bases preserve their March recovery contract and determinist
   expect(validScenarioMod(longest.mod, longest)).toBe(true);
 });
 
+function inheritedStorage(
+  name: "Pumped Hydro" | "Battery" | "Iron-Air Battery",
+  label: string,
+  ageYears: number,
+) {
+  const scenario = modScenario(
+    {
+      ...fixture(),
+      scenario: {
+        startingYear: 2035,
+        startingFleet: [{ id: "site", name, peakMWh: 100, ageYears }],
+      },
+    },
+    undefined,
+    "Manager",
+  );
+  // A resolved mod can supply a local label in place of the catalog name.
+  scenario.facilities[0].label = label;
+  scenario.mod!.setupDigest = modSetupDigest(scenario);
+  scenario.mod!.runtimeDigest = modRuntimeDigest(scenario.mod!);
+  expect(validScenarioMod(scenario.mod, scenario)).toBe(true);
+  return createGame({
+    scenarioId: 999,
+    scenario,
+    seed: 42,
+    difficulty: "Manager",
+  });
+}
+
 test.each([
-  ["Pumped Hydro", "Battery", 75, 0.3],
-  ["Battery", "Pumped Hydro", 20, 0.65],
-  ["Iron-Air Battery", "Battery", 20, 0.52],
+  ["Pumped Hydro", "Battery", 75, 0.3, 1e7, undefined],
+  ["Battery", "Pumped Hydro", 20, 0.65, 2.5e7, 0.015],
+  ["Iron-Air Battery", "Battery", 20, 0.52, 1e6, undefined],
 ] as const)(
   "uses the inherited %s technology for renewal even when labeled %s",
-  (name, label, ageYears, share) => {
-    const scenario = modScenario(
-      {
-        ...fixture(),
-        scenario: {
-          startingYear: 2035,
-          startingFleet: [{ id: "site", name, peakMWh: 100, ageYears }],
-        },
-      },
-      undefined,
-      "Manager",
-    );
-    // A resolved mod can supply a local label in place of the catalog name.
-    scenario.facilities[0].label = label;
-    scenario.mod!.setupDigest = modSetupDigest(scenario);
-    scenario.mod!.runtimeDigest = modRuntimeDigest(scenario.mod!);
-    expect(validScenarioMod(scenario.mod, scenario)).toBe(true);
-    const game = createGame({
-      scenarioId: 999,
-      scenario,
-      seed: 42,
-      difficulty: "Manager",
-    });
+  (name, label, ageYears, share, peakW, fade) => {
+    const game = inheritedStorage(name, label, ageYears);
     const plant = game.facilities[0];
     expect(plant).toMatchObject({
       name: label,
       startingAssetId: "site",
       peakWh: 1e8,
     });
-    if (name === "Pumped Hydro") expect(plant.peakW).toBe(1e7);
-    if (name === "Battery") expect(plant.annualEnergyDegradation).toBe(0.015);
+    expect(plant.peakW).toBe(peakW);
+    expect(plant.annualEnergyDegradation).toBe(fade);
     const quotedCost = Math.round(share * replacementValue(plant, game));
     expect(quotedCost).toBeGreaterThan(0);
     expect(retrofitCost({ ...plant, name }, game)).toBe(quotedCost);
@@ -595,3 +612,64 @@ test.each([
     expect(parseSave(saved)).toBeNull();
   },
 );
+
+test("honors a paid schema 52 label-based renewal only on restore with matching receipts", () => {
+  const game = inheritedStorage("Pumped Hydro", "Battery", 75);
+  const facilityId = game.facilities[0].id;
+  // Actual debit on the predecessor for this seed, before label collisions were fixed.
+  const paid = 18_298_800;
+  expect(reducer(game, renewFacility({ facilityId, quotedCost: paid }))).toBe(
+    game,
+  );
+  const quotedCost = retrofitCost(game.facilities[0], game)!;
+  const purchase = reducer(game, renewFacility({ facilityId, quotedCost }));
+  function checkpoint(cost = paid) {
+    const saved = roundTrip(purchase);
+    const plant = saved.game.facilities[0];
+    const tick = currentTick(saved.game)!;
+    const charge = saved.game.worldEvents.occurrences.find(
+      (event: GameType["worldEvents"]["occurrences"][number]) =>
+        event.attributes.upgrade === "renewal",
+    );
+    const difference = cost - quotedCost;
+    plant.upgradeInProgress.cost = cost;
+    charge.attributes.cost = cost;
+    tick.expensesRenewal = cost;
+    plant.lifetimeExpenses += difference;
+    tick.cash -= difference;
+    tick.netWorth -= difference;
+    tick.expensesOM += difference;
+    return saved;
+  }
+  const missing = checkpoint();
+  missing.game.worldEvents.occurrences = [];
+  expect(parseSave(missing)).toBeNull();
+  const mismatch = checkpoint();
+  mismatch.game.facilities[0].upgradeInProgress.cost = quotedCost;
+  expect(parseSave(mismatch)).toBeNull();
+  const renamed = checkpoint();
+  const scenario = renamed.game.customScenario;
+  scenario.facilities[0].label = "Other";
+  scenario.mod.setupDigest = modSetupDigest(scenario);
+  scenario.mod.runtimeDigest = modRuntimeDigest(scenario.mod);
+  expect(validScenarioMod(scenario.mod, scenario)).toBe(true);
+  expect(validRenewalPrices(renamed.game)).toBe(false);
+  expect(parseSave(renamed)).toBeNull();
+  expect(parseSave(checkpoint(paid + 1))).toBeNull();
+
+  const prior = checkpoint();
+  initEconomyFromCsv("");
+  try {
+    expect(parseSave(prior)).not.toBeNull();
+  } finally {
+    loadSimData(game.location);
+  }
+  expect(validRenewalPrices(prior.game)).toBe(true);
+  const restored = parseSave(prior);
+  expect(restored).not.toBeNull();
+  const canceled = reducer(restored!.game, cancelRetrofit(facilityId));
+  expect(currentTick(canceled)!.cash).toBeCloseTo(
+    currentTick(restored!.game)!.cash + paid,
+  );
+  expect(parseSave(roundTrip(canceled))).not.toBeNull();
+});
