@@ -69,6 +69,11 @@ for (const profile of [false, true]) {
       );
       const rules = optimized.module.rules;
       assert.equal(
+        rules.at(-4).test.source,
+        /[\\/]src[\\/]data[\\/]Starting(?:FacilityAgeStates|RenewableAges)\.json$/
+          .source,
+      );
+      assert.equal(
         rules.at(-3).test.source,
         /[\\/]src[\\/]data[\\/]DataCenterPowerCapacity\.json$/.source,
       );
@@ -83,7 +88,7 @@ for (const profile of [false, true]) {
       assert.deepEqual(
         {
           ...optimized,
-          module: { ...optimized.module, rules: rules.slice(0, -3) },
+          module: { ...optimized.module, rules: rules.slice(0, -4) },
           optimization: original.optimization,
         },
         original,
@@ -214,6 +219,7 @@ for (const name of [
     );
   });
 }
+
 test("production capacity packing rejects an unexpected extra fuel", () => {
   const file = require.resolve("../../src/data/DataCenterPowerCapacity.json");
   const { rules } = productionCompression(createConfig("production")).module;
