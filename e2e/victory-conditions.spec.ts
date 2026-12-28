@@ -43,7 +43,12 @@ for (const theme of ["light"] as const) {
       {
         // One description under the title, one warning, and goals behind a labelled button
         const dossier = page.locator(".scenarioDossier");
-        await expect(dossier.getByText(reliabilityRule)).toBeVisible();
+        // The selected difficulty explains the outage limit. The briefing adds its title.
+        await expect(
+          page
+            .getByRole("region", { name: scenario.name, exact: true })
+            .getByText(reliabilityDetail),
+        ).toBeVisible();
         await expect(dossier.getByText("Your goal")).toHaveCount(0);
         await expect(dossier.getByRole("note")).toContainText("Watch out");
         const goals = dossier.getByRole("button", {
@@ -160,6 +165,13 @@ for (const theme of ["light"] as const) {
       const reliability = rules.filter({ hasText: reliabilityTitle });
       await expect(reliability).toHaveText(reliabilityTitle);
       await expect(reliability.locator("+ dd")).toHaveText(reliabilityDetail);
+      const ring = reliability.locator('svg[aria-hidden="true"]');
+      await expect(ring).toBeVisible();
+      const box = (await ring.boundingBox())!;
+      expect(box.width).toBe(20);
+      expect(box.x + box.width).toBeLessThan(
+        (await reliability.getByText(reliabilityTitle).boundingBox())!.x,
+      );
       await expect(
         dialog.getByRole("region", { name: "Goals" }),
       ).not.toContainText(
