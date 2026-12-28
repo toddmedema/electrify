@@ -6,15 +6,19 @@ the current schema. Loading validates the received payload and preserves the
 stored original when validation fails. A newer solo schema keeps the existing
 newer-app message.
 
-Before a schema cutover, keep the original solo save or complete co-op
-checkpoint and a compatible build. A schema 51 build cannot resume schema 50
-progress. Before rolling back, keep a separate copy of any schema 51 progress
-and its compatible build. A schema 50 build cannot resume that progress either.
-Rejection preserves the input but does not back it up against later writes.
+Before upgrading to schema 52, keep the original schema 51 solo save or
+complete co-op checkpoint and the build that can open it. Before rolling
+back, keep a separate copy of any schema 52 progress and its compatible
+build. Neither build can resume the other schema's progress. There is no
+migration. Rejection preserves the input but does not back it up against
+later writes.
 
-Schema 51 requires turbine wear on conventional hydro and measures stored water
-against reservoir capacity after sedimentation. Schema 50 dams could hold more
-water than this limit. There is no migration.
+Schema 52 checks wear rates against the facility technology and, for wind,
+the turbine vintage. Facilities subject to wear need a commissioning date
+once operational and must omit it during construction. Storage must be empty
+during construction. Stored energy cannot exceed usable capacity after
+battery fade, and stored water cannot exceed reservoir capacity after
+sedimentation.
 
 `parseSave` decodes packed records and validates the game state at the same
 boundary for device, cloud, shared and file-import saves.
