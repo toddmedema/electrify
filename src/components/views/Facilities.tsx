@@ -58,8 +58,8 @@ import {
 } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
 import {
-  facilityOutputFactor,
   facilityPermanentlyShutdown,
+  facilityRatedW,
 } from "../../helpers/Financials";
 import { storyOutputMultiplier } from "../../helpers/Story";
 import {
@@ -323,8 +323,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   const capacityFraction = facilityStoredFraction(facility, game.date.minute);
   // Signed: storage sets a negative currentW while it charges, which used to scaleX the row
   // bar backwards off its own left edge and read as an idle battery.
-  const effectivePeakW =
-    facility.peakW * facilityOutputFactor(facility, game.date.minute);
+  const effectivePeakW = facilityRatedW(facility, game.date.minute);
   const outputFraction =
     effectivePeakW > 0
       ? Math.max(-1, Math.min(1, outputW / effectivePeakW))

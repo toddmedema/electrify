@@ -2,6 +2,9 @@ import * as React from "react";
 import { Button } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import TileWorkspaceSurface from "./TileWorkspaceSurface";
+import { facilityOutputFactor } from "../../helpers/Financials";
+import { formatPercent, formatWattsOfPeak } from "../../helpers/Format";
+import { createGame } from "../../testing/Simulator";
 
 afterEach(() => {
   document.documentElement.removeAttribute("data-controller-input");
@@ -113,3 +116,28 @@ it("closes on Escape while the hidden game menu remains mounted", () => {
   ).toBe(false);
   expect(close).toHaveBeenCalledTimes(1);
 });
+
+it.each(["Hydro", "Natural Gas"] as const)(
+  "rates a worn %s plant by what it can still deliver, like its Fleet row",
+  (fuel) => {
+    const game = createGame({ scenarioId: 108, seed: 4242 });
+    const plant = game.facilities.find((f) => f.fuel === fuel)!;
+    const rated = plant.peakW * facilityOutputFactor(plant, game.date.minute);
+    render(
+      <TileWorkspaceSurface
+        title={fuel}
+        focusKey="plant"
+        onClose={jest.fn()}
+        operatingFacility={{ facility: plant, minute: game.date.minute }}
+      >
+        Plant controls
+      </TileWorkspaceSurface>,
+    );
+
+    const reading = formatWattsOfPeak(plant.currentW, rated);
+    expect(reading).not.toBe(formatWattsOfPeak(plant.currentW, plant.peakW));
+    expect(screen.getByRole("dialog", { name: fuel })).toHaveTextContent(
+      `${reading} · ${formatPercent(plant.currentW / rated)}`,
+    );
+  },
+);

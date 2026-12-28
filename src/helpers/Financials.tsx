@@ -553,6 +553,14 @@ export function effectiveHeatRate(
   return base * ageFactor(g, minute, heatRateGrowth(g.fuel));
 }
 
+/** Output readings rate a facility at what its worn equipment can still deliver. */
+export function facilityRatedW(
+  g: FacilityOperatingType,
+  currentMinute: number,
+): number {
+  return g.peakW * facilityOutputFactor(g, currentMinute);
+}
+
 /**
  * Storage lifetimeWh already counts discharge only, which is the industry convention for an
  * equivalent full cycle. Deriving the counter avoids a second running total that could drift out

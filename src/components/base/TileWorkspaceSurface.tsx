@@ -1,13 +1,13 @@
-import {
-  usableStorageWh,
-  facilityOutputFactor,
-} from "../../helpers/Financials";
+import { usableStorageWh } from "../../helpers/Financials";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { IconButton, Typography } from "@mui/material";
 import AppIcon from "./AppIcon";
 import { FacilityOperatingType, isStorage } from "../../Types";
-import { facilityPermanentlyShutdown } from "../../helpers/Financials";
+import {
+  facilityPermanentlyShutdown,
+  facilityRatedW,
+} from "../../helpers/Financials";
 import {
   formatPercent,
   formatWattsOfPeak,
@@ -121,11 +121,10 @@ export default function TileWorkspaceSurface({
     )
       ? operatingFacility.facility.currentW
       : 0;
-  const effectivePeakW = operatingFacility
-    ? operatingFacility.facility.peakW *
-      facilityOutputFactor(operatingFacility.facility, operatingFacility.minute)
+  const ratedW = operatingFacility
+    ? facilityRatedW(operatingFacility.facility, operatingFacility.minute)
     : 0;
-  const outputFraction = effectivePeakW > 0 ? outputW / effectivePeakW : 0;
+  const outputFraction = ratedW > 0 ? outputW / ratedW : 0;
   const titleId = React.useId();
   const surface = React.useRef<HTMLElement>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
@@ -267,7 +266,7 @@ export default function TileWorkspaceSurface({
         {facility && status && (
           <div className="tileWorkspaceFacilityReadout">
             <span className="tileFacilityOutput">
-              {formatWattsOfPeak(outputW, effectivePeakW)}
+              {formatWattsOfPeak(outputW, ratedW)}
               {!storage &&
                 ` · ${formatPercent(Math.min(1, Math.abs(outputFraction)))}`}
             </span>
