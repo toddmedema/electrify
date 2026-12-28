@@ -234,6 +234,9 @@ export function objectiveGoalText(
 export function objectiveHeadingText(objective: CompiledRuleObjective): string {
   if (objective.metric === "utilityOwnership")
     return objectiveTargetText(objective);
+  // First Light's authored sentence is long for a heading. Mod labels stay as written.
+  if (objective.label === "Cover operating costs with electricity revenue")
+    return "Cover operating costs";
   if (
     objective.label !== objectiveTargetText(objective) &&
     !/\d/.test(objective.label)

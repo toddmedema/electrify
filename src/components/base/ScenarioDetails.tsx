@@ -30,9 +30,15 @@ import { useUnits } from "./UnitsContext";
 import { formatLargeMassApprox } from "../../helpers/Units";
 import CustomerGrowthChallenge from "../tutorials/CustomerGrowthChallenge";
 import { formatScore, formatForecastNumber } from "../../helpers/Format";
-import { getMissionStatus } from "../../helpers/MissionStatus";
+import {
+  getMissionStatus,
+  type MissionRequirement,
+} from "../../helpers/MissionStatus";
 import { scenarioObjectiveDefinitions } from "../../helpers/ObjectiveRules";
-import { objectiveGoalGroups } from "../../helpers/ObjectivePresentation";
+import {
+  objectiveGoalGroups,
+  objectiveStatusText,
+} from "../../helpers/ObjectivePresentation";
 import {
   legacyCompletedMonths,
   legacyMonthOffset,
@@ -40,7 +46,7 @@ import {
 import { ScoreProjectionType } from "../../helpers/ScoreProjection";
 import { useAppSelector } from "../../Store";
 import GameCard from "./GameCard";
-import ConceptIcon from "./ConceptIcon";
+
 import ChartFinances from "./ChartFinances";
 import CoopScoreOutlook from "./CoopScoreOutlook";
 import type { ProjectionView } from "../../helpers/Projection";
@@ -325,6 +331,85 @@ export default function ScenarioDetails(): React.JSX.Element | null {
   );
 }
 
+function GoalHeading({
+  run,
+  status,
+  label,
+  required,
+}: {
+  run: GameType["runIdentity"] | GameType["location"];
+  status?: MissionRequirement["status"];
+  label: string;
+  required?: boolean;
+}) {
+  const term = React.useRef<HTMLElement>(null);
+  const previous = React.useRef({ run, status });
+  const met = status === "completed";
+  React.useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { run, status };
+    const heading = term.current;
+    if (
+      !heading ||
+      before.run !== run ||
+      !met ||
+      (before.status !== "pending" && before.status !== "in-progress")
+    )
+      return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motion.matches) return;
+    const settle = () => heading.classList.remove("goalJustMet");
+    heading.classList.add("goalJustMet");
+    // Reducing motion cancels the animation without firing animationend.
+    motion.addEventListener("change", settle, { once: true });
+    return () => {
+      motion.removeEventListener("change", settle);
+      settle();
+    };
+  }, [run, status, met]);
+
+  return (
+    <dt
+      ref={term}
+      aria-live="polite"
+      aria-atomic="true"
+      aria-relevant="additions"
+      onAnimationEnd={(event) =>
+        event.currentTarget.classList.remove("goalJustMet")
+      }
+    >
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        {met ? (
+          <>
+            <circle cx="10" cy="10" r="10" fill="var(--delta-good)" />
+            <path
+              d="M5.25 10.1 8.6 13.4 14.8 6.8"
+              fill="none"
+              stroke="var(--bg-primary)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              pathLength="1"
+            />
+          </>
+        ) : (
+          <circle
+            cx="10"
+            cy="10"
+            r="9.25"
+            stroke="var(--font-color-disabled)"
+            strokeWidth="1.5"
+            fill="none"
+          />
+        )}
+      </svg>
+      <span>{label}</span>
+      {required === false && <span className="goalOptional">Optional</span>}
+      {met && <span className="goalMet">{objectiveStatusText.completed}</span>}
+    </dt>
+  );
+}
+
 export function ScenarioDetailsContent({
   game,
   scenario,
@@ -340,6 +425,13 @@ export function ScenarioDetailsContent({
   const mission = getMissionStatus(game, currency);
   const objectives = scenarioObjectiveDefinitions(scenario, game);
   const objectiveIds = new Set(objectives.map((objective) => objective.id));
+  // Authored goals always specify required, including optional mod goals.
+  // Built-in obligations have no such flag and can share an authored ID.
+  const statuses = new Map(
+    mission.requirements
+      .filter((row) => row.required !== undefined)
+      .map(({ id, status }) => [id, status]),
+  );
   const goals = [
     ...objectiveGoalGroups(
       objectives,
@@ -347,9 +439,9 @@ export function ScenarioDetailsContent({
       scenario.durationMonths,
       legacyMonthOffset(game),
       currency,
-    ),
+    ).map((goal) => ({ ...goal, status: statuses.get(goal.id) })),
     ...mission.requirements
-      .filter((requirement) => !objectiveIds.has(requirement.id))
+      .filter((row) => row.required === undefined || !objectiveIds.has(row.id))
       .map((requirement) => ({
         ...requirement,
         goals: [requirement.target],
@@ -405,13 +497,11 @@ export function ScenarioDetailsContent({
     currency,
     scenario.id,
   );
+  const timeframe = scenario.startingMonth
+    ? `${MONTHS[scenario.startingMonth - 1]} ${scenario.startingYear}–${MONTHS[(scenario.startingMonth - 1 + scenario.durationMonths - 1) % 12]} ${scenario.startingYear + Math.floor((scenario.startingMonth - 1 + scenario.durationMonths - 1) / 12)}`
+    : `${scenario.startingYear}–${scenario.startingYear + Math.ceil(scenario.durationMonths / 12) - 1}`;
   const facts = [
-    {
-      label: "Timeframe",
-      value: scenario.startingMonth
-        ? `${MONTHS[scenario.startingMonth - 1]} ${scenario.startingYear}–${MONTHS[(scenario.startingMonth - 1 + scenario.durationMonths - 1) % 12]} ${scenario.startingYear + Math.floor((scenario.startingMonth - 1 + scenario.durationMonths - 1) / 12)}`
-        : `${scenario.startingYear}–${scenario.startingYear + Math.ceil(scenario.durationMonths / 12) - 1}`,
-    },
+    { label: "Timeframe", value: timeframe },
     ...(location ? [{ label: "Location", value: location.name }] : []),
     { label: "Difficulty", value: DIFFICULTY_LABELS[game.difficulty] },
     { label: "Ownership", value: `${scenario.ownership}-owned` },
@@ -419,82 +509,54 @@ export function ScenarioDetailsContent({
 
   return (
     <div className="scenarioDetailsBody">
-      <Typography
-        variant="h6"
-        component="h3"
-        className="scenarioDetailsName"
-        sx={{ fontWeight: 600 }}
-      >
-        {scenario.name}
-      </Typography>
       {game.multiplayer && <CoopScoreOutlook multiplayer={game.multiplayer} />}
-      <Box component="section" aria-labelledby="scenario-goals-title">
-        <Typography
-          id="scenario-goals-title"
-          variant="subtitle1"
-          component="h3"
-          sx={{ fontWeight: 600 }}
-        >
-          Goals
-        </Typography>
-        {scenario.id === 3 && <CustomerGrowthChallenge />}
-        <Box component="dl" className="missionRequirements">
-          {goals
-            .sort(
-              (a, b) =>
-                Number(a.required === false) - Number(b.required === false),
-            )
-            .map((requirement) => (
-              <div key={requirement.id}>
-                <Typography
-                  component="dt"
-                  variant="body2"
-                  sx={{ fontWeight: 600, overflowWrap: "anywhere" }}
+      <div className="scenarioGoalGroup">
+        <h3 className="scenarioDetailsName">
+          <span>{scenario.name.replace(` (${timeframe})`, "")}</span> ·{" "}
+          {timeframe}
+        </h3>
+        <Box component="section" aria-labelledby="scenario-goals-title">
+          <h4 id="scenario-goals-title">Goals</h4>
+          {scenario.id === 3 && <CustomerGrowthChallenge />}
+          <Box component="dl" className="missionRequirements">
+            {goals
+              .sort(
+                (a, b) =>
+                  Number(a.required === false) - Number(b.required === false),
+              )
+              .map((requirement) => (
+                <div
+                  key={`${scenario.id}:${requirement.required === undefined ? "builtin" : "objective"}:${requirement.id}`}
                 >
-                  <ConceptIcon
-                    concept={
-                      requirement.id === "cash"
-                        ? "finances"
-                        : requirement.id === "survival"
-                          ? "supply"
-                          : "goal"
-                    }
-                    fontSize="small"
-                    decorative
+                  <GoalHeading
+                    run={game.runIdentity ?? game.location}
+                    status={requirement.status}
+                    label={requirement.label}
+                    required={requirement.required}
                   />
-                  <span>{requirement.label}</span>
-                  {requirement.required === false && (
-                    <Typography
-                      component="span"
-                      variant="body2"
-                      sx={{ color: "text.secondary" }}
-                    >
-                      Optional
-                    </Typography>
-                  )}
-                </Typography>
-                <Typography
-                  component="dd"
-                  variant="body2"
-                  sx={{ overflowWrap: "anywhere" }}
-                >
-                  {requirement.goals.length === 1 ? (
-                    requirement.goals[0]
-                  ) : (
-                    <Box
-                      component="ul"
-                      sx={{ m: 0, pl: 2.5, "& li + li": { mt: 0.5 } }}
-                    >
-                      {requirement.goals.map((goal) => (
-                        <li key={goal}>{goal}</li>
-                      ))}
-                    </Box>
-                  )}
-                </Typography>
-              </div>
-            ))}
+                  <Typography
+                    component="dd"
+                    variant="body2"
+                    sx={{ overflowWrap: "anywhere" }}
+                  >
+                    {requirement.goals.length === 1 ? (
+                      requirement.goals[0]
+                    ) : (
+                      <Box
+                        component="ul"
+                        sx={{ m: 0, pl: 2.5, "& li + li": { mt: 0.5 } }}
+                      >
+                        {requirement.goals.map((goal) => (
+                          <li key={goal}>{goal}</li>
+                        ))}
+                      </Box>
+                    )}
+                  </Typography>
+                </div>
+              ))}
+          </Box>
         </Box>
-      </Box>
+      </div>
       {!game.multiplayer && (
         <ScoreOutlook
           key={`${game.seed}:${scenario.id}:${game.startingYear}:${offset}`}

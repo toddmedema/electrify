@@ -240,6 +240,7 @@ function hydroSliderMaxW(
 
 /** A catalogue of technology identities; only the active preview mounts a full build card. */
 export default function DesktopBuildRail({
+  slideIn,
   onWidthChange,
   game,
   project,
@@ -254,6 +255,7 @@ export default function DesktopBuildRail({
   onHydroSize,
   onProjectDrag,
 }: {
+  slideIn?: boolean;
   game: GameType;
   project?: ProjectSelection;
   siteId?: TerritoryTileId;
@@ -925,6 +927,7 @@ export default function DesktopBuildRail({
   return (
     <aside
       className="desktopBuildRail"
+      data-slide-in={slideIn || undefined}
       aria-label="Build facilities"
       aria-busy={busy}
       tabIndex={-1}

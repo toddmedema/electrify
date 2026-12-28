@@ -1,4 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { modScenario } from "../../mods/ModScenario";
+import { runMonths } from "../../testing/SimulationTestHelpers";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ObjectiveResult } from "../../data/ScenarioObjectives";
 import { objectiveDefinition } from "../../helpers/ScenarioObjectives";
 import * as ObjectiveRules from "../../helpers/ObjectiveRules";
@@ -305,3 +307,108 @@ for (const view of ["live", "saved"] as const) {
     },
   );
 }
+
+it("draws a check only when a visible goal completes within the same run", () => {
+  const game = createGame({ scenarioId: 117, seed: 611 });
+  const [goal] = ObjectiveRules.gameObjectiveResults(game);
+  const verdict = jest.spyOn(ObjectiveRules, "gameObjectiveResults");
+  const panel = (run = game) => (
+    <ScenarioDetailsContent game={run} scenario={activeScenario(run)!} />
+  );
+  verdict.mockReturnValue([{ ...goal, status: "inProgress" }]);
+  const view = render(panel());
+  const goals = () => within(screen.getByRole("region", { name: "Goals" }));
+  expect(goals().queryByText("Met")).toBeNull();
+  const heading = goals().getAllByRole("term")[0];
+  expect(heading).toHaveAttribute("aria-live", "polite");
+  expect(heading).toHaveAttribute("aria-atomic", "true");
+  verdict.mockReturnValue([{ ...goal, status: "completed" }]);
+  view.rerender(panel());
+  const met = goals().getByText("Met");
+  const revenue = () => goals().getAllByRole("term")[0];
+  expect(revenue()).toHaveTextContent("Cover operating costs");
+  expect(revenue()).toBe(heading);
+  expect(revenue()).toContainElement(met);
+  expect(within(revenue()).queryByRole("img")).toBeNull();
+  expect(revenue()).toHaveClass("goalJustMet");
+  expect(goals().getByText(/1885/)).toBeVisible();
+  fireEvent.animationEnd(met);
+  view.rerender(panel());
+  expect(goals().getByText("Met")).toBe(met);
+  expect(revenue()).not.toHaveClass("goalJustMet");
+  view.unmount();
+  const { rerender } = render(panel());
+  expect(revenue()).toHaveTextContent("Met");
+  expect(revenue()).not.toHaveClass("goalJustMet");
+  for (const status of ["failed", "unverifiable", "pending"] as const) {
+    verdict.mockReturnValue([{ ...goal, status }]);
+    rerender(panel());
+    expect(goals().queryByText("Met")).toBeNull();
+  }
+  verdict.mockReturnValue([{ ...goal, status: "completed" }]);
+  rerender(panel(createGame({ scenarioId: 117, seed: 611 })));
+  expect(revenue()).toHaveTextContent("Met");
+  expect(revenue()).not.toHaveClass("goalJustMet");
+});
+
+it("settles the check if reduced motion interrupts the animation", () => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  jest.spyOn(window, "matchMedia").mockReturnValue(media as MediaQueryList);
+  const game = createGame({ scenarioId: 117, seed: 611 });
+  const [goal] = ObjectiveRules.gameObjectiveResults(game);
+  const verdict = jest.spyOn(ObjectiveRules, "gameObjectiveResults");
+  const panel = () => (
+    <ScenarioDetailsContent game={game} scenario={activeScenario(game)!} />
+  );
+  verdict.mockReturnValue([{ ...goal, status: "pending" }]);
+  const view = render(panel());
+  const heading = within(
+    screen.getByRole("region", { name: "Goals" }),
+  ).getAllByRole("term")[0];
+  verdict.mockReturnValue([{ ...goal, status: "completed" }]);
+  view.rerender(panel());
+  expect(heading).toHaveClass("goalJustMet");
+  media.matches = true;
+  media.dispatchEvent(new Event("change"));
+  expect(heading).not.toHaveClass("goalJustMet");
+  media.matches = false;
+  media.dispatchEvent(new Event("change"));
+  expect(heading).not.toHaveClass("goalJustMet");
+  expect(heading).toHaveTextContent("Met");
+});
+
+it("keeps a mod checkpoint verdict separate from the built-in cash requirement", () => {
+  const scenario = modScenario({
+    schemaVersion: 1,
+    gameApi: 1,
+    id: "cash-checkpoint",
+    title: "Cash checkpoint",
+    creator: "Creator",
+    version: "1",
+    description: "Keep bills affordable.",
+    seed: 42,
+    baseScenarioId: 999,
+    officialArcs: [],
+    scenario: { durationMonths: 6, cash: 1e9 },
+    objectives: [
+      {
+        id: "cash",
+        label: "Affordable bills",
+        metric: "monthlyBilledRate",
+        fromMonth: 1,
+        throughMonth: 1,
+        maxDollarsPerKWh: 1,
+        required: false,
+      },
+    ],
+  });
+  const game = createGame({ scenarioId: 999, scenario, seed: 42 });
+  runMonths(game, 1);
+  expect(ObjectiveRules.gameObjectiveResults(game)[0].status).toBe("completed");
+  render(<ScenarioDetailsContent game={game} scenario={scenario} />);
+  const goals = within(screen.getByRole("region", { name: "Goals" }));
+  const term = (label: string) =>
+    goals.getAllByRole("term").find((row) => within(row).queryByText(label));
+  expect(term("Affordable bills")).toHaveTextContent("Met");
+  expect(term("Stay solvent")).not.toHaveTextContent("Met");
+});
