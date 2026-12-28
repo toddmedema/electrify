@@ -402,6 +402,7 @@ function GoalHeading({
       </svg>
       <span>{label}</span>
       {required === false && <span className="goalOptional">Optional</span>}
+      {met && <span className="srOnly">Completed</span>}
     </dt>
   );
 }
