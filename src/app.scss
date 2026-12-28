@@ -5377,17 +5377,17 @@ $homeSmokeCycle: 5.6s;
 }
 
 .scenarioDetailsName {
-  margin: 0 12px;
+  margin: 0;
   color: $font_color_faded;
   font-size: var(--font-size-body2);
   font-weight: 500;
 }
 
+// Sized and aligned like every other game tool's section heading.
 #scenario-goals-title {
-  margin: 4px 12px 0;
-  font-size: 1.75rem;
-  font-weight: 680;
-  letter-spacing: -0.04em;
+  margin: 4px 0 0;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-emphasis);
 }
 
 .scenarioFacts {
