@@ -91,7 +91,7 @@ export const chapterPrompts: Record<
     target: ".tileWorkspaceInspector .tileFacilityOutput",
     action: "Read the plant’s output",
     content: (
-      <TutorialPrompt text="The first number is the plant’s output now. The second is its rated output. Both are in megawatts (MW)." />
+      <TutorialPrompt text="The first number is the plant’s output now. The second is its current maximum output. Both are in megawatts (MW)." />
     ),
   },
   "electricity.openFleet": {

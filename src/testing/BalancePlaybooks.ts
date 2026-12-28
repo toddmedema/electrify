@@ -68,7 +68,7 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
     sellFacilityId: 2,
     sellAtMonth: 61,
     scheduledActions: [
-      rate(0.12),
+      rate(0.125),
       ...line("california-north"),
       ...dispatch([1]),
       {
@@ -115,7 +115,7 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
       {
         month: 1,
         type: "build",
-        build: { name: "Natural Gas Peaker", peakW: 300000000, financed: true },
+        build: { name: "Natural Gas Peaker", peakW: 400000000, financed: true },
       },
       ...dispatch([1, 2, 3, 4], 3),
       { month: 38, type: "toggle", facilityId: 1 },
@@ -236,7 +236,8 @@ export const STANDARD_BALANCE_PLAYS: Record<number, Partial<SimOptionsType>> = {
       ...dispatch([1, 2, 7], 11),
       { month: 47, type: "toggle", facilityId: 1 },
       // Cut peak demand before the last dry summer drains the smaller reservoir.
-      ...programs(40),
+      { month: 24, type: "policy", id: "efficiency", tier: "On" },
+      { month: 40, type: "policy", id: "solar", tier: "On" },
     ],
   },
   110: {

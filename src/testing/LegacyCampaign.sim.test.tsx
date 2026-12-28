@@ -206,7 +206,7 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       [240, { name: "Coal", peakW: 500000, financed: true }],
       [504, { name: "Hydro", peakW: 2000000, financed: false }],
       [720, { name: "Oil", peakW: 1000000, financed: false }],
-      [936, { name: "Geothermal", peakW: 2000000, financed: false }],
+      [936, { name: "Geothermal", peakW: 3000000, financed: false }],
       [1440, { name: "Geothermal", peakW: 8000000, financed: true }],
       [1680, { name: "Geothermal", peakW: 20000000, financed: true }],
       [1920, { name: "Enhanced Geothermal", peakW: 40000000, financed: true }],
@@ -215,6 +215,11 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       builds.delete(157);
       builds.set(150, { name: "Coal", peakW: 200000, financed: true });
       builds.set(241, { name: "Hydro", peakW: 750000, financed: true });
+    }
+    // Keep reserve ahead of growing load as the early turbines age.
+    if (difficulty === "Manager" && !steamFirst) {
+      builds.set(1296, { name: "Oil", peakW: 1000000, financed: false });
+      builds.set(1440, { name: "Geothermal", peakW: 10000000, financed: true });
     }
     const needsOilReserve = difficulty === "VP" || difficulty === "CEO";
     if (needsOilReserve) {
@@ -247,7 +252,7 @@ test.each<{ difficulty: DifficultyType; steamFirst: boolean }>([
       });
       builds.set(2076, {
         name: "Enhanced Geothermal",
-        peakW: 10000000,
+        peakW: 20000000,
         financed: true,
       });
     }

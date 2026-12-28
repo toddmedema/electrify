@@ -1,3 +1,4 @@
+import { windAnnualOutputDegradation } from "../data/FacilityAging";
 import { reservoirCapacityAt } from "../helpers/Hydro";
 import { nextFacilityId } from "../helpers/FacilityIds";
 import {
@@ -42,9 +43,13 @@ import {
   openingOutput,
   startingFacilityStarts,
 } from "../helpers/StartingFacilityStarts";
-import { getTimeFromTimeline } from "../helpers/DateTime";
+import {
+  getMonthYearFromMinute,
+  getTimeFromTimeline,
+} from "../helpers/DateTime";
 import {
   facilityCashBack,
+  facilityOutputFactor,
   facilityPermanentlyShutdown,
   purchaseTerms,
   facilityLoanMonths,
@@ -63,10 +68,7 @@ import {
 } from "../helpers/MeaningfulDecisions";
 import { isSoloRegionalGame } from "../helpers/SoloMapVersion";
 import { DAYS_PER_YEAR } from "../Constants";
-import {
-  getMatchingBuildFacilityQuote,
-  windAnnualOutputDegradation,
-} from "../data/Facilities";
+import { getMatchingBuildFacilityQuote } from "../data/Facilities";
 import { getViableLocationsRemaining } from "../data/FacilitySites";
 import {
   FacilityOperatingType,
@@ -638,7 +640,12 @@ export function buildFacilityHelper(
       startingAssetId?: string;
       assetId?: string;
     };
-    const vintageYear = state.date.year - initialAgeYears;
+    const commissioningMinute =
+      state.date.minute - initialAgeYears * DAYS_PER_YEAR * 24 * 60;
+    const vintageYear = getMonthYearFromMinute(
+      commissioningMinute,
+      state.startingYear,
+    ).year;
     const facility = {
       ...facilitySnapshot,
       hydroSiteId: hydroSiteId ?? g.hydroSiteId,
@@ -682,8 +689,8 @@ export function buildFacilityHelper(
             (g.constructionKgco2ePerWh || 0) * (g.peakWh || 0),
       minuteCreated: state.date.minute,
       minuteOperational:
-        newGame || instant
-          ? state.date.minute - initialAgeYears * DAYS_PER_YEAR * 24 * 60
+        newGame || instant || g.yearsToBuild === 0
+          ? commissioningMinute
           : undefined,
     } as FacilityOperatingType;
     if (
@@ -705,6 +712,7 @@ export function buildFacilityHelper(
       facility.hydroLastMandatedReleaseWh = 0;
       facility.hydroLastBypassWh = 0;
     }
+    facility.currentW *= facilityOutputFactor(facility, state.date.minute);
     if (g.peakWh) {
       facility.currentWh = 0;
       state.facilities.push(facility); // add storage to bottom so that it's on by default

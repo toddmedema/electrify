@@ -1,3 +1,8 @@
+import {
+  LITHIUM_FADE,
+  OUTPUT_WEAR,
+  windAnnualOutputDegradation,
+} from "./FacilityAging";
 import type { ProjectSelection } from "../helpers/ProjectBuild";
 import {
   generatorMaxPeakW,
@@ -730,7 +735,6 @@ export function GENERATORS(
       capacityFactor: windCapacityFactor,
       // Older fleets lose output faster than modern projects. Rounded from the 0.53% and 0.17%
       // annual declines measured across 917 U.S. wind plants.
-      annualOutputDegradation: windAnnualOutputDegradation(year),
       // 37% = Max value from https://en.wikipedia.org/wiki/Capacity_factor#United_States
       // ~25% duty cycle - https://sunmetrix.com/what-is-capacity-factor-and-how-does-solar-energy-compare/
       lifespanYears: 25,
@@ -818,9 +822,6 @@ export function GENERATORS(
       spinMinutes: 1,
       constructionKgco2ePerW: solarConstructionKgco2ePerW(year),
       capacityFactor: solarCapacityFactor,
-      // A rounded central case: NREL's 2024 ATB spans 0.7%/yr baseline to 0.5%/yr moderate
-      // improvement (and 0.2%/yr advanced).
-      annualOutputDegradation: 0.005,
       // 26% = Max value from https://en.wikipedia.org/wiki/Capacity_factor#United_States
       // ~10-25% duty cycle - https://sunmetrix.com/what-is-capacity-factor-and-how-does-solar-energy-compare/
       lifespanYears: 35,
@@ -859,7 +860,6 @@ export function GENERATORS(
       yearsToBuild: 5 + magnitude / 2,
       constructionKgco2ePerW: 2,
       capacityFactor: HYDRO_TARGET_CAPACITY_FACTOR,
-      annualOutputDegradation: HYDRO_TURBINE_DEGRADATION,
       lifespanYears: 50,
       ...hydroSizing(
         peakW,
@@ -935,6 +935,11 @@ export function GENERATORS(
     ? undefined
     : facilityLandMarket(state, inflation, tileId);
   generators = generators.filter((g: GeneratorShoppingType) => {
+    const wear =
+      g.fuel === "Wind"
+        ? windAnnualOutputDegradation(year)
+        : OUTPUT_WEAR[g.fuel];
+    if (wear !== undefined) g.annualOutputDegradation = wear;
     const selectedTileId =
       tileId ??
       (state.multiplayer?.territorial
@@ -1046,11 +1051,6 @@ export function GENERATORS(
   return generators;
 }
 
-/** Rounded vintage cohorts from LBNL's U.S. wind-plant performance study. */
-export function windAnnualOutputDegradation(commissioningYear: number): number {
-  return commissioningYear < 2008 ? 0.005 : 0.002;
-}
-
 // Conservative commercial rollout after the announced 2029 Irish project; see economics docs.
 export const IRON_AIR_AVAILABLE_YEAR = 2030;
 
@@ -1098,8 +1098,10 @@ export function STORAGE(
       roundTripEfficiency: 0.85,
       // https://www.nrel.gov/docs/fy19osti/73222.pdf
       hourlyLoss: 0.0001,
-      annualOperatingCost: 0.01 * peakWh,
-      // EIA's $10/kWh-year includes augmentation for about 1.5% annual degradation.
+      // EIA AEO2025 Table 19-2, 600 MWh: keep $2.4M maintenance, remove
+      // $3.6M augmentation. Model fade at the reference duty of one cycle/day.
+      annualOperatingCost: 0.004 * peakWh,
+      annualEnergyDegradation: LITHIUM_FADE,
       yearsToBuild: batteryYearsToBuild(peakWh),
       // EIA reference total lead time is 18 months for 600MWh.
       spinMinutes: 1,
@@ -1128,6 +1130,7 @@ export function STORAGE(
     },
     {
       name: "Pumped Hydro",
+      annualOutputDegradation: HYDRO_TURBINE_DEGRADATION,
       description:
         "Stores large amounts of energy by pumping water between two reservoirs. Needs a suitable site and years to build, but no river inflow",
       available: year > 1930 && (pumpedHydroLocations || 0) > 0, // New Milford plant, 33MW - https://blogs.scientificamerican.com/plugged-in/throwback-thursday-the-first-u-s-energy-storage-plant/

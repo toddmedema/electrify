@@ -3,7 +3,10 @@ import {
   HOURS_PER_YEAR_REAL,
   WEATHER_DEPENDENT_FUELS,
 } from "../../Constants";
-import { degradedLifetimeYears } from "../../helpers/Financials";
+import {
+  degradedLifetimeYears,
+  lifetimeHeatRate,
+} from "../../helpers/Financials";
 import {
   isStorage,
   type FacilityShoppingType,
@@ -21,7 +24,9 @@ export function typicalCapacityFactor(
 
 export function directEmissionsPerMWh(generator: GeneratorShoppingType) {
   return Math.round(
-    1e6 * generator.btuPerWh * (FUELS[generator.fuel]?.kgCO2ePerBtu ?? 0),
+    1e6 *
+      lifetimeHeatRate(generator) *
+      (FUELS[generator.fuel]?.kgCO2ePerBtu ?? 0),
   );
 }
 

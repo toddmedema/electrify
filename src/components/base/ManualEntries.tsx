@@ -1490,7 +1490,7 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
     entry: (
       <div>
         <p>
-          The fuel cost shown is what a plant would spend to make one{" "}
+          Build shows the average fuel cost over the plant's lifetime per{" "}
           <EntryLink to={MANUAL_ENTRY.POWER_AND_ENERGY}>MWh</EntryLink> at
           current prices. Its <strong>heat rate</strong> is the{" "}
           <EntryLink to={MANUAL_ENTRY.BTU}>fuel energy</EntryLink> needed to do
@@ -1513,12 +1513,23 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
     entry: (
       <div>
         <p>
-          Some plants produce less as their equipment ages. A solar farm loses
-          0.5% of its maximum output each year it operates, a wind plant built
-          before 2008 loses 0.5% a year, and a newer one 0.2%. A{" "}
-          <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>hydro turbine</EntryLink>{" "}
-          loses 0.1% a year. The losses compound, so after 41 years a wind farm
-          that opened in 1985 can produce about 81% of its original maximum.
+          Each year, coal, oil, biomass and gas plants lose 0.2% of their
+          remaining maximum output and use 0.2% more fuel per MWh. After 40
+          years they can deliver about 92% of their original power and need
+          about 8% more fuel per MWh.
+        </p>
+        <p>
+          Solar and geothermal plants lose 0.5% of their remaining output each
+          year. Wind farms lose 0.2%, except onshore farms built before 2008,
+          which lose 0.5%. Conventional and pumped{" "}
+          <EntryLink to={MANUAL_ENTRY.HYDROPOWER}>hydro turbines</EntryLink>{" "}
+          lose 0.1%. Pumped storage keeps its full reservoir capacity.
+        </p>
+        <p>
+          Lithium batteries lose 1.5% of their remaining energy capacity each
+          year. After 20 years they store about 74% as much energy but can still
+          deliver the same power. A retrofit restores capacity without adding
+          charge. Iron-air batteries and nuclear plants keep their ratings.
         </p>
         <p>
           A retrofit restores output lost to aging.{" "}
@@ -1586,9 +1597,9 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
           over. Cancel before completion for a full refund.
         </p>
         <p>
-          A battery's cycles used counts total discharged energy divided by its
-          energy capacity. Batteries are rated for 7,300 full cycles to 80%
-          capacity and keep operating afterward.
+          Lifetime cycles show how much energy a lithium battery has delivered
+          divided by its rated energy capacity. Only age reduces its usable
+          capacity.
         </p>
         <p>
           Canceling construction refunds the build cost after paying off its

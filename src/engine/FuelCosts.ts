@@ -1,5 +1,9 @@
 import { currencyForLocation } from "../helpers/Currency";
-import { estimatedAnnualOperatingCost } from "../helpers/Financials";
+import {
+  estimatedAnnualOperatingCost,
+  effectiveHeatRate,
+  facilityOutputFactor,
+} from "../helpers/Financials";
 import { formatMoneyConcise } from "../helpers/Format";
 import { FUELS, feeableKgCO2ePerBtu } from "../Constants";
 import {
@@ -77,6 +81,7 @@ function generatorCostPerMWh(
   generator: GeneratorOperatingType,
   prices: FuelPricesType,
   feePerKgCO2e: number,
+  minute: number,
   operatingCostMultiplier = 1,
 ): number | undefined {
   if (
@@ -86,20 +91,18 @@ function generatorCostPerMWh(
   ) {
     return undefined;
   }
+  const peakW = generator.peakW * facilityOutputFactor(generator, minute);
+  const heatRate = effectiveHeatRate(generator, minute);
   const annualMWh =
-    (generator.peakW * generator.capacityFactor * HOURS_PER_YEAR) / WH_PER_MWH;
+    (peakW * generator.capacityFactor * HOURS_PER_YEAR) / WH_PER_MWH;
   const fuelPrice = prices[generator.fuel];
   const fuelCost =
-    generator.btuPerWh > 0 && fuelPrice !== undefined
-      ? generator.btuPerWh * fuelPrice
-      : 0;
+    heatRate > 0 && fuelPrice !== undefined ? heatRate * fuelPrice : 0;
   const carbonCost =
-    generator.btuPerWh *
-    WH_PER_MWH *
-    feeableKgCO2ePerBtu(generator.fuel) *
-    feePerKgCO2e;
+    heatRate * WH_PER_MWH * feeableKgCO2ePerBtu(generator.fuel) * feePerKgCO2e;
   return (
-    (estimatedAnnualOperatingCost(generator) * operatingCostMultiplier) /
+    (estimatedAnnualOperatingCost({ ...generator, peakW }) *
+      operatingCostMultiplier) /
       annualMWh +
     fuelCost +
     carbonCost
@@ -123,6 +126,7 @@ export function currentFuelCosts(
       facility,
       prices,
       effectiveCarbonFee(state.date, state),
+      state.date.minute,
       operatingCostMultipliers?.[facility.fuel] || 1,
     );
     if (cost === undefined) {

@@ -208,10 +208,16 @@ export function presentOfficialRuleOccurrence(
             facility.operational &&
             facility.ageYears >= 30,
         )
-        .reduce((sum, facility) => sum + facility.peakW, 0);
+        .reduce(
+          (sum, facility) => sum + (facility.effectivePeakW ?? facility.peakW),
+          0,
+        );
       const allCoalW = snapshot!.facilities
         .filter((facility) => facility.fuel === "Coal" && facility.operational)
-        .reduce((sum, facility) => sum + facility.peakW, 0);
+        .reduce(
+          (sum, facility) => sum + (facility.effectivePeakW ?? facility.peakW),
+          0,
+        );
       Object.assign(attributes, {
         coalShare,
         reliability,

@@ -1,3 +1,4 @@
+import { facilityOutputFactor } from "./Financials";
 import { FUELS, GAME_TO_REAL_YEARS } from "../Constants";
 import {
   FacilityOperatingType,
@@ -16,6 +17,7 @@ export function generatorsAboveDemandFloor(
   month: Pick<MonthlyHistoryType, "demandWh"> & {
     chartAverage?: Pick<TickPresentFutureType, "exportedW" | "storageChargeW">;
   },
+  minute = 0,
 ): GeneratorOperatingType[] {
   // Monthly totals integrate the simulated day and scale it up to a real month
   const averageUsefulLoadW =
@@ -30,7 +32,10 @@ export function generatorsAboveDemandFloor(
       facility.committed !== false &&
       facility.fuel !== undefined &&
       (FUELS[facility.fuel]?.kgCO2ePerBtu || 0) > 0 &&
-      facility.peakW * (facility.minimumStableOutput || 0) > averageUsefulLoadW,
+      facility.peakW *
+        facilityOutputFactor(facility, minute) *
+        (facility.minimumStableOutput || 0) >
+        averageUsefulLoadW,
   );
 }
 

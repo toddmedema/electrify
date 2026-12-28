@@ -1,3 +1,4 @@
+import { usableStorageWh } from "../../helpers/Financials";
 import { facilityReservoirLevel } from "../../helpers/TerritoryMapState";
 import * as React from "react";
 import { Avatar, ListItemAvatar } from "@mui/material";
@@ -58,7 +59,8 @@ export function facilityStoredFraction(
   facility: FacilityOperatingType,
   minute: number,
 ) {
-  if (isStorage(facility)) return facility.currentWh / facility.peakWh;
+  if (isStorage(facility))
+    return facility.currentWh / usableStorageWh(facility, minute);
   return facilityReservoirLevel(facility, minute) ?? null;
 }
 
@@ -110,7 +112,10 @@ export default function FacilityRowIcon({
             }
             aria-valuetext={
               storage
-                ? formatWattHoursOfPeak(storage.currentWh, storage.peakWh)
+                ? formatWattHoursOfPeak(
+                    storage.currentWh,
+                    usableStorageWh(storage, minute),
+                  )
                 : undefined
             }
             aria-hidden={storage ? undefined : true}

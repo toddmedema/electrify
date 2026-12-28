@@ -1,3 +1,4 @@
+import { THERMAL_WEAR } from "../data/FacilityAging";
 import {
   DAYS_PER_YEAR,
   DOWNPAYMENT_PERCENT,
@@ -11,6 +12,7 @@ import {
   FacilityOperatingType,
   FuelPricesType,
   GeneratorShoppingType,
+  StorageOperatingType,
   LocationType,
   MonthlyHistoryType,
   TransmissionLineOperatingType,
@@ -320,6 +322,23 @@ export function generatorFuelCostPerMWh(
   return (prices[generator.fuel] || 0) * generator.btuPerWh;
 }
 
+// Each year's fuel use scales with both available MW and Btu/Wh.
+function fuelRetention(g: GeneratorShoppingType) {
+  return (
+    Math.max(0, 1 - (g.annualOutputDegradation ?? 0)) *
+    (1 + heatRateGrowth(g.fuel))
+  );
+}
+
+export function lifetimeHeatRate(g: GeneratorShoppingType) {
+  if (!heatRateGrowth(g.fuel)) return g.btuPerWh;
+  return (
+    (g.btuPerWh *
+      degradedLifetimeYears(g.lifespanYears, 1 - fuelRetention(g))) /
+    degradedLifetimeYears(g.lifespanYears, g.annualOutputDegradation ?? 0)
+  );
+}
+
 /**
  * Levelized cost per Wh. Capital is annualized with a capital recovery factor at
  * `discountRate` (the company's borrowing rate in play), as NREL ATB, Lazard and EIA levelize:
@@ -337,16 +356,17 @@ export function LCWH(
   facilities?: readonly FacilityOperatingType[],
 ) {
   const kgCO2ePerBtu = feeableKgCO2ePerBtu(g.fuel);
+  const btuPerWh = lifetimeHeatRate(g);
   const fuelCostPerWh =
     generatorFuelCostPerMWh(
-      g,
+      { fuel: g.fuel, btuPerWh },
       fleetFuelPrices(date, seed, location, facilities, g),
     ) / 1000000;
   let lifetimeFee = feePerKgCO2e;
   if (feePerKgCO2eAtYear) {
     let weightedFee = 0;
     let weight = 0;
-    const retention = Math.max(0, 1 - (g.annualOutputDegradation || 0));
+    const retention = fuelRetention(g);
     for (let year = 0; year < Math.ceil(g.lifespanYears); year++) {
       const fraction = Math.min(1, g.lifespanYears - year);
       const yearWeight = pow(retention, year) * fraction;
@@ -356,7 +376,7 @@ export function LCWH(
     }
     lifetimeFee = weight > 0 ? weightedFee / weight : feePerKgCO2e;
   }
-  const carbonCostPerWh = (lifetimeFee * kgCO2ePerBtu || 0) * g.btuPerWh;
+  const carbonCostPerWh = (lifetimeFee * kgCO2ePerBtu || 0) * btuPerWh;
   // Zero when the capacity factor estimate is zero -- an intermittent generator sampled across
   // a window with no sun or no wind in it. The cost per Wh of a plant expected to produce nothing
   // is genuinely unbounded, so this returns Infinity rather than inventing a number; the money
@@ -372,8 +392,10 @@ export function LCWH(
   const annualWh = totalWh / g.lifespanYears;
   return (
     (g.buildCost * capitalRecoveryFactor(discountRate, g.lifespanYears) +
-      estimatedAnnualOperatingCost(g)) /
+      g.annualOperatingCost +
+      estimatedAnnualStartCost(g)) /
       annualWh +
+    (g.variableOperatingCostPerMWh || 0) / 1e6 +
     fuelCostPerWh +
     carbonCostPerWh
   );
@@ -438,7 +460,7 @@ export function degradedLifetimeYears(
   lifespanYears: number,
   annualOutputDegradation: number,
 ): number {
-  if (annualOutputDegradation <= 0) {
+  if (annualOutputDegradation === 0) {
     return lifespanYears;
   }
   if (annualOutputDegradation >= 1) {
@@ -500,29 +522,43 @@ export function facilityAgeYears(
       );
 }
 
-/** Current output capability after permanent age-related degradation. */
-export function facilityOutputFactor(
-  g: FacilityOperatingType,
-  currentMinute: number,
-): number {
-  const annualDegradation = g.annualOutputDegradation || 0;
-  if (annualDegradation <= 0) {
-    return 1;
-  }
-  return pow(
-    Math.max(0, 1 - annualDegradation),
-    facilityAgeYears(g, currentMinute),
-  );
+function ageFactor(g: FacilityOperatingType, minute: number, annualChange = 0) {
+  return annualChange === 0
+    ? 1
+    : pow(Math.max(0, 1 + annualChange), facilityAgeYears(g, minute));
 }
 
-/** Output readings rate a conventional dam at what its worn turbines can still deliver. */
+export function facilityOutputFactor(g: FacilityOperatingType, minute: number) {
+  return ageFactor(g, minute, -(g.annualOutputDegradation ?? 0));
+}
+
+export function usableStorageWh(g: StorageOperatingType, minute: number) {
+  return g.peakWh * ageFactor(g, minute, -(g.annualEnergyDegradation ?? 0));
+}
+
+function heatRateGrowth(fuel: GeneratorShoppingType["fuel"] | undefined) {
+  return fuel === "Coal" ||
+    fuel === "Natural Gas" ||
+    fuel === "Biomass" ||
+    fuel === "Oil"
+    ? THERMAL_WEAR
+    : 0;
+}
+
+export function effectiveHeatRate(
+  g: FacilityOperatingType,
+  minute: number,
+  base = g.btuPerWh ?? 0,
+) {
+  return base * ageFactor(g, minute, heatRateGrowth(g.fuel));
+}
+
+/** Output readings rate a facility at what its worn equipment can still deliver. */
 export function facilityRatedW(
   g: FacilityOperatingType,
   currentMinute: number,
 ): number {
-  return g.fuel === "Hydro"
-    ? g.peakW * facilityOutputFactor(g, currentMinute)
-    : g.peakW;
+  return g.peakW * facilityOutputFactor(g, currentMinute);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { usableStorageWh } from "../../helpers/Financials";
 import { FacilityOperatingType, isStorage } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
 import { facilityPermanentlyShutdown } from "../../helpers/Financials";
@@ -44,10 +45,14 @@ export function facilityConstructionStage(
 /** A charge level above which the display reads 100%; beyond it, charging is not reported. */
 export const STORAGE_FULL_CHARGE_FRACTION = 0.99;
 
-export function storageIsFull(facility: FacilityOperatingType): boolean {
+export function storageIsFull(
+  facility: FacilityOperatingType,
+  minute: number,
+): boolean {
   return (
     isStorage(facility) &&
-    facility.currentWh / facility.peakWh > STORAGE_FULL_CHARGE_FRACTION
+    facility.currentWh / usableStorageWh(facility, minute) >
+      STORAGE_FULL_CHARGE_FRACTION
   );
 }
 
@@ -92,7 +97,11 @@ export function facilityOperatingStatus(
     };
   // Past the full charge level a residual trickle of charging would display as
   // "100% charging", so the reading falls through to idle instead
-  if (isStorage(facility) && facility.currentW < 0 && !storageIsFull(facility))
+  if (
+    isStorage(facility) &&
+    facility.currentW < 0 &&
+    !storageIsFull(facility, minute)
+  )
     return { kind: "charging", label: `Charging${retrofit}` };
   return { kind: "idle", label: `Idle${retrofit}` };
 }

@@ -469,6 +469,7 @@ describe("the fleet list", () => {
     const constrained = createGame({ scenarioId: 104 });
     const facility = constrained.facilities[0];
     facility.peakW = 300e6;
+    facility.minuteOperational = constrained.date.minute;
     facility.currentW = 0;
     constrained.worldEvents.active = [
       {
@@ -496,7 +497,7 @@ describe("the fleet list", () => {
     renderFacilities(constrained, null);
     expect(screen.getByText("30% limit")).toBeInTheDocument();
     expect(
-      screen.getByLabelText("Temporarily limited to 30% of rated output"),
+      screen.getByLabelText("Temporarily limited to 30% of current maximum"),
     ).toBeInTheDocument();
     expect(rows()[0]).toHaveTextContent("0/300 90MW");
     expect(within(rows()[0]).getByText("300", { selector: "s" })).toBeVisible();
@@ -519,6 +520,7 @@ describe("the fleet list", () => {
       const state = createGame({ scenarioId: 104 });
       const facility = state.facilities[0];
       facility.peakW = peakW;
+      facility.minuteOperational = state.date.minute;
       facility.currentW = 0;
       state.worldEvents.active = [
         {
@@ -846,6 +848,7 @@ describe("weather hazards in the fleet", () => {
     const game = gameWithSolar();
     const facility = game.facilities[0];
     facility.yearsToBuildLeft = 0;
+    facility.minuteOperational = game.date.minute;
     facility.currentW = facility.peakW / 2;
     facility.expansionInProgress = {
       projectSequence: 1,
@@ -2270,7 +2273,8 @@ it("keeps a running plant's reading and glyph while showing capacity constructio
       }),
     ),
   );
-  started.facilities[0].currentW = started.facilities[0].peakW / 2;
+  // A 25-year-old oil plant delivers 209 MW of its rated 220 MW.
+  started.facilities[0].currentW = 104.63e6;
   renderFacilities(started, null);
   const row = screen.getAllByRole("listitem").find((item) =>
     within(item).queryByRole("button", {

@@ -49,6 +49,7 @@ import {
   facilityLoanMonths,
   fleetFuelPrices,
   generatorFuelCostPerMWh,
+  lifetimeHeatRate,
   purchaseTerms,
 } from "../../helpers/Financials";
 import {
@@ -824,7 +825,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
   );
   const directEmissions = (
     <BuildDetailRow
-      label="Direct emissions"
+      label="Lifetime average direct emissions"
       value={formatMass(kgCO2ePerMWh, units) + "/MWh"}
       entry={MANUAL_ENTRY.EMISSIONS}
       comparison={comparison?.directEmissions}
@@ -993,7 +994,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
             )}
             {(hasVariableOM || generator.costPerStart !== undefined) && (
               <BuildDetailRow
-                label="Estimated annual upkeep"
+                label="Estimated annual upkeep when new"
                 value={
                   formatForecastMoney(estimatedAnnualOperatingCost(generator)) +
                   "/yr"
@@ -1003,10 +1004,13 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
             )}
             {fuelPrices[generator.fuel] && (
               <BuildDetailRow
-                label="Fuel costs"
+                label="Lifetime average fuel cost"
                 value={
                   formatMoneyConcise(
-                    generatorFuelCostPerMWh(generator, fuelPrices),
+                    generatorFuelCostPerMWh(
+                      { ...generator, btuPerWh: lifetimeHeatRate(generator) },
+                      fuelPrices,
+                    ),
                   ) + "/MWh"
                 }
                 entry={MANUAL_ENTRY.FUEL_COSTS}
@@ -1155,7 +1159,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
             : []),
           {
             concept: kgCO2ePerMWh > 0 ? "danger" : "goal",
-            label: "Direct emissions",
+            label: "Lifetime average direct emissions",
             value:
               kgCO2ePerMWh > 0
                 ? `${formatMass(kgCO2ePerMWh, units)}/MWh`
@@ -1544,7 +1548,7 @@ function BuildGenerators(props: Props): React.JSX.Element {
       : preferredSort;
   const sortValue = (generator: GeneratorShoppingType) =>
     sort === "emissions"
-      ? generator.btuPerWh * (FUELS[generator.fuel]?.kgCO2ePerBtu ?? 0)
+      ? lifetimeHeatRate(generator) * (FUELS[generator.fuel]?.kgCO2ePerBtu ?? 0)
       : generator[sort];
   const generators = shownGenerators.sort((a, b) => {
     return (

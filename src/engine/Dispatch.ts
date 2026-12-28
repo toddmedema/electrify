@@ -38,6 +38,7 @@ import {
 import {
   facilityPermanentlyShutdown,
   facilityOutputFactor,
+  usableStorageWh,
 } from "../helpers/Financials";
 import {
   getInflationIndex,
@@ -313,6 +314,7 @@ export function* supplyFacilitiesFinancesPhases(
     ticksPerHour,
     peerSettlement,
     chargeRequests,
+    settlementEndMinute,
   );
   const { indexOfLastUnchargedBattery } = chargePlan;
   let { totalChargeNeeded } = chargePlan;
@@ -417,7 +419,7 @@ export function* supplyFacilitiesFinancesPhases(
     );
     const availablePeakW =
       g.peakW *
-      (g.fuel === "Hydro" ? outputFactor : 1) *
+      outputFactor *
       retrofitOutputMultiplier(g, now.minute) *
       storyOutputMultiplier(g, tickStoryEffects, now.minute);
     let dispatchPeakW = availablePeakW;
@@ -425,6 +427,7 @@ export function* supplyFacilitiesFinancesPhases(
     const hydro = g.fuel === "Hydro" && !!g.reservoirCapacityWh;
     const capacityWh = hydro ? reservoirCapacityAt(g, settlementEndMinute) : 0;
     const storage = isStorage(g) && g.yearsToBuildLeft === 0;
+    const usableWh = storage ? usableStorageWh(g, settlementEndMinute) : 0;
     // Pre-roll and current-frame forecasts can redispatch power, but no water
     // has entered or left the pool since its last settlement.
     const settleWater = !preRoll && advanceConstruction;
@@ -474,6 +477,11 @@ export function* supplyFacilitiesFinancesPhases(
     if (storage) {
       // Storage leaks even while paused: pausing controls grid dispatch, not battery
       // self-discharge or water evaporating from a pumped-hydro upper reservoir.
+      // Only energy displaced by the shrinking ceiling is lost. Empty space
+      // can fade without destroying charge, and renewal never adds energy.
+      const displacedWh = Math.max(0, g.currentWh - usableWh);
+      g.currentWh = Math.min(g.currentWh, usableWh);
+      storageLossWh += displacedWh;
       const lossWh =
         g.currentWh * (1 - pow(1 - g.hourlyLoss, 1 / ticksPerHour));
       g.currentWh = Math.max(0, g.currentWh - lossWh);
@@ -514,7 +522,6 @@ export function* supplyFacilitiesFinancesPhases(
             // Trackers raise morning and evening output; the array still clips at nameplate.
             g.currentW =
               availablePeakW *
-              outputFactor *
               Math.min(
                 1,
                 solarOutputFactor *
@@ -524,7 +531,6 @@ export function* supplyFacilitiesFinancesPhases(
           case "Wind":
             g.currentW =
               availablePeakW *
-              outputFactor *
               getTerrainWindOutputFactor(state, g, now.windKph);
             break;
           case "Offshore Wind":
@@ -590,7 +596,9 @@ export function* supplyFacilitiesFinancesPhases(
                     dispatchTargetW,
                     Math.min(
                       dispatchPeakW,
-                      g.peakW * (generator.minimumStableOutput || 0),
+                      g.peakW *
+                        outputFactor *
+                        (generator.minimumStableOutput || 0),
                     ),
                   )
                 : 0;
@@ -626,6 +634,7 @@ export function* supplyFacilitiesFinancesPhases(
             generator: g,
             costPerMWh: incrementalGenerationCostPerMWh(
               g,
+              now.minute,
               peerFuelPrices(),
               carbonFee,
               operatingCostEscalation(state, g, tickDate),
@@ -685,7 +694,7 @@ export function* supplyFacilitiesFinancesPhases(
           dischargedW += g.currentW;
         } else if (
           !peerSettlement &&
-          g.currentWh < g.peakWh &&
+          g.currentWh < usableWh &&
           supply - charge > now.demandW
         ) {
           // The grid draw is capped before conversion losses. All round-trip losses are
@@ -693,11 +702,11 @@ export function* supplyFacilitiesFinancesPhases(
           const gridChargeW = Math.min(
             availablePeakW,
             supply - now.demandW - charge,
-            ((g.peakWh - g.currentWh) * ticksPerHour) / g.roundTripEfficiency,
+            ((usableWh - g.currentWh) * ticksPerHour) / g.roundTripEfficiency,
           );
           g.currentW = -gridChargeW * g.roundTripEfficiency;
           g.currentWh = Math.min(
-            g.peakWh,
+            usableWh,
             g.currentWh - g.currentW / ticksPerHour,
           );
           charge += gridChargeW;
@@ -795,7 +804,13 @@ export function* supplyFacilitiesFinancesPhases(
           )
             return sum;
           return (
-            sum + storageChargeCapacity(battery, storageHeadroom, ticksPerHour)
+            sum +
+            storageChargeCapacity(
+              battery,
+              storageHeadroom,
+              ticksPerHour,
+              settlementEndMinute,
+            )
           );
         }, 0);
   const chargeStorage = (availableW: number) => {
@@ -813,12 +828,17 @@ export function* supplyFacilitiesFinancesPhases(
         0,
         Math.min(
           remaining,
-          storageChargeCapacity(battery, storageHeadroom, ticksPerHour),
+          storageChargeCapacity(
+            battery,
+            storageHeadroom,
+            ticksPerHour,
+            settlementEndMinute,
+          ),
         ),
       );
       battery.currentW -= draw * battery.roundTripEfficiency;
       battery.currentWh = Math.min(
-        battery.peakWh,
+        usableStorageWh(battery, settlementEndMinute),
         battery.currentWh + (draw * battery.roundTripEfficiency) / ticksPerHour,
       );
       const headroom = storageHeadroom.get(battery.id);

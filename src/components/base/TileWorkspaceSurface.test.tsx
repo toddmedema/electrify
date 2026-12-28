@@ -117,24 +117,27 @@ it("closes on Escape while the hidden game menu remains mounted", () => {
   expect(close).toHaveBeenCalledTimes(1);
 });
 
-it("rates a worn dam by what its turbines can still deliver, like its Fleet row", () => {
-  const game = createGame({ scenarioId: 108, seed: 4242 });
-  const dam = game.facilities.find((f) => f.fuel === "Hydro")!;
-  const rated = dam.peakW * facilityOutputFactor(dam, game.date.minute);
-  render(
-    <TileWorkspaceSurface
-      title="Hydro"
-      focusKey="dam"
-      onClose={jest.fn()}
-      operatingFacility={{ facility: dam, minute: game.date.minute }}
-    >
-      Dam controls
-    </TileWorkspaceSurface>,
-  );
+it.each(["Hydro", "Natural Gas"] as const)(
+  "rates a worn %s plant by what it can still deliver, like its Fleet row",
+  (fuel) => {
+    const game = createGame({ scenarioId: 108, seed: 4242 });
+    const plant = game.facilities.find((f) => f.fuel === fuel)!;
+    const rated = plant.peakW * facilityOutputFactor(plant, game.date.minute);
+    render(
+      <TileWorkspaceSurface
+        title={fuel}
+        focusKey="plant"
+        onClose={jest.fn()}
+        operatingFacility={{ facility: plant, minute: game.date.minute }}
+      >
+        Plant controls
+      </TileWorkspaceSurface>,
+    );
 
-  const reading = formatWattsOfPeak(dam.currentW, rated);
-  expect(reading).not.toBe(formatWattsOfPeak(dam.currentW, dam.peakW));
-  expect(screen.getByRole("dialog", { name: "Hydro" })).toHaveTextContent(
-    `${reading} · ${formatPercent(dam.currentW / rated)}`,
-  );
-});
+    const reading = formatWattsOfPeak(plant.currentW, rated);
+    expect(reading).not.toBe(formatWattsOfPeak(plant.currentW, plant.peakW));
+    expect(screen.getByRole("dialog", { name: fuel })).toHaveTextContent(
+      `${reading} · ${formatPercent(plant.currentW / rated)}`,
+    );
+  },
+);

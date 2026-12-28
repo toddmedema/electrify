@@ -50,11 +50,15 @@ describe("major scenario choice balance", () => {
             // neglects expansion. No cash injection, forced state, or artificial price is used.
             scheduledActions:
               scenarioId === 107
-                ? [1, 2].map((facilityId) => ({
-                    month: 37,
-                    type: "toggle" as const,
-                    facilityId,
-                  }))
+                ? [
+                    // Leave enough cash for the winterization decision even on CEO.
+                    { month: 0, type: "rate" as const, dollarsPerkWh: 0.049 },
+                    ...[1, 2].map((facilityId) => ({
+                      month: 37,
+                      type: "toggle" as const,
+                      facilityId,
+                    })),
+                  ]
                 : [],
           });
           [winning, losing].forEach((result) => {
@@ -153,7 +157,7 @@ describe("major scenario choice balance", () => {
           scheduledActions: [
             ...(play.scheduledActions || []),
             {
-              month: difficulty === "CEO" ? 60 : 72,
+              month: difficulty === "CEO" ? 60 : 66,
               type: "build",
               build: {
                 name: "Natural Gas Peaker",

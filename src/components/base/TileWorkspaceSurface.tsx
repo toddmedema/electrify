@@ -1,3 +1,4 @@
+import { usableStorageWh } from "../../helpers/Financials";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { IconButton, Typography } from "@mui/material";
@@ -275,7 +276,10 @@ export default function TileWorkspaceSurface({
               <>
                 {" · "}
                 <span>
-                  {formatWattHoursOfPeak(storage.currentWh, storage.peakWh)}{" "}
+                  {formatWattHoursOfPeak(
+                    storage.currentWh,
+                    usableStorageWh(storage, operatingFacility.minute),
+                  )}{" "}
                   stored
                 </span>
               </>

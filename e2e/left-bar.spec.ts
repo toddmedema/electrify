@@ -629,7 +629,7 @@ test.describe(() => {
         "Lifetime profit",
         "Lifetime cost",
         "Expected capacity factor",
-        "Direct emissions",
+        "Lifetime average direct emissions",
       ]);
       await expect(
         preview.getByText(/Compared with typical buildable generators/),

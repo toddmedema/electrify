@@ -23,6 +23,8 @@ import {
   facilityLifetime,
   facilityMaintenanceCost,
   facilityOutputFactor,
+  usableStorageWh,
+  effectiveHeatRate,
   facilityPermanentlyShutdown,
 } from "../../helpers/Financials";
 import {
@@ -404,6 +406,8 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
       ? Math.max(0, price - currentCash(props.game))
       : 0;
   const ageYears = facilityAgeYears(facility, date.minute);
+  const heatRate = effectiveHeatRate(facility, date.minute);
+  const fuelUseIncreased = heatRate > (facility.btuPerWh ?? 0);
   const outputFactor = facilityOutputFactor(facility, date.minute);
   const equivalentCycles = facilityEquivalentCycles(facility);
   const resilience = props.game
@@ -517,20 +521,21 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               concept="supply"
               value={formatWatts(facility.peakW)}
             />
-            {(!storage || renewalProject) && maxOutputFactor < 1 && (
-              <Stat
-                label="Current max output"
-                // Wear from age remains when no hazard is active, so its help explains that
-                entry={
-                  renewalProject
-                    ? MANUAL_ENTRY.ACCOUNTING_LIFETIME
-                    : hazard
-                      ? MANUAL_ENTRY.WEATHER_DAMAGE
-                      : MANUAL_ENTRY.OUTPUT_DEGRADATION
-                }
-                value={`${formatWatts(facility.peakW * maxOutputFactor)} (${maxOutputPercent})`}
-              />
-            )}
+            {(!storage || outputFactor < 1 || renewalProject) &&
+              maxOutputFactor < 1 && (
+                <Stat
+                  label="Current max output"
+                  // Wear from age remains when no hazard is active, so its help explains that
+                  entry={
+                    renewalProject
+                      ? MANUAL_ENTRY.ACCOUNTING_LIFETIME
+                      : hazard
+                        ? MANUAL_ENTRY.WEATHER_DAMAGE
+                        : MANUAL_ENTRY.OUTPUT_DEGRADATION
+                  }
+                  value={`${formatWatts(facility.peakW * maxOutputFactor)} (${maxOutputPercent})`}
+                />
+              )}
             {renewalProject && (
               <Stat
                 label="Retrofit"
@@ -571,29 +576,46 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 label="Charge"
                 entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
                 concept="storage"
-                value={formatWattHoursOfPeak(storage.currentWh, storage.peakWh)}
+                value={formatWattHoursOfPeak(
+                  storage.currentWh,
+                  usableStorageWh(storage, date.minute),
+                )}
               />
             )}
-            {facility.name === "Battery" && equivalentCycles !== undefined && (
+            {storage?.annualEnergyDegradation &&
+              equivalentCycles !== undefined && (
+                <Stat
+                  label="Lifetime cycles"
+                  entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
+                  value={
+                    <>
+                      {formatCount(equivalentCycles)}
+                      <span className="facilityStatNote">
+                        Capacity falls 1.5% a year, regardless of cycles.
+                      </span>
+                    </>
+                  }
+                />
+              )}
+            {storage?.annualEnergyDegradation && (
               <Stat
-                label="Cycles used"
-                entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
-                value={
-                  <>
-                    {formatCount(equivalentCycles)} / 7.3k
-                    <span className="facilityStatNote">
-                      Rated for 7.3k full cycles to 80% capacity. Continues
-                      operating after that.
-                    </span>
-                  </>
-                }
+                label="Usable capacity"
+                entry={MANUAL_ENTRY.OUTPUT_DEGRADATION}
+                value={formatWattHours(usableStorageWh(storage, date.minute))}
+              />
+            )}
+            {fuelUseIncreased && (
+              <Stat
+                label="Fuel per kWh"
+                entry={MANUAL_ENTRY.OUTPUT_DEGRADATION}
+                value={formatNumber(heatRate * 1000) + " Btu"}
               />
             )}
             {minimumStableOutput !== undefined && (
               <Stat
                 label="Minimum output"
                 entry={MANUAL_ENTRY.RAMP_RATE}
-                value={`${formatPercent(minimumStableOutput)} · ${formatWatts(facility.peakW * minimumStableOutput)}`}
+                value={`${formatPercent(minimumStableOutput)} · ${formatWatts(normalCapacity * minimumStableOutput)}`}
               />
             )}
             {facility.tracksStarts && (
@@ -680,6 +702,10 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                           {formatNumber(ageYears)} years to zero.{" "}
                           {outputFactor < 1 &&
                             `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
+                          {storage?.annualEnergyDegradation &&
+                            `Usable capacity returns to ${formatWattHours(storage.peakWh)}. Stored energy stays the same. `}
+                          {fuelUseIncreased &&
+                            "Fuel use per MWh returns to its original level. "}
                           {isHydro && "Sediment stays in the reservoir. "}
                           {facility.saleRestricted
                             ? "You still can’t sell this facility."

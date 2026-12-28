@@ -80,3 +80,14 @@ it.each(["exportedW", "storageChargeW"] as const)(
     expect(generatorsAboveDemandFloor([coal()], month)).toHaveLength(0);
   },
 );
+
+it("does not flag a worn plant whose current minimum fits the load", () => {
+  const plant = coal({ minuteOperational: 0, annualOutputDegradation: 0.002 });
+  expect(
+    generatorsAboveDemandFloor(
+      [plant],
+      { demandWh: 190e6 * HOURS },
+      40 * 12 * MINUTES_PER_MONTH,
+    ),
+  ).toHaveLength(0);
+});

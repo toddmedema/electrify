@@ -965,10 +965,10 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
 }, 15000);
 
 it.each([
-  ["Solar", /Direct emissions\s*None/],
-  ["Wind", /Direct emissions\s*None/],
-  ["Natural Gas Peaker", /Direct emissions\s*[\d.,]+\s*\w+\/MWh/],
-  ["Biomass", /Direct emissions\s*1,180kg\/MWh/],
+  ["Solar", /direct emissions\s*None/],
+  ["Wind", /direct emissions\s*None/],
+  ["Natural Gas Peaker", /direct emissions\s*[\d.,]+\s*\w+\/MWh/],
+  ["Biomass", /direct emissions\s*1,210kg\/MWh/],
 ])(
   "reports %s direct emissions as a rate, or None when it burns nothing",
   (name, emissions) => {
@@ -1115,7 +1115,7 @@ it("keeps primary generator metrics visible and discloses secondary details", ()
     screen.queryByRole("group", { name: "Generator advantages" }),
   ).not.toBeInTheDocument();
   expect(screen.getByText("Lifetime cost")).toBeVisible();
-  expect(screen.getByText("Direct emissions")).toBeVisible();
+  expect(screen.getByText("Lifetime average direct emissions")).toBeVisible();
 });
 
 it("keeps the active lifetime-cost sort metric visible on collapsed cards", () => {

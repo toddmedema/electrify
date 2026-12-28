@@ -163,7 +163,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         assetId: "scenario-0-coal",
         fuel: "Coal",
-        peakW: 380_000_000,
+        peakW: 390_000_000, // About 381 MW after 12 years of wear.
         initialAgeYears: 12,
       },
       {
@@ -512,7 +512,7 @@ export const SCENARIOS: ScenarioType[] = [
       {
         assetId: "scenario-5-coal",
         fuel: "Coal",
-        peakW: 410000000,
+        peakW: 430000000, // About 413 MW after 20 years of wear.
         initialAgeYears: 20,
       },
       {

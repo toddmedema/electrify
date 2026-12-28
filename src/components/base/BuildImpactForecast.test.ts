@@ -125,8 +125,12 @@ it.each([
 );
 
 it("uses the actual purchased fleet around commissioning without changing the live game", () => {
-  const { game, generator: quote } = fixture();
-  const generator = { ...quote, yearsToBuild: 1.25 };
+  // The purchase re-quotes construction time. Compare the same commissioning
+  // date, since even a few months of wear change the reserve.
+  const { game } = fixture();
+  const generator = GENERATORS(game, 50e6, [], []).find(
+    (g) => g.name === "Natural Gas CC",
+  )!;
   const original = JSON.stringify(game);
   const result = previewFacilityBuild(game, generator);
   const purchased = reducer(

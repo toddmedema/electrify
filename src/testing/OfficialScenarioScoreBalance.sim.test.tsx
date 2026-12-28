@@ -78,7 +78,7 @@ const scorePlays: Readonly<Record<number, Partial<SimOptionsType>>> = {
   113: {
     ...loadSheddingExpert,
     scheduledActions: loadSheddingExpert.scheduledActions?.map((action) =>
-      action.type === "rate" ? { ...action, dollarsPerkWh: 0.08 } : action,
+      action.type === "rate" ? { ...action, dollarsPerkWh: 0.075 } : action,
     ),
   },
   // On CEO the gas peaker arrives after the drought. Build wind before

@@ -35,6 +35,8 @@ function fixture() {
   ): Exclude<FacilityOperatingType, StorageOperatingType> =>
     ({
       ...base,
+      // Synthetic ratings apply to the first dispatch, independent of the inherited fleet.
+      minuteOperational: game.date.minute + TICK_MINUTES,
       id,
       fuel: "Natural Gas",
       peakW,
@@ -52,6 +54,8 @@ function fixture() {
   ): FacilityOperatingType =>
     ({
       ...base,
+      // Synthetic ratings apply to the first dispatch, independent of the inherited fleet.
+      minuteOperational: game.date.minute + TICK_MINUTES,
       id,
       fuel: undefined,
       name: "Battery",

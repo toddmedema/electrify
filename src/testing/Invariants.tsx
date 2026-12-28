@@ -1,3 +1,4 @@
+import { usableStorageWh } from "../helpers/Financials";
 import { reservoirCapacityAt } from "../helpers/Hydro";
 import {
   connectionAgreements,
@@ -564,12 +565,13 @@ export function checkTick(
         );
       } else if (
         f.currentWh < 0 ||
-        f.currentWh > f.peakWh * (1 + RELATIVE_TOLERANCE)
+        f.currentWh >
+          usableStorageWh(f, state.date.minute) * (1 + RELATIVE_TOLERANCE)
       ) {
         collector.add(
           "storage charge stays within 0..peakWh",
           when,
-          `${label} currentWh = ${Math.round(f.currentWh)} vs peakWh ${Math.round(f.peakWh)}`,
+          `${label} currentWh = ${Math.round(f.currentWh)} vs usable Wh ${Math.round(usableStorageWh(f, state.date.minute))}`,
         );
       }
     }

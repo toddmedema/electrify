@@ -280,11 +280,12 @@ describe("LCWH", () => {
       ...generator,
       fuel: "Oil",
       btuPerWh: 10,
+      annualOutputDegradation: 0.002,
     } as GeneratorShoppingType;
     const gas = { ...oil, fuel: "Natural Gas" } as GeneratorShoppingType;
     const oilCarbon = LCWH(oil, date, 0.1, SEED) - LCWH(oil, date, 0, SEED);
     const gasCarbon = LCWH(gas, date, 0.1, SEED) - LCWH(gas, date, 0, SEED);
-    expect(oilCarbon).toBeCloseTo(0.00007414 * 10 * 0.1, 10);
+    expect(oilCarbon).toBeCloseTo(0.00007414 * 10.25182515 * 0.1, 10);
     expect(oilCarbon).toBeGreaterThan(gasCarbon);
   });
 

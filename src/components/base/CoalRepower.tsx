@@ -23,6 +23,7 @@ import {
 } from "../../helpers/Format";
 import {
   estimatedAnnualOperatingCost,
+  facilityOutputFactor,
   facilityLoanMonths,
 } from "../../helpers/Financials";
 import { currentCash } from "../../helpers/GameSelectors";
@@ -75,7 +76,13 @@ export function CoalRepowerReview({
       cashLabel="Cash option"
       upkeepLabel="Maintenance"
       upkeepBeforePerMonth={
-        (estimatedAnnualOperatingCost(facility) * escalation) / 12
+        (estimatedAnnualOperatingCost({
+          ...facility,
+          peakW:
+            facility.peakW * facilityOutputFactor(facility, game.date.minute),
+        }) *
+          escalation) /
+        12
       }
       upkeepPerMonth={estimatedAnnualOperatingCost(target) / 12}
       onClose={onClose}
