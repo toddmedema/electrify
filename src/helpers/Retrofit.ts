@@ -1,3 +1,4 @@
+import { getScenario } from "../data/Scenarios";
 import { storageTechnology } from "../data/FacilityCapacity";
 import {
   FacilityOperatingType,
@@ -37,9 +38,19 @@ const FULL_LIFE_SHARE: Record<FuelNameType, number> = {
   Geothermal: 0.45,
 };
 
-function fullLifeShare(facility: FacilityOperatingType) {
+function fullLifeShare(
+  facility: FacilityOperatingType,
+  game: Pick<GameType, "scenarioId" | "customScenario">,
+) {
   if (isStorage(facility)) {
-    const technology = storageTechnology(facility);
+    // An inherited plant's local label can itself be another catalog name.
+    const inherited =
+      facility.startingAssetId === undefined
+        ? undefined
+        : getScenario(game.scenarioId, game.customScenario)?.facilities.find(
+            (asset) => asset.assetId === facility.startingAssetId,
+          );
+    const technology = inherited?.name ?? storageTechnology(facility);
     if (technology === "Pumped Hydro") return FULL_LIFE_SHARE.Hydro;
     // Form Energy's installed cost includes discounted repowering (NY study, Table B1).
     // Estimate one 65% refit at year 20 discounted at 5%: 0.65 / (1 + 0.65 / 1.05^20).
@@ -83,7 +94,7 @@ export function retrofitCost(
   // Eligibility is immediate. Quote completed service months so a co-op
   // purchase doesn't go stale on every host tick.
   const age = Math.floor(years * 12) / (12 * facility.lifespanYears);
-  const full = fullLifeShare(facility);
+  const full = fullLifeShare(facility, game);
   // Scale the work to years restored. Beyond design life, progressively less
   // hardware is reusable, approaching (but never exceeding) full replacement.
   const share = age <= 1 ? full * age : 1 - (1 - full) / age;

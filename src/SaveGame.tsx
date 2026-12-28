@@ -496,6 +496,12 @@ export function parseSave(
       if (typeof facility !== "object" || facility === null) {
         return true;
       }
+      if (
+        !Number.isFinite(facility.minuteCreated) ||
+        (facility.minuteOperational !== undefined &&
+          !Number.isFinite(facility.minuteOperational))
+      )
+        return true;
       const current = facility as unknown as Record<string, unknown>;
       const inheritedAsset = inheritedFleet?.find(
         (starting) =>
@@ -541,22 +547,23 @@ export function parseSave(
       } else {
         // Inherited wind uses its original vintage. Purchased turbines keep
         // the technology quoted when ordered, including across 2008.
-        if (
-          facility.fuel === "Wind" &&
-          (!Number.isSafeInteger(facility.minuteCreated) ||
-            facility.minuteCreated > saveMinute)
-        )
-          return true;
-        const vintage = Math.min(
-          facility.minuteOperational ?? facility.minuteCreated,
-          facility.minuteCreated,
-        );
-        const expected =
-          facility.fuel === "Wind"
-            ? windAnnualOutputDegradation(
-                getMonthYearFromMinute(vintage, game.startingYear!).year,
-              )
-            : OUTPUT_WEAR[facility.fuel];
+        let expected: number | undefined;
+        if (facility.fuel === "Wind") {
+          if (
+            !Number.isSafeInteger(facility.minuteCreated) ||
+            facility.minuteCreated > saveMinute
+          )
+            return true;
+          const vintage = Math.min(
+            facility.minuteOperational ?? facility.minuteCreated,
+            facility.minuteCreated,
+          );
+          expected = windAnnualOutputDegradation(
+            getMonthYearFromMinute(vintage, game.startingYear!).year,
+          );
+        } else {
+          expected = OUTPUT_WEAR[facility.fuel];
+        }
         if (
           facility.annualOutputDegradation !== expected ||
           facility.annualEnergyDegradation !== undefined
