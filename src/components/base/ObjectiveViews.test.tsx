@@ -315,39 +315,43 @@ it("draws a check only when a visible goal completes within the same run", () =>
   const panel = (run = game) => (
     <ScenarioDetailsContent game={run} scenario={activeScenario(run)!} />
   );
+  // The check svg is aria-hidden, so the test reads its path directly.
+  const marked = (term: HTMLElement) => {
+    // eslint-disable-next-line testing-library/no-node-access
+    return term.querySelector("svg path") !== null;
+  };
   verdict.mockReturnValue([{ ...goal, status: "inProgress" }]);
   const view = render(panel());
   const goals = () => within(screen.getByRole("region", { name: "Goals" }));
-  expect(goals().queryByText("Met")).toBeNull();
   const heading = goals().getAllByRole("term")[0];
+  expect(marked(heading)).toBe(false);
   expect(heading).toHaveAttribute("aria-live", "polite");
   expect(heading).toHaveAttribute("aria-atomic", "true");
   verdict.mockReturnValue([{ ...goal, status: "completed" }]);
   view.rerender(panel());
-  const met = goals().getByText("Met");
   const revenue = () => goals().getAllByRole("term")[0];
   expect(revenue()).toHaveTextContent("Cover operating costs");
   expect(revenue()).toBe(heading);
-  expect(revenue()).toContainElement(met);
+  expect(marked(revenue())).toBe(true);
   expect(within(revenue()).queryByRole("img")).toBeNull();
   expect(revenue()).toHaveClass("goalJustMet");
   expect(goals().getByText(/1885/)).toBeVisible();
-  fireEvent.animationEnd(met);
+  fireEvent.animationEnd(revenue());
   view.rerender(panel());
-  expect(goals().getByText("Met")).toBe(met);
+  expect(marked(revenue())).toBe(true);
   expect(revenue()).not.toHaveClass("goalJustMet");
   view.unmount();
   const { rerender } = render(panel());
-  expect(revenue()).toHaveTextContent("Met");
+  expect(marked(revenue())).toBe(true);
   expect(revenue()).not.toHaveClass("goalJustMet");
   for (const status of ["failed", "unverifiable", "pending"] as const) {
     verdict.mockReturnValue([{ ...goal, status }]);
     rerender(panel());
-    expect(goals().queryByText("Met")).toBeNull();
+    expect(marked(revenue())).toBe(false);
   }
   verdict.mockReturnValue([{ ...goal, status: "completed" }]);
   rerender(panel(createGame({ scenarioId: 117, seed: 611 })));
-  expect(revenue()).toHaveTextContent("Met");
+  expect(marked(revenue())).toBe(true);
   expect(revenue()).not.toHaveClass("goalJustMet");
 });
 
@@ -374,7 +378,9 @@ it("settles the check if reduced motion interrupts the animation", () => {
   media.matches = false;
   media.dispatchEvent(new Event("change"));
   expect(heading).not.toHaveClass("goalJustMet");
-  expect(heading).toHaveTextContent("Met");
+  // The check svg is aria-hidden, so the test reads its path directly.
+  // eslint-disable-next-line testing-library/no-node-access
+  expect(heading.querySelector("svg path")).not.toBeNull();
 });
 
 it("keeps a mod checkpoint verdict separate from the built-in cash requirement", () => {
@@ -407,8 +413,18 @@ it("keeps a mod checkpoint verdict separate from the built-in cash requirement",
   expect(ObjectiveRules.gameObjectiveResults(game)[0].status).toBe("completed");
   render(<ScenarioDetailsContent game={game} scenario={scenario} />);
   const goals = within(screen.getByRole("region", { name: "Goals" }));
-  const term = (label: string) =>
-    goals.getAllByRole("term").find((row) => within(row).queryByText(label));
-  expect(term("Affordable bills")).toHaveTextContent("Met");
-  expect(term("Stay solvent")).not.toHaveTextContent("Met");
+  const term = (label: string) => {
+    const row = goals
+      .getAllByRole("term")
+      .find((row) => within(row).queryByText(label));
+    if (!row) throw new Error(`No goal heading for ${label}`);
+    return row;
+  };
+  // The check svg is aria-hidden, so the test reads its path directly.
+  const marked = (row: HTMLElement) => {
+    // eslint-disable-next-line testing-library/no-node-access
+    return row.querySelector("svg path") !== null;
+  };
+  expect(marked(term("Affordable bills"))).toBe(true);
+  expect(marked(term("Stay solvent"))).toBe(false);
 });

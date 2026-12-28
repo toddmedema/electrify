@@ -1527,9 +1527,10 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         </p>
         <p>
           Lithium batteries lose 1.5% of their remaining energy capacity each
-          year. After 20 years they store about 74% as much energy but can still
-          deliver the same power. A retrofit restores capacity without adding
-          charge. Iron-air batteries and nuclear plants keep their ratings.
+          year, regardless of cycles. After 20 years they store about 74% as
+          much energy but can still deliver the same power. A retrofit restores
+          capacity without adding charge. Iron-air batteries and nuclear plants
+          keep their ratings.
         </p>
         <p>
           A retrofit restores output lost to aging.{" "}

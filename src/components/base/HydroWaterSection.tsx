@@ -70,9 +70,6 @@ export default function HydroWaterSection(props: {
     ).length > 1;
   const fraction =
     capacityWh > 0 ? (facility.reservoirWh || 0) / capacityWh : 0;
-  const remaining = formatForecastPercent(
-    capacityWh / facility.reservoirCapacityWh!,
-  );
   const status =
     capacityWh === 0
       ? {
@@ -110,9 +107,6 @@ export default function HydroWaterSection(props: {
       {heading}
       <Typography variant="body2" className="facilityWaterStatus">
         <strong className={status.tone}>{status.lead}</strong> {status.detail}
-        {capacityWh > 0 &&
-          remaining !== "100%" &&
-          ` Sediment has reduced storage to ${remaining} of design capacity.`}
       </Typography>
       <dl className="facilityStats">
         <Stat
