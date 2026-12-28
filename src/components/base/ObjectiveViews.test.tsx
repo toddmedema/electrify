@@ -1,6 +1,12 @@
 import { modScenario } from "../../mods/ModScenario";
 import { runMonths } from "../../testing/SimulationTestHelpers";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  isInaccessible,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ObjectiveResult } from "../../data/ScenarioObjectives";
 import { objectiveDefinition } from "../../helpers/ScenarioObjectives";
 import * as ObjectiveRules from "../../helpers/ObjectiveRules";
@@ -325,6 +331,7 @@ it("draws a check only when a visible goal completes within the same run", () =>
   const goals = () => within(screen.getByRole("region", { name: "Goals" }));
   const heading = goals().getAllByRole("term")[0];
   expect(marked(heading)).toBe(false);
+  expect(within(heading).queryByText("Completed")).toBeNull();
   expect(heading).toHaveAttribute("aria-live", "polite");
   expect(heading).toHaveAttribute("aria-atomic", "true");
   verdict.mockReturnValue([{ ...goal, status: "completed" }]);
@@ -332,6 +339,9 @@ it("draws a check only when a visible goal completes within the same run", () =>
   const revenue = () => goals().getAllByRole("term")[0];
   expect(revenue()).toHaveTextContent("Cover operating costs");
   expect(revenue()).toBe(heading);
+  const completion = within(heading).getByText("Completed");
+  expect(isInaccessible(completion)).toBe(false);
+  expect(completion).toHaveClass("srOnly");
   expect(marked(revenue())).toBe(true);
   expect(within(revenue()).queryByRole("img")).toBeNull();
   expect(revenue()).toHaveClass("goalJustMet");
@@ -348,6 +358,7 @@ it("draws a check only when a visible goal completes within the same run", () =>
     verdict.mockReturnValue([{ ...goal, status }]);
     rerender(panel());
     expect(marked(revenue())).toBe(false);
+    expect(within(revenue()).queryByText("Completed")).toBeNull();
   }
   verdict.mockReturnValue([{ ...goal, status: "completed" }]);
   rerender(panel(createGame({ scenarioId: 117, seed: 611 })));
