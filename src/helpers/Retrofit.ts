@@ -1,5 +1,8 @@
 import { getScenario } from "../data/Scenarios";
-import { storageTechnology } from "../data/FacilityCapacity";
+import {
+  isStorageTechnology,
+  storageTechnology,
+} from "../data/FacilityCapacity";
 import {
   FacilityOperatingType,
   FuelNameType,
@@ -40,17 +43,10 @@ const FULL_LIFE_SHARE: Record<FuelNameType, number> = {
 
 function fullLifeShare(
   facility: FacilityOperatingType,
-  game: Pick<GameType, "scenarioId" | "customScenario">,
+  inheritedName?: string,
 ) {
   if (isStorage(facility)) {
-    // An inherited plant's local label can itself be another catalog name.
-    const inherited =
-      facility.startingAssetId === undefined
-        ? undefined
-        : getScenario(game.scenarioId, game.customScenario)?.facilities.find(
-            (asset) => asset.assetId === facility.startingAssetId,
-          );
-    const technology = inherited?.name ?? storageTechnology(facility);
+    const technology = inheritedName ?? storageTechnology(facility);
     if (technology === "Pumped Hydro") return FULL_LIFE_SHARE.Hydro;
     // Form Energy's installed cost includes discounted repowering (NY study, Table B1).
     // Estimate one 65% refit at year 20 discounted at 5%: 0.65 / (1 + 0.65 / 1.05^20).
@@ -66,18 +62,56 @@ function fullLifeShare(
   return FULL_LIFE_SHARE[facility.fuel];
 }
 
+type QuoteContext = Pick<
+  GameType,
+  "date" | "startingYear" | "seed" | "scenarioId" | "customScenario"
+> & {
+  multiplayer?: Pick<
+    NonNullable<GameType["multiplayer"]>,
+    "buildingStartingGrid"
+  >;
+};
+
+function inheritedStorage(facility: FacilityOperatingType, game: QuoteContext) {
+  if (!isStorage(facility) || facility.startingAssetId === undefined) return;
+  return getScenario(game.scenarioId, game.customScenario)?.facilities.find(
+    (asset) => asset?.assetId === facility.startingAssetId,
+  );
+}
+
 /** Quote in current dollars, before checking available cash. */
 export function retrofitCost(
   facility: FacilityOperatingType,
-  game: Pick<
-    GameType,
-    "date" | "startingYear" | "seed" | "scenarioId" | "customScenario"
-  > & {
-    multiplayer?: Pick<
-      NonNullable<GameType["multiplayer"]>,
-      "buildingStartingGrid"
-    >;
-  },
+  game: QuoteContext,
+) {
+  // An inherited plant's local label can itself be another catalog name.
+  return quote(facility, game, inheritedStorage(facility, game)?.name);
+}
+
+/** Earlier schema 52 renewals used the display label. Only restore an exact
+ * prior quote for that authored label. Receipts still have to match the debit. */
+export function validPaidRenewalCost(
+  facility: FacilityOperatingType,
+  game: QuoteContext,
+  cost: number,
+): boolean {
+  const asset = inheritedStorage(facility, game);
+  if (quote(facility, game, asset?.name) === cost) return true;
+  return (
+    typeof asset?.label === "string" &&
+    asset.label.length > 0 &&
+    asset.label === facility.name &&
+    isStorageTechnology(asset.name) &&
+    isStorage(facility) &&
+    storageTechnology(facility) !== asset.name &&
+    quote(facility, game) === cost
+  );
+}
+
+function quote(
+  facility: FacilityOperatingType,
+  game: QuoteContext,
+  inheritedName?: string,
 ): number | undefined {
   const minute = game.date.minute;
   if (
@@ -94,7 +128,7 @@ export function retrofitCost(
   // Eligibility is immediate. Quote completed service months so a co-op
   // purchase doesn't go stale on every host tick.
   const age = Math.floor(years * 12) / (12 * facility.lifespanYears);
-  const full = fullLifeShare(facility, game);
+  const full = fullLifeShare(facility, inheritedName);
   // Scale the work to years restored. Beyond design life, progressively less
   // hardware is reusable, approaching (but never exceeding) full replacement.
   const share = age <= 1 ? full * age : 1 - (1 - full) / age;
