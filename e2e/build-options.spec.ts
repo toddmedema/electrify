@@ -285,16 +285,16 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
   const flat = ["none", "none", "none"];
   // Measure the label text independently of the element that wraps it.
   // The button's own box should stay put while the contents move.
-  const readContent = () =>
-    cash.evaluate((button) => {
-      const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
-      const label = document.createRange();
-      label.selectNodeContents(texts.nextNode()!);
-      return [button.querySelector("svg")!, label].map((part) => {
-        const { x, y } = part.getBoundingClientRect();
-        return { x, y };
-      });
+  const measureContent = await cash.evaluateHandle((button) => () => {
+    const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    const label = document.createRange();
+    label.selectNodeContents(texts.nextNode()!);
+    return [button.querySelector("svg")!, label].map((part) => {
+      const { x, y } = part.getBoundingClientRect();
+      return { x, y };
     });
+  });
+  const readContent = () => measureContent.evaluate((measure) => measure());
   const restingEdge = await readEdge();
   const restingContent = await readContent();
   const edgeStep =
@@ -343,15 +343,21 @@ test("construction payment bevel sinks on hold without buying #1129 @minimum-pho
   const motionRestingContent = await readContent();
   await page.mouse.down();
   try {
-    await expect
-      .poll(
-        async () =>
-          (await readContent()).map(({ y }, part) =>
-            Math.round(y - motionRestingContent[part].y),
-          ),
-        { message: "Held icon and label sit 2px lower", timeout: 1500 },
-      )
-      .toEqual([2, 2]);
+    // Sample each animation frame in the page. Resolving Cash over the
+    // protocol on every poll can consume the entire hold on a busy runner.
+    await test.step("Held icon and label sit 2px lower", async () => {
+      const held = await page.waitForFunction(
+        ({ measure, resting }) => {
+          const offsets = measure().map(({ y }, part) =>
+            Math.round(y - resting[part].y),
+          );
+          return offsets.every((offset) => offset === 2) && offsets;
+        },
+        { measure: measureContent, resting: motionRestingContent },
+        { polling: "raf", timeout: 1500 },
+      );
+      expect(await held.jsonValue()).toEqual([2, 2]);
+    });
     expect(await cash.boundingBox()).toEqual(motionRestingBox);
   } finally {
     await page.mouse.move(1, 1);
