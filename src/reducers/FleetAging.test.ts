@@ -1,3 +1,6 @@
+import { runMonths } from "../testing/RunMonths";
+import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
+import { roundTrip } from "../testing/SaveForgery";
 import { buildFacilityHelper } from "../engine/Projects";
 import { completeRenewal, scheduledRenewal } from "../helpers/FacilityRenewal";
 import { parseSave, serializeSave } from "../SaveGame";
@@ -216,4 +219,51 @@ it("rejects missing and malformed creation times on wind turbines", () => {
     saved.game.facilities[0].minuteCreated = value;
     expect(!!parseSave(saved)).toBe(false);
   }
+});
+
+it.each([
+  ["Sun", "minuteCreated"],
+  ["Wind", "minuteOperational"],
+] as const)("rejects malformed %s %s without coercion", (fuel, field) => {
+  const game = createGame({ scenarioId: 108, seed: 44 });
+  const saved = roundTrip(game);
+  const plant = saved.game.facilities.find(
+    (f: FacilityOperatingType) => f.fuel === fuel,
+  );
+  expect(plant.minuteOperational).toBeLessThan(0);
+  expect(parseSave(saved)).not.toBeNull();
+  for (const value of [{ toString: null }, "0", null]) {
+    plant[field] = value;
+    expect(parseSave(saved)).toBeNull();
+  }
+});
+
+it("keeps the pre-2008 wind quote across commissioning vintage changes", () => {
+  const game = createGame({
+    scenarioId: 999,
+    scenario: {
+      ...DEFAULT_CUSTOM_SCENARIO,
+      startingYear: 2007,
+      startingMonth: 12,
+    },
+    seed: 44,
+  });
+  const wind = GENERATORS(game, 1e7, [], []).find((g) => g.fuel === "Wind")!;
+  buildFacilityHelper(game, wind, { financed: false });
+  const saved = roundTrip(game);
+  const plant = saved.game.facilities.find(
+    (f: FacilityOperatingType) => f.fuel === "Wind",
+  );
+  expect(plant.annualOutputDegradation).toBe(0.005);
+  expect(plant.minuteOperational).toBeUndefined();
+  expect(parseSave(saved)).not.toBeNull();
+  plant.minuteOperational = plant.minuteCreated;
+  expect(parseSave(saved)).toBeNull();
+
+  runMonths(game, 6);
+  const commissioned = parseSave(roundTrip(game))?.game.facilities.find(
+    (f) => f.fuel === "Wind",
+  );
+  expect(commissioned?.minuteOperational).toBeGreaterThanOrEqual(years(1));
+  expect(commissioned?.annualOutputDegradation).toBe(0.005);
 });

@@ -1,6 +1,8 @@
+import { replacementValue } from "../helpers/Hazards";
+import { retrofitCost } from "../helpers/Retrofit";
 import { matchScenario } from "../multiplayer/World";
 import { validBrowseState } from "../multiplayer/Browse";
-import { quit, tickState } from "../reducers/Game";
+import reducer, { quit, renewFacility, tickState } from "../reducers/Game";
 import { TICKS_PER_MONTH } from "../Constants";
 import { TextEncoder } from "util";
 import { modIssue, modScenario, modValidationDiagnostics } from "./ModScenario";
@@ -538,3 +540,58 @@ test("Chernobyl mod bases preserve their March recovery contract and determinist
   expect(longest.mod!.rules.durationMonths).toBe(1202);
   expect(validScenarioMod(longest.mod, longest)).toBe(true);
 });
+
+test.each([
+  ["Pumped Hydro", "Battery", 75, 0.3],
+  ["Battery", "Pumped Hydro", 20, 0.65],
+  ["Iron-Air Battery", "Battery", 20, 0.52],
+] as const)(
+  "uses the inherited %s technology for renewal even when labeled %s",
+  (name, label, ageYears, share) => {
+    const scenario = modScenario(
+      {
+        ...fixture(),
+        scenario: {
+          startingYear: 2035,
+          startingFleet: [{ id: "site", name, peakMWh: 100, ageYears }],
+        },
+      },
+      undefined,
+      "Manager",
+    );
+    // A resolved mod can supply a local label in place of the catalog name.
+    scenario.facilities[0].label = label;
+    scenario.mod!.setupDigest = modSetupDigest(scenario);
+    scenario.mod!.runtimeDigest = modRuntimeDigest(scenario.mod!);
+    expect(validScenarioMod(scenario.mod, scenario)).toBe(true);
+    const game = createGame({
+      scenarioId: 999,
+      scenario,
+      seed: 42,
+      difficulty: "Manager",
+    });
+    const plant = game.facilities[0];
+    expect(plant).toMatchObject({
+      name: label,
+      startingAssetId: "site",
+      peakWh: 1e8,
+    });
+    if (name === "Pumped Hydro") expect(plant.peakW).toBe(1e7);
+    if (name === "Battery") expect(plant.annualEnergyDegradation).toBe(0.015);
+    const quotedCost = Math.round(share * replacementValue(plant, game));
+    expect(quotedCost).toBeGreaterThan(0);
+    expect(retrofitCost({ ...plant, name }, game)).toBe(quotedCost);
+    expect(retrofitCost(plant, game)).toBe(quotedCost);
+    expect(retrofitCost({ ...plant, peakW: 1e6 }, game)).toBe(quotedCost);
+    const purchased = reducer(
+      game,
+      renewFacility({ facilityId: plant.id, quotedCost }),
+    );
+    expect(purchased.facilities[0].upgradeInProgress?.cost).toBe(quotedCost);
+    const saved = roundTrip(purchased);
+    expect(parseSave(saved)).not.toBeNull();
+    saved.game.facilities[0].annualEnergyDegradation =
+      name === "Battery" ? undefined : 0.015;
+    expect(parseSave(saved)).toBeNull();
+  },
+);
