@@ -13,7 +13,7 @@ import { DESIGN_MIN_TEMP_BOUNDS_C } from "../data/Hazards";
 import { RepowerContext, validCoalRepowerSchedule } from "./CoalRepower";
 import { maxLoanAmount } from "./Financials";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
-import { retrofitCost } from "./Retrofit";
+import { validPaidRenewalCost } from "./Retrofit";
 
 const MAXIMUM_CONSTRUCTION_KGCO2E: Readonly<Record<string, number>> = {
   constructionKgco2ePerW: 20,
@@ -119,6 +119,7 @@ export function validUpgradeInProgress(
   if (!raw || typeof raw !== "object") return false;
   const upgrade = raw as Record<string, unknown>;
   if (upgrade.upgrade === "renewal") {
+    const { cost } = upgrade;
     const previous =
       (facility.renewal as { minute?: number } | undefined)?.minute ??
       facility.minuteOperational;
@@ -126,8 +127,8 @@ export function validUpgradeInProgress(
       Object.keys(upgrade).every((key) =>
         ["upgrade", "cost", "startsMinute", "completesMinute"].includes(key),
       ) &&
-      nonNegative(upgrade.cost) &&
-      upgrade.cost > 0 &&
+      nonNegative(cost) &&
+      cost > 0 &&
       nonNegative(upgrade.startsMinute) &&
       Number.isSafeInteger(upgrade.startsMinute) &&
       upgrade.completesMinute === upgrade.startsMinute + MINUTES_PER_MONTH &&
@@ -152,14 +153,16 @@ export function validUpgradeInProgress(
         ...facility,
         upgradeInProgress: undefined,
       } as unknown as FacilityOperatingType;
-      return (
-        retrofitCost(source, {
+      return validPaidRenewalCost(
+        source,
+        {
           ...game,
           date: getDateFromMinute(
             upgrade.startsMinute as number,
             game.startingYear,
           ),
-        }) === upgrade.cost
+        },
+        cost,
       );
     } catch {
       return false;

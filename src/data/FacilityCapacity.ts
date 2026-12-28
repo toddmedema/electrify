@@ -80,19 +80,26 @@ export function storagePowerW(name: string, peakWh: number): number {
   }
 }
 
+const STORAGE_TECHNOLOGIES = [
+  "Pumped Hydro",
+  "Iron-Air Battery",
+  "Battery",
+] as const;
+
+export function isStorageTechnology(
+  name: string | undefined,
+): name is (typeof STORAGE_TECHNOLOGIES)[number] {
+  return STORAGE_TECHNOLOGIES.some((technology) => technology === name);
+}
+
 /** Local labels replace catalog names for some inherited sites. */
 export function storageTechnology(facility: {
   name: string;
   peakW: number;
   peakWh: number;
 }) {
-  if (
-    facility.name === "Battery" ||
-    facility.name === "Iron-Air Battery" ||
-    facility.name === "Pumped Hydro"
-  )
-    return facility.name;
-  return (["Pumped Hydro", "Iron-Air Battery", "Battery"] as const).find(
+  if (isStorageTechnology(facility.name)) return facility.name;
+  return STORAGE_TECHNOLOGIES.find(
     (name) => facility.peakW === storagePowerW(name, facility.peakWh),
   );
 }

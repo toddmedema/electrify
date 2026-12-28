@@ -1,3 +1,5 @@
+import { DEFAULT_CUSTOM_SCENARIO } from "../data/Scenarios";
+import { replacementValue } from "./Hazards";
 import { LOCATIONS } from "../Constants";
 import { GENERATORS, STORAGE } from "../data/Facilities";
 import { FACILITY_FUELS } from "../data/FacilityFuels";
@@ -94,5 +96,22 @@ it("recognizes inherited pumped hydro even with a different discharge duration",
   );
   expect(retrofitCost({ ...plant, peakW: plant.peakW * 2 }, game)).toBe(
     retrofitCost(plant, game),
+  );
+});
+
+it("keeps unlinked lithium pricing for a 100-hour battery when a starting site also lacks an ID", () => {
+  const customScenario = {
+    ...DEFAULT_CUSTOM_SCENARIO,
+    facilities: [{ name: "Pumped Hydro", peakWh: 1e8 }],
+  };
+  const custom = { ...game, scenarioId: customScenario.id, customScenario };
+  const battery = operating(
+    STORAGE(game, 1e8).find((f) => f.name === "Battery")!,
+    1,
+  );
+  battery.peakW = 1e6;
+  expect(battery.annualEnergyDegradation).toBe(0.015);
+  expect(retrofitCost(battery, custom)).toBe(
+    Math.round(0.65 * replacementValue(battery, custom)),
   );
 });
