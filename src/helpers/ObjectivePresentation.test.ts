@@ -9,6 +9,7 @@ import {
   objectiveWindowText,
   objectiveDefinitionText,
   objectiveGoalGroups,
+  objectiveHeadingText,
 } from "./ObjectivePresentation";
 
 const localShare: CompiledRuleObjective = {
@@ -284,4 +285,22 @@ it("keeps lone retirement goals and optional obligations distinct", () => {
   );
   expect(mixed).toHaveLength(2);
   expect(mixed.map((goal) => goal.required)).toEqual([true, false]);
+});
+
+it("shortens First Light's revenue goal without renaming an authored one", () => {
+  const goal: CompiledRuleObjective = {
+    id: "first-profitable-year",
+    label: "Cover operating costs with electricity revenue",
+    required: true,
+    checkpoint: true,
+    metric: "financialCoverage",
+    basis: "revenue",
+    minCoverage: 1,
+    fromMonth: 48,
+    throughMonth: 48,
+  };
+  expect(objectiveHeadingText(goal)).toBe("Cover operating costs");
+  expect(objectiveHeadingText({ ...goal, label: "Keep the lamps paid" })).toBe(
+    "Keep the lamps paid",
+  );
 });
