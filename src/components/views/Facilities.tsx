@@ -57,8 +57,8 @@ import {
 } from "../../Types";
 import { AWAITING_TILE_CONNECTION } from "../../helpers/TerritoryConnections";
 import {
-  facilityOutputFactor,
   facilityPermanentlyShutdown,
+  facilityRatedW,
 } from "../../helpers/Financials";
 import { storyOutputMultiplier } from "../../helpers/Story";
 import {
@@ -334,10 +334,7 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     ? (constructionFraction(facility) ?? 0)
     : upgradeWork?.progress;
   const builtFraction = progress ?? 1;
-  const turbinePeakW =
-    fuel === "Hydro"
-      ? facility.peakW * facilityOutputFactor(facility, game.date.minute)
-      : facility.peakW;
+  const turbinePeakW = facilityRatedW(facility, game.date.minute);
   const unit = getWattUnit(turbinePeakW);
   // Show the worn turbine rating before applying any temporary event limit.
   const outputReading =

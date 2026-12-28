@@ -2,6 +2,9 @@ import * as React from "react";
 import { Button } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import TileWorkspaceSurface from "./TileWorkspaceSurface";
+import { facilityOutputFactor } from "../../helpers/Financials";
+import { formatPercent, formatWattsOfPeak } from "../../helpers/Format";
+import { createGame } from "../../testing/Simulator";
 
 afterEach(() => {
   document.documentElement.removeAttribute("data-controller-input");
@@ -112,4 +115,26 @@ it("closes on Escape while the hidden game menu remains mounted", () => {
     }),
   ).toBe(false);
   expect(close).toHaveBeenCalledTimes(1);
+});
+
+it("rates a worn dam by what its turbines can still deliver, like its Fleet row", () => {
+  const game = createGame({ scenarioId: 108, seed: 4242 });
+  const dam = game.facilities.find((f) => f.fuel === "Hydro")!;
+  const rated = dam.peakW * facilityOutputFactor(dam, game.date.minute);
+  render(
+    <TileWorkspaceSurface
+      title="Hydro"
+      focusKey="dam"
+      onClose={jest.fn()}
+      operatingFacility={{ facility: dam, minute: game.date.minute }}
+    >
+      Dam controls
+    </TileWorkspaceSurface>,
+  );
+
+  const reading = formatWattsOfPeak(dam.currentW, rated);
+  expect(reading).not.toBe(formatWattsOfPeak(dam.currentW, dam.peakW));
+  expect(screen.getByRole("dialog", { name: "Hydro" })).toHaveTextContent(
+    `${reading} · ${formatPercent(dam.currentW / rated)}`,
+  );
 });

@@ -515,6 +515,16 @@ export function facilityOutputFactor(
   );
 }
 
+/** Output readings rate a conventional dam at what its worn turbines can still deliver. */
+export function facilityRatedW(
+  g: FacilityOperatingType,
+  currentMinute: number,
+): number {
+  return g.fuel === "Hydro"
+    ? g.peakW * facilityOutputFactor(g, currentMinute)
+    : g.peakW;
+}
+
 /**
  * Storage lifetimeWh already counts discharge only, which is the industry convention for an
  * equivalent full cycle. Deriving the counter avoids a second running total that could drift out
