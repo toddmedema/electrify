@@ -480,6 +480,43 @@ test.describe("map tools", () => {
     expect(await indicator.evaluate((el) => el.getAnimations().length)).toBe(0);
   });
 
+  test("Build rises from below where it is a bottom sheet", async ({
+    page,
+  }, info) => {
+    test.skip(!!info.project.use.hasTouch, "Needs a narrow mouse window");
+    // Wider than the compact breakpoint, while Build is still a bottom sheet.
+    await page.setViewportSize({ width: 720, height: 800 });
+    const trigger = page.locator("#buildNav");
+    await trigger.waitFor();
+    // Read the start in the same task as the class change, before it can finish.
+    const from = await trigger.evaluate(
+      (button) =>
+        new Promise<string>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const slide = document
+              .querySelector("#tool-BUILD_GENERATORS")
+              ?.getAnimations()
+              .find(
+                (motion) =>
+                  motion instanceof CSSTransition &&
+                  motion.transitionProperty === "translate",
+              );
+            if (!slide) return;
+            observer.disconnect();
+            const [first] = (slide.effect as KeyframeEffect).getKeyframes();
+            resolve(String(first.translate));
+          });
+          observer.observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributeFilter: ["class"],
+          });
+          (button as HTMLElement).click();
+        }),
+    );
+    expect(from).toBe("0px 24px");
+  });
+
   test("only opening Build slides its rail", async ({ page }, info) => {
     test.skip(!!info.project.use.hasTouch, "The rail needs a desktop window");
     // Count each new rail's transitions in the task that inserts it.

@@ -538,6 +538,14 @@ html:has(
     > .gameToolPanel[data-entry-edge] {
     @include tool-motion;
   }
+
+  // Build is still a bottom sheet just past the compact breakpoint, so it rises.
+  @media (max-width: 740px) {
+    .mapPanelSlide-enter:not([data-sheet], .mapPanelSlide-enter-active)
+      > .tileWorkspaceSurface[data-entry-edge]:not([data-resizable]) {
+      translate: 0 24px;
+    }
+  }
 }
 
 // A compact map keeps its outgoing tool painted for one short, noninteractive slide.
