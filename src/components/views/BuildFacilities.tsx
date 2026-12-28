@@ -81,9 +81,20 @@ function BuildFacilities({
       <header className="constructionHeader">
         {!introductoryChoices && (
           <Tabs
+            key={visibleCategories.length}
             className="constructionTabs"
             value={active}
             variant="fullWidth"
+            // Equal tabs let the indicator follow resize without animating measured pixels.
+            slotProps={{
+              indicator: {
+                style: {
+                  left: 0,
+                  width: `${100 / visibleCategories.length}%`,
+                  transform: `translateX(${visibleCategories.findIndex(([name]) => name === active) * 100}%)`,
+                },
+              },
+            }}
             aria-label="Build categories"
             onChange={(_event, value) => changeCategory(value)}
           >

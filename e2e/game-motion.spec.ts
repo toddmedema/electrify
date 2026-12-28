@@ -322,3 +322,235 @@ test("exchange direction stays readable on narrow screens and with reduced motio
     "none",
   );
 });
+
+test.describe("map tools", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.addInitScript(() => {
+      localStorage.setItem("audioEnabled", "false");
+      Math.random = () => 0.25;
+    });
+    await page.goto("/?scenario=108");
+    await page.getByRole("button", { name: "Start game", exact: true }).click();
+  });
+
+  test("tool entry moves only the opening panel", async ({ page }, info) => {
+    const phone = !!info.project.use.hasTouch;
+    const trigger = page.locator("#agreementsNav");
+    await trigger.waitFor();
+    // Sample the actual entry before a slow frame can finish the animation.
+    const samples = await trigger.evaluate(async (button) => {
+      const panel = "#tool-AGREEMENTS";
+      (button as HTMLElement).click();
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      const tool = document.querySelector(panel)!;
+      // React can commit the start and active classes in separate frames.
+      while (
+        tool.parentElement?.matches(
+          ".mapPanelSlide-enter:not(.mapPanelSlide-enter-active)",
+        )
+      )
+        await new Promise(requestAnimationFrame);
+      const motions = [
+        ...tool.getAnimations(),
+        ...tool.parentElement!.getAnimations(),
+      ];
+      const bounds = () => {
+        const { x, y } = tool.getBoundingClientRect();
+        return {
+          x,
+          y,
+          opacity:
+            Number(getComputedStyle(tool).opacity) *
+            Number(getComputedStyle(tool.parentElement!).opacity),
+        };
+      };
+      const frames = [0, 40, 80, 160].map((time) => {
+        for (const motion of motions) {
+          motion.pause();
+          motion.currentTime = time;
+        }
+        return bounds();
+      });
+      for (const motion of motions) motion.finish();
+      const final = bounds();
+      // Close and reopen within the entry timeout, before a sheet can unmount.
+      (button as HTMLElement).click();
+      await Promise.resolve();
+      const inactive = !tool.isConnected || !!tool.closest("[inert]");
+      (button as HTMLElement).click();
+      return {
+        frames,
+        final,
+        inactive,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    const [start, early, mid, end] = samples.frames;
+    const axis = phone ? "y" : "x";
+    expect(start[axis] - end[axis]).toBeCloseTo(24, 0);
+    expect(mid[axis]).toBeGreaterThan(end[axis]);
+    expect(mid[axis]).toBeLessThan(early[axis]);
+    expect(early.opacity).toBeGreaterThan(0);
+    expect(early.opacity).toBeLessThan(1);
+    expect(mid.opacity).toBe(1);
+    expect(end).toEqual(samples.final);
+    expect(samples.overflow).toBeLessThanOrEqual(0);
+    expect(samples.inactive).toBe(true);
+    const title = page.locator("#tool-AGREEMENTS .gameToolTitle");
+    await expect(title).toHaveCount(1);
+    await expect(title).toBeFocused();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await trigger.click();
+    await expect(page.locator("#tool-AGREEMENTS")).toHaveCount(0);
+    await trigger.click();
+    await expect(title).toBeFocused();
+    expect(
+      await title.evaluate((el) => {
+        const panel = el.closest(".gameToolPanel")!;
+        return (
+          panel.getAnimations().length +
+          panel.parentElement!.getAnimations().length
+        );
+      }),
+    ).toBe(0);
+  });
+
+  test("Build underline follows selection without delaying content", async ({
+    page,
+  }) => {
+    await page.locator("#buildNav").click();
+    const tabs = page.locator(".constructionTabs");
+    await tabs.waitFor();
+    const storage = tabs.getByRole("tab", { name: "Storage" });
+    const indicator = tabs.locator(".MuiTabs-indicator");
+    await expect(indicator).toHaveCSS("height", "3px");
+    await tabs.getByRole("tab", { name: "Generators" }).press("ArrowRight");
+    await expect(storage).toBeFocused();
+    await storage.press("Enter");
+    await expect(storage).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel", { name: "Storage" })).toBeVisible();
+    const aligned = () =>
+      indicator.evaluate((el) => {
+        const tab = el
+          .closest(".constructionTabs")!
+          .querySelector("[aria-selected=true]")!
+          .getBoundingClientRect();
+        const line = el.getBoundingClientRect();
+        return (
+          Math.abs(tab.left - line.left) + Math.abs(tab.right - line.right)
+        );
+      });
+    await expect.poll(aligned).toBeLessThan(2);
+    // Reverse a live transition halfway through. The catalogue switches first.
+    const glide = await indicator.evaluate(async (line) => {
+      const root = line.closest(".constructionTabs")!;
+      const [generators, storage] =
+        root.querySelectorAll<HTMLElement>('[role="tab"]');
+      const start = line.getBoundingClientRect().left;
+      generators.click();
+      await Promise.resolve();
+      const [motion] = line.getAnimations();
+      motion.pause();
+      motion.currentTime = 80;
+      const middle = line.getBoundingClientRect().left;
+      const selected = generators.getAttribute("aria-selected");
+      storage.click();
+      await Promise.resolve();
+      return {
+        start,
+        middle,
+        selected,
+        redirected: line.getBoundingClientRect().left,
+        target: generators.getBoundingClientRect().left,
+        duration: motion.effect!.getTiming().duration,
+      };
+    });
+    expect(glide.duration).toBe(160);
+    expect(glide.selected).toBe("true");
+    expect(glide.middle).toBeGreaterThan(glide.target);
+    expect(glide.middle).toBeLessThan(glide.start);
+    expect(glide.redirected).toBeCloseTo(glide.middle, 0);
+    await expect.poll(aligned).toBeLessThan(2);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await tabs.getByRole("tab", { name: "Generators" }).click();
+    expect(await aligned()).toBeLessThan(2);
+    expect(await indicator.evaluate((el) => el.getAnimations().length)).toBe(0);
+  });
+
+  test("Build rises from below where it is a bottom sheet", async ({
+    page,
+  }, info) => {
+    test.skip(!!info.project.use.hasTouch, "Needs a narrow mouse window");
+    // Wider than the compact breakpoint, while Build is still a bottom sheet.
+    await page.setViewportSize({ width: 720, height: 800 });
+    const trigger = page.locator("#buildNav");
+    await trigger.waitFor();
+    // Read the start in the same task as the class change, before it can finish.
+    const from = await trigger.evaluate(
+      (button) =>
+        new Promise<string>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const slide = document
+              .querySelector("#tool-BUILD_GENERATORS")
+              ?.getAnimations()
+              .find(
+                (motion) =>
+                  motion instanceof CSSTransition &&
+                  motion.transitionProperty === "translate",
+              );
+            if (!slide) return;
+            observer.disconnect();
+            const [first] = (slide.effect as KeyframeEffect).getKeyframes();
+            resolve(String(first.translate));
+          });
+          observer.observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributeFilter: ["class"],
+          });
+          (button as HTMLElement).click();
+        }),
+    );
+    expect(from).toBe("0px 24px");
+  });
+
+  test("only opening Build slides its rail", async ({ page }, info) => {
+    test.skip(!!info.project.use.hasTouch, "The rail needs a desktop window");
+    // Count each new rail's transitions in the task that inserts it.
+    const watchRails = () => {
+      const runs: number[] = [];
+      const seen = new WeakSet<Element>();
+      Object.assign(window, { railRuns: runs });
+      new MutationObserver(() => {
+        const rail = document.querySelector(".desktopBuildRail");
+        if (!rail || seen.has(rail)) return;
+        seen.add(rail);
+        runs.push(rail.getAnimations().length);
+      }).observe(document, { subtree: true, childList: true });
+    };
+    const runs = () =>
+      page.evaluate(
+        () => (window as unknown as { railRuns: number[] }).railRuns,
+      );
+    const rail = page.locator(".desktopBuildRail");
+    await page.locator("#buildNav").waitFor();
+    await page.evaluate(watchRails);
+    await page.locator("#buildNav").click();
+    await page.getByRole("button", { name: "Pin Build" }).click();
+    await expect.poll(runs).toEqual([2]);
+    // Widening the window brings the pinned rail back where it was.
+    await page.setViewportSize({ width: 800, height: 800 });
+    await expect(rail).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(runs).toEqual([2, 0]);
+    // So does starting the game again with the rail still pinned.
+    await page.addInitScript(watchRails);
+    await page.goto("/?scenario=108");
+    await page.getByRole("button", { name: "Start game", exact: true }).click();
+    await expect(rail).toBeVisible();
+    expect(await runs()).toEqual([0]);
+  });
+});

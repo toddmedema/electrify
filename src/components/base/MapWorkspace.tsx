@@ -624,7 +624,10 @@ export default function MapWorkspace({
                         if (stackingIndex < 0) return null;
                         const closePanel = () => close(tool.id);
                         return (
-                          <MapPanelSlide key={tool.id}>
+                          <MapPanelSlide
+                            key={tool.id}
+                            pinned={stack.pinned.includes(tool.id)}
+                          >
                             <MapPanelWindow
                               tool={tool.id}
                               label={tool.label}

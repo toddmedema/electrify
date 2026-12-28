@@ -600,7 +600,12 @@ test(
     t.after(() => leases.forEach((lease) => lease.release()));
     for (let i = 0; i < 3; i++)
       leases.push(await acquireLease("heavy", { root: locks, slots: 3 }));
-    write("index.js", "export default 2");
+    // Exercise rebuild admission independently of filesystem notification timing.
+    const response = await fetch(
+      `http://127.0.0.1:${port}/webpack-dev-server/invalidate`,
+    );
+    assert.equal(response.status, 200);
+    await response.text();
     await waitFor(() => stderr.includes("Preview compilation queued"));
     fs.rmSync(path.join(root, "node_modules/.package-lock.json"));
     leases[0].release();
