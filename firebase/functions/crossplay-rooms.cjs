@@ -1,4 +1,5 @@
 const { createHmac, randomUUID } = require("node:crypto");
+const { activeSignalPair } = require("./coop-signaling.cjs");
 const { CrossplayError, requireValue } = require("./crossplay-errors.cjs");
 const { hash, keys, randomSecret, text } = require("./crossplay-identity.cjs");
 
@@ -76,6 +77,20 @@ function acceptPresenceSeq(member, seq) {
   return true;
 }
 
+// Only a completed, current pair can suppress a signal read. Never disclose
+// other guests' connections, credentials or descriptions in a room response.
+function settledRelays(room, self, now) {
+  const relays = {};
+  for (const peer of room.members) {
+    if (!peer.active || peer.id === self.id ||
+        (self.id !== room.hostId && peer.id !== room.hostId)) continue;
+    const pair = room.signals?.[self.id === room.hostId ? peer.id : self.id];
+    relays[peer.id] = pair?.offer && pair.answer && !pair.successor &&
+      activeSignalPair(room,self.id,peer.id,pair.generation,now) ? pair.generation : "";
+  }
+  return relays;
+}
+
 function forgetPair(room, seatId) {
   if (room.hostId === seatId) room.signals = {};
   else if (room.signals) delete room.signals[seatId];
@@ -85,7 +100,7 @@ function invalidInvite(condition) {
   requireValue(condition, 404, "invalid_invite");
 }
 
-function createRooms({ store, inviteKey, extensions = {} }) {
+function createRooms({ store, inviteKey, extensions = {}, renewed }) {
   async function loadRoom(id) {
     const result = await store.getRoom(id);
     if (!result.room || result.room.expiresAt <= result.now) return null;
@@ -173,9 +188,9 @@ function createRooms({ store, inviteKey, extensions = {} }) {
       return secret;
   }
 
-  async function edit(id, actor, initialGuard, mutate) {
+  async function edit(id, actor, initialGuard, mutate, initial) {
     for (let attempt = 0; attempt < 4; attempt++) {
-      const loaded = await loadRoom(id);
+      const loaded = attempt === 0 && initial ? initial : await loadRoom(id);
       requireValue(loaded, 404, "room_unavailable");
       const { room, now, snapshot } = loaded;
       const projected = await project(room, now);
@@ -225,7 +240,10 @@ function createRooms({ store, inviteKey, extensions = {} }) {
     const loaded = await loadRoom(id);
     requireValue(loaded, 404, "room_unavailable");
     const { now } = loaded;
-    const room = await project(loaded.room, now);
+    return roomReply(id, actor, await project(loaded.room, now), now);
+  }
+
+  function roomReply(id,actor,room,now) {
     const self = accountSeat(room, actor.account);
     invalidInvite(self);
     requireValue(self.binding === actor.binding, 409, "seat_reclaim_required");
@@ -267,6 +285,7 @@ function createRooms({ store, inviteKey, extensions = {} }) {
         presence: self.presence,
         hostBinding: host?.binding,
         hostLeaseOpen,
+        ...(self.active && hostLeaseOpen && room.locked && {settledRelays:settledRelays(room,self,now)}),
         leaseRemainingMs:
           self.active && hostLeaseOpen ? room.leaseUntil - now : 0,
         head: room.head,
@@ -404,14 +423,13 @@ function createRooms({ store, inviteKey, extensions = {} }) {
         loaded.now - self.seenAt >= HEARTBEAT_MS &&
         loaded.room.leaseUntil > loaded.now
       ) {
-        let replaceInvite = false;
+        let renewal;
         try {
-          replaceInvite =
-            (await edit(
+          renewal = await edit(
               id,
               actor,
               renew ? "host" : "active",
-              async (room, seat, now) => {
+              async (room, seat, now, projected) => {
                 if (
                   now - seat.seenAt < HEARTBEAT_MS ||
                   seat.away ||
@@ -436,13 +454,19 @@ function createRooms({ store, inviteKey, extensions = {} }) {
                   );
                 }
                 present.seenAt = now;
-                return { room, value: roll };
+                // Use this projection only after the version-guarded commit
+                // succeeds. On contention edit() retries with a new snapshot.
+                const members = projected.members.map(entry => entry.id === present.id ? present : entry);
+                return {room,value:{roll,now,room:{...room,members},renewedMs:renew ? now-seat.seenAt : 0}};
               },
-            )) === true;
+              loaded,
+            );
         } catch (error) {
           if (error.code !== "authority_changed") throw error;
         }
-        if (replaceInvite) {
+        if (renewal?.renewedMs > 0) renewed?.(renewal.renewedMs,renewal.room.members.filter(member=>member.active).length);
+        if (renewal && !renewal.roll) return roomReply(id,actor,renewal.room,renewal.now);
+        if (renewal?.roll) {
           // The lease is already committed. A failed code reservation must not
           // roll that write back or fail the host's presence update.
           await edit(id, actor, "host", async (room, _seat, now) => {
@@ -457,9 +481,10 @@ function createRooms({ store, inviteKey, extensions = {} }) {
               throw error;
           });
         }
+        return response(id,actor);
       }
     }
-    return response(id, actor);
+    return roomReply(id,actor,await project(loaded.room,loaded.now),loaded.now);
   }
 
   async function reconnect(id, actor, body) {

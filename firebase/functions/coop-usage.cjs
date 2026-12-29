@@ -1,0 +1,77 @@
+// USD list prices before free tiers. See docs/crossplay.md for scope and assumptions.
+const TARGET_USD = 0.05;
+function estimateUsd({reads,writes,requests,busyMs}) {
+  return reads * 0.06 / 100_000 + writes * 0.18 / 100_000 +
+    requests * 0.40 / 1_000_000 + busyMs / 1000 * (0.000024 + 0.5 * 0.0000025);
+}
+
+function empty() {
+  return {requests:0,roomPolls:0,signalPolls:0,turnRequests:0,saves:0,rejected:0,
+    reads:0,writes:0,busyMs:0,roomMs:0,playerMs:0};
+}
+
+// Count logical operations, including retries through edit(). The SDK can
+// retry transactions internally, so these counters are estimates, not invoices.
+function createUsage(store, emit, clock) {
+  let totals=empty();
+  let since=clock();
+  let running=0;
+  let started;
+  const measured={...store};
+  const costs={
+    account:()=>[1,0], accounts:ids=>[ids.length,0], getRoom:()=>[1,0],
+    consume:quotas=>[quotas.length,quotas.length],
+    writeRoom:(_snapshot,room,actor,guard)=>[
+      // Runtime switch, actor and (when distinct) host checked in rules.
+      guard.seatId===room.hostId ? 2:3,1],
+    reserveRoom:()=>[1,1], releaseRoom:()=>[1,1], reserveInviteCode:()=>[1,1],
+    findInvite:()=>[2,0], issue:()=>[1,1], revoke:()=>[1,1], consumeTicket:()=>[0,1],
+  };
+  for(const [key,cost] of Object.entries(costs)){
+    if (!store[key]) continue;
+    measured[key]=(...args)=>{
+      const [reads,writes]=cost(...args);
+      totals.reads+=reads;
+      totals.writes+=writes;
+      return store[key](...args);
+    };
+  }
+  return {
+    store:measured,
+    renewed(ms,players){
+      totals.roomMs+=ms;
+      totals.playerMs+=ms*players;
+    },
+    begin(operation){
+      if(!running++) started=clock();
+      totals.requests++;
+      if(operation==="room/state") totals.roomPolls++;
+      if(operation==="signal/read") totals.signalPolls++;
+      if(operation==="signal/turn") totals.turnRequests++;
+      if(operation==="save/publish") totals.saves++;
+    },
+    runtimeRead(){totals.reads++;},
+    end(status){
+      const now=clock();
+      if(status===429) totals.rejected++;
+      // Concurrent requests share an instance's billed time. Split ongoing
+      // busy periods across reporting windows without counting overlaps.
+      if(!--running || now-since>=60_000) {
+        totals.busyMs+=Math.ceil(Math.max(0,now-started)/100)*100;
+        started=now;
+      }
+      if(now-since<60_000)return;
+      const batch=totals;
+      totals=empty();
+      const windowMs=now-since;
+      since=now;
+      try {
+        emit({metric:"coopUsageV1",windowMs,...batch,estimatedUsd:estimateUsd(batch)});
+      }catch {
+        // A logging failure must not interrupt play.
+      }
+    }
+  };
+}
+
+module.exports={createUsage,estimateUsd,TARGET_USD};

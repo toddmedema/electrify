@@ -22,6 +22,7 @@ interface RoomAuthority {
   presence?: string;
   hostBinding: string;
   leaseRemainingMs: number;
+  settledRelays?: Record<string,string>;
   hostLeaseOpen?: boolean;
   requiredIds: string[];
   locked: boolean;
@@ -41,6 +42,7 @@ interface RoomReply {
 const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
 const INTERRUPTED = "Connection to the multiplayer service was interrupted.";
 const POLL_MS = 1_500;
+const MATCH_POLL_MS = 5_500;
 const MAX_AUTHORITY_MS = 4_000;
 const INITIAL_LOBBY: LobbyState = {
   available: true,
@@ -159,11 +161,17 @@ export function onlineSessionServices(
     if (lobby.lobbyId) publish({ ...lobby, connected: [], error });
   }
 
-  function schedule(delay = POLL_MS) {
+  function schedule(delay?:number) {
     clearTimeout(timer);
     if (!active || suspended || !roomId || lobby.idleExpired) return;
+    // A guest may have only part of the host lease left. Leave time for
+    // renewal and keep the faster lobby cadence after any failed poll.
+    const live = liveAuthority();
+    const interval = lobby.campaignLocked && live ?
+      Math.min(MATCH_POLL_MS, Math.max(250, live.wallDeadline-Date.now()-POLL_MS)) : POLL_MS;
     timer = setTimeout(() => {
-      if (actions) return schedule();
+      if (actions) return schedule(POLL_MS);
+      let retry = false;
       const before = version;
       const sequence = lastRequest + 1;
       void roomRequest("state", {
@@ -175,6 +183,7 @@ export function onlineSessionServices(
         }),
       })
         .catch((error: unknown) => {
+          retry = true;
           if (
             before !== version ||
             sequence < applied ||
@@ -202,8 +211,8 @@ export function onlineSessionServices(
             );
           }
         })
-        .finally(() => schedule());
-    }, delay);
+        .finally(() => schedule(retry ? POLL_MS : undefined));
+    }, delay ?? interval);
   }
 
   async function roomRequest(
@@ -340,6 +349,7 @@ export function onlineSessionServices(
             epoch: grant.epoch,
             binding: grant.binding,
             leaseRemainingMs: remaining,
+            settledRelays: grant.settledRelays,
           },
           monotonic,
         );

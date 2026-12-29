@@ -1511,6 +1511,13 @@ export class MultiplayerSession {
   /** Selecting a campaign opens its invitation lobby before starting any saved grids. */
   async prepareResume(id: string, name: string) {
     if (this.onlineCampaigns) {
+      // Loading a save from setup replaces the temporary invitation room.
+      const { lobby } = this.state;
+      if (this.isHost() && lobby.lobbyId && lobby.lobbyId !== id && !lobby.campaignLocked && !this.worker) {
+        const lifecycle=this.lifecycle;
+        await this.request({kind:"leave"});
+        if (lifecycle!==this.lifecycle) return;
+      }
       await this.reconnect(id);
       if (
         this.isHost() &&

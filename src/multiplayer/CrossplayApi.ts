@@ -16,6 +16,8 @@ const FAILURES: Record<string, string> = {
   invalid_invite: "This invitation is no longer available.",
   version_mismatch:
     "You and the host are using different versions of Electrify.",
+  host_room_active: "You’re already hosting a game. Leave that game before hosting another.",
+  room_capacity: "All multiplayer rooms are in use. Try again in a few minutes.",
   room_full: "This game is full.",
   room_unavailable: "This multiplayer room is no longer available.",
   roster_unavailable:
