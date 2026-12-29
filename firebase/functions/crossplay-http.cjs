@@ -43,6 +43,7 @@ function createCrossplay({
   healthy = async () => true,
   audit = () => undefined,
   usage,
+  permitted,
   clock = Date.now,
 }) {
   requireValue(quotaKey?.length >= 24, 503, "unavailable");
@@ -53,6 +54,7 @@ function createCrossplay({
     store,
     inviteKey: quotaKey,
     renewed: meter?.renewed,
+    permitted,
     extensions,
   });
 

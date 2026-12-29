@@ -91,6 +91,7 @@ function registerCrossplay(adminApp) {
         save: transfer,
         transfer,
       },
+      permitted: signaling.permitted,
       usage: (event) => logger.info("Co-op usage", event),
       audit: (event) => logger.info("Co-op control request", event),
     });

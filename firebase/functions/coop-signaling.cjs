@@ -562,7 +562,7 @@ function createTurnSignaling({
     if (failures) throw new Error("TURN grant cleanup needs retry");
   }
 
-  return { handle, reap, configured };
+  return { handle, reap, configured, permitted };
 }
 
 module.exports = { activeSignalPair, createTurnSignaling };

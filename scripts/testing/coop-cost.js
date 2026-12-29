@@ -1,13 +1,15 @@
 const { TARGET_USD } = require("../../firebase/functions/coop-usage.cjs");
 
-function costReport(rows, additionalUsd = 0) {
+function costReport(rows, additionalUsd) {
+  const httpOnly = additionalUsd === "--http-only";
+  if (httpOnly) additionalUsd = 0;
   if (
     !Array.isArray(rows) ||
     !Number.isFinite(additionalUsd) ||
     additionalUsd < 0
   )
     throw new Error(
-      "Expected an array of usage logs and a nonnegative additional cost.",
+      "Supply usage logs and either --http-only or a nonnegative additional USD amount.",
     );
   const totals = {
     roomMs: 0,
@@ -38,6 +40,9 @@ function costReport(rows, additionalUsd = 0) {
     (totals.estimatedUsd + additionalUsd) / roomHours;
   return {
     ...totals,
+    scope: httpOnly
+      ? "HTTP service estimate only"
+      : "HTTP service estimate plus supplied costs",
     roomHours,
     averagePlayers: totals.playerMs / totals.roomMs,
     additionalUsd,
@@ -49,7 +54,11 @@ function costReport(rows, additionalUsd = 0) {
 
 if (require.main === module) {
   const data = require("node:fs").readFileSync(0, "utf8");
-  const report = costReport(JSON.parse(data), Number(process.argv[2] ?? 0));
+  const extra = process.argv[2];
+  const report = costReport(
+    JSON.parse(data),
+    extra === "--http-only" ? extra : Number(extra),
+  );
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
   if (report.overBudget) process.exitCode = 1;
 }

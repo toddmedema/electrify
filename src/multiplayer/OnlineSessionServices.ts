@@ -576,6 +576,12 @@ export function onlineSessionServices(
           {
             roomId,
             ...body,
+            ...(input.kind === "reconnect" &&
+              input.roomId &&
+              roomId &&
+              input.roomId !== roomId &&
+              lobby.hostId === lobby.selfId &&
+              !lobby.campaignLocked && { replaceLobby: roomId }),
             ...(kind === "reconnect" && {
               rules: manifest.multiplayerCompatibilityId,
             }),

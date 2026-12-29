@@ -1104,6 +1104,8 @@ test("four-player steady polling fits the room-hour budget without logging room 
   }
   const batch = usage.at(-1);
   assert.equal(batch.roomPolls, 44);
+  assert.equal(batch.reads, 484);
+  assert.equal(batch.writes, 99);
   assert.equal(batch.roomMs, 60500);
   assert.equal(batch.playerMs, 4 * batch.roomMs);
   assert.equal(batch.signalPolls, 0);
@@ -1128,9 +1130,10 @@ test("four-player steady polling fits the room-hour budget without logging room 
       },
     },
   ];
-  assert.equal(costReport(samples).overBudget, false);
+  assert.throws(() => costReport(samples), /additional USD/);
+  assert.equal(costReport(samples, "--http-only").overBudget, false);
   assert.equal(costReport(samples, 0.01).overBudget, true);
-  assert.throws(() => costReport([]), /No renewed room time/);
+  assert.throws(() => costReport([], "--http-only"), /No renewed room time/);
 });
 
 test("room polls do not confirm cached descriptions rejected by the current policy", async () => {

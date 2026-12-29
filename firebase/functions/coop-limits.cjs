@@ -21,11 +21,17 @@ function roomCapacity(db, relayRestricted) {
   return {
     // Claim the slot and host together, before the rules-guarded room write.
     // A failed or ambiguous write can hold its slot only until the lease + guard.
-    async reserveRoom(id, expiresAt, now, { account, epoch, previousEpoch }) {
+    async reserveRoom(
+      id,
+      expiresAt,
+      now,
+      { account, epoch, previousEpoch, replacing },
+    ) {
       return db.runTransaction(async (tx) => {
         const prior = (await tx.get(activeRooms)).data();
         const next = {};
         const hosts = {};
+        let transferred = false;
         for (const [key, until] of Object.entries(prior?.rooms ?? {})) {
           if (until <= now) continue;
           next[key] = until;
@@ -38,6 +44,17 @@ function roomCapacity(db, relayRestricted) {
               (member) => member.id === room.hostId,
             );
             if (owner) host = { account: owner.account, epoch: room.epoch };
+          }
+          // A committed close of an empty setup may hand its existing slot
+          // directly to the selected save, without an admission race.
+          if (
+            key === replacing?.id &&
+            host?.account === account &&
+            host.epoch === replacing.epoch
+          ) {
+            delete next[key];
+            transferred = true;
+            continue;
           }
           if (host) hosts[key] = host;
           else if (previousEpoch !== epoch) return false;
@@ -52,7 +69,7 @@ function roomCapacity(db, relayRestricted) {
             (host.epoch !== epoch && host.epoch !== previousEpoch)
           )
             throw new CrossplayError(409, "authority_changed");
-        } else {
+        } else if (!transferred) {
           if (previousEpoch === epoch)
             throw new CrossplayError(409, "authority_changed");
           const settings = (

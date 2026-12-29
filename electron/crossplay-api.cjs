@@ -96,7 +96,10 @@ const REQUESTS = {
     },
   ],
   "room/list": [{}],
-  "room/reconnect": [{ ...room, rules: id }, { presence: id }],
+  "room/reconnect": [
+    { ...room, rules: id },
+    { presence: id, replaceLobby: id },
+  ],
   "room/member": [
     { ...room, key: values(["ready", "slot"]), value: text(512) },
   ],
