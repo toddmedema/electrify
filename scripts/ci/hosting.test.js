@@ -1102,6 +1102,11 @@ test("Score season admission requires successful production publication of this 
   const { openScoreSeasons } = require("../hosting/open-score-seasons");
   const writes = [0, 0];
   const markers = writes.map((_, i) => ({
+    firestore: {
+      collection: () => ({
+        where: () => ({ get: async () => ({ docs: [] }) }),
+      }),
+    },
     async get() {
       return { exists: writes[i] > 0 };
     },
