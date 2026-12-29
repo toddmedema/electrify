@@ -82,11 +82,20 @@ function acceptPresenceSeq(member, seq) {
 function settledRelays(room, self, now) {
   const relays = {};
   for (const peer of room.members) {
-    if (!peer.active || peer.id === self.id ||
-        (self.id !== room.hostId && peer.id !== room.hostId)) continue;
+    if (
+      !peer.active ||
+      peer.id === self.id ||
+      (self.id !== room.hostId && peer.id !== room.hostId)
+    )
+      continue;
     const pair = room.signals?.[self.id === room.hostId ? peer.id : self.id];
-    relays[peer.id] = pair?.offer && pair.answer && !pair.successor &&
-      activeSignalPair(room,self.id,peer.id,pair.generation,now) ? pair.generation : "";
+    relays[peer.id] =
+      pair?.offer &&
+      pair.answer &&
+      !pair.successor &&
+      activeSignalPair(room, self.id, peer.id, pair.generation, now)
+        ? pair.generation
+        : "";
   }
   return relays;
 }
@@ -248,7 +257,7 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
     return roomReply(id, actor, await project(loaded.room, now), now);
   }
 
-  function roomReply(id,actor,room,now) {
+  function roomReply(id, actor, room, now) {
     const self = accountSeat(room, actor.account);
     invalidInvite(self);
     requireValue(self.binding === actor.binding, 409, "seat_reclaim_required");
@@ -290,7 +299,9 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
         presence: self.presence,
         hostBinding: host?.binding,
         hostLeaseOpen,
-        ...(self.active && hostLeaseOpen && room.locked && {settledRelays:settledRelays(room,self,now)}),
+        ...(self.active &&
+          hostLeaseOpen &&
+          room.locked && { settledRelays: settledRelays(room, self, now) }),
         leaseRemainingMs:
           self.active && hostLeaseOpen ? room.leaseUntil - now : 0,
         head: room.head,
@@ -432,46 +443,61 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
         let renewal;
         try {
           renewal = await edit(
-              id,
-              actor,
-              renew ? "host" : "active",
-              async (room, seat, now, projected) => {
-                if (
-                  now - seat.seenAt < HEARTBEAT_MS ||
-                  seat.away ||
-                  idleExpired(room, now)
-                )
-                  return {};
-                let roll = false;
-                if (renew) {
-                  await reserve(id, now, actor.account, room.epoch, room.epoch);
-                  room.leaseUntil = now + LEASE_MS;
-                  if (!room.locked) {
-                    room.expiresAt = now + LOBBY_MS;
-                    roll = inviteExpired(room, now);
-                  }
+            id,
+            actor,
+            renew ? "host" : "active",
+            async (room, seat, now, projected) => {
+              if (
+                now - seat.seenAt < HEARTBEAT_MS ||
+                seat.away ||
+                idleExpired(room, now)
+              )
+                return {};
+              let roll = false;
+              if (renew) {
+                await reserve(id, now, actor.account, room.epoch, room.epoch);
+                room.leaseUntil = now + LEASE_MS;
+                if (!room.locked) {
+                  room.expiresAt = now + LOBBY_MS;
+                  roll = inviteExpired(room, now);
                 }
-                const present = room.members.find(({ id }) => id === seat.id);
-                if (activity) {
-                  present.background = activity.background;
-                  present.lastInputAt = Math.max(
-                    present.lastInputAt ?? present.seenAt,
-                    now - activity.idleMs,
-                  );
-                }
-                present.seenAt = now;
-                // Use this projection only after the version-guarded commit
-                // succeeds. On contention edit() retries with a new snapshot.
-                const members = projected.members.map(entry => entry.id === present.id ? present : entry);
-                return {room,value:{roll,now,room:{...room,members},renewedMs:renew ? now-seat.seenAt : 0}};
-              },
-              loaded,
-            );
+              }
+              const present = room.members.find(({ id }) => id === seat.id);
+              if (activity) {
+                present.background = activity.background;
+                present.lastInputAt = Math.max(
+                  present.lastInputAt ?? present.seenAt,
+                  now - activity.idleMs,
+                );
+              }
+              present.seenAt = now;
+              // Use this projection only after the version-guarded commit
+              // succeeds. On contention edit() retries with a new snapshot.
+              const members = projected.members.map((entry) =>
+                entry.id === present.id ? present : entry,
+              );
+              return {
+                room,
+                value: {
+                  roll,
+                  now,
+                  room: { ...room, members },
+                  renewedMs: renew ? now - seat.seenAt : 0,
+                },
+              };
+            },
+            loaded,
+          );
         } catch (error) {
           if (error.code !== "authority_changed") throw error;
         }
-        if (renewal?.renewedMs > 0) renewed?.(renewal.renewedMs,renewal.room.members.filter(member=>member.active).length);
-        if (renewal && !renewal.roll) return roomReply(id,actor,renewal.room,renewal.now);
+        if (renewal?.renewedMs > 0)
+          renewed?.(
+            renewal.renewedMs,
+            renewal.room.members.filter((member) => member.active).length,
+          );
+        if (renewal && !renewal.roll)
+          return roomReply(id, actor, renewal.room, renewal.now);
         if (renewal?.roll) {
           // The lease is already committed. A failed code reservation must not
           // roll that write back or fail the host's presence update.
@@ -487,10 +513,15 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
               throw error;
           });
         }
-        return response(id,actor);
+        return response(id, actor);
       }
     }
-    return roomReply(id,actor,await project(loaded.room,loaded.now),loaded.now);
+    return roomReply(
+      id,
+      actor,
+      await project(loaded.room, loaded.now),
+      loaded.now,
+    );
   }
 
   async function reconnect(id, actor, body) {

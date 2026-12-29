@@ -22,7 +22,7 @@ interface RoomAuthority {
   presence?: string;
   hostBinding: string;
   leaseRemainingMs: number;
-  settledRelays?: Record<string,string>;
+  settledRelays?: Record<string, string>;
   hostLeaseOpen?: boolean;
   requiredIds: string[];
   locked: boolean;
@@ -161,14 +161,19 @@ export function onlineSessionServices(
     if (lobby.lobbyId) publish({ ...lobby, connected: [], error });
   }
 
-  function schedule(delay?:number) {
+  function schedule(delay?: number) {
     clearTimeout(timer);
     if (!active || suspended || !roomId || lobby.idleExpired) return;
     // A guest may have only part of the host lease left. Leave time for
     // renewal and keep the faster lobby cadence after any failed poll.
     const live = liveAuthority();
-    const interval = lobby.campaignLocked && live ?
-      Math.min(MATCH_POLL_MS, Math.max(250, live.wallDeadline-Date.now()-POLL_MS)) : POLL_MS;
+    const interval =
+      lobby.campaignLocked && live
+        ? Math.min(
+            MATCH_POLL_MS,
+            Math.max(250, live.wallDeadline - Date.now() - POLL_MS),
+          )
+        : POLL_MS;
     timer = setTimeout(() => {
       if (actions) return schedule(POLL_MS);
       let retry = false;

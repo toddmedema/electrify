@@ -1513,10 +1513,16 @@ export class MultiplayerSession {
     if (this.onlineCampaigns) {
       // Loading a save from setup replaces the temporary invitation room.
       const { lobby } = this.state;
-      if (this.isHost() && lobby.lobbyId && lobby.lobbyId !== id && !lobby.campaignLocked && !this.worker) {
-        const lifecycle=this.lifecycle;
-        await this.request({kind:"leave"});
-        if (lifecycle!==this.lifecycle) return;
+      if (
+        this.isHost() &&
+        lobby.lobbyId &&
+        lobby.lobbyId !== id &&
+        !lobby.campaignLocked &&
+        !this.worker
+      ) {
+        const lifecycle = this.lifecycle;
+        await this.request({ kind: "leave" });
+        if (lifecycle !== this.lifecycle) return;
       }
       await this.reconnect(id);
       if (

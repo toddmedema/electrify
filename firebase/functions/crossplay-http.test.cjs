@@ -9,7 +9,12 @@ const ORIGIN = "https://electrifygame.com";
 const RULES = `coop-2-${"a".repeat(64)}`;
 const DEVICE = "d".repeat(43);
 
-function setup({ usage, steamEnabled = true, collisions = 0, turn = false } = {}) {
+function setup({
+  usage,
+  steamEnabled = true,
+  collisions = 0,
+  turn = false,
+} = {}) {
   let now = 10_000;
   const signaling = turn
     ? createTurnSignaling({
@@ -1056,43 +1061,71 @@ test("guests see the team placement only for the current saved match", async () 
 });
 
 test("four-player steady polling fits the room-hour budget without logging room data", async () => {
-  const usage=[];
-  const ctx=setup({usage:event=>usage.push(event)});
-  const host=await ctx.login("host");
-  const room=await ctx.create(host);
-  const roomId=room.lobby.lobbyId;
-  const tokens=[host];
-  for(let i=0;i<3;i++){
-    const token=await ctx.login("guest-"+i);
-    await ctx.joinPlayer(room,token);
+  const usage = [];
+  const ctx = setup({ usage: (event) => usage.push(event) });
+  const host = await ctx.login("host");
+  const room = await ctx.create(host);
+  const roomId = room.lobby.lobbyId;
+  const tokens = [host];
+  for (let i = 0; i < 3; i++) {
+    const token = await ctx.login("guest-" + i);
+    await ctx.joinPlayer(room, token);
     tokens.push(token);
   }
-  const ids=ctx.documents.get(roomId).members.map(member=>member.id);
-  assert.equal((await ctx.call("room/lock",{roomId,ids,requiredIds:ids},{token:host})).status,200);
-  for(let i=0;i<22;i++){
+  const ids = ctx.documents.get(roomId).members.map((member) => member.id);
+  assert.equal(
+    (
+      await ctx.call(
+        "room/lock",
+        { roomId, ids, requiredIds: ids },
+        { token: host },
+      )
+    ).status,
+    200,
+  );
+  for (let i = 0; i < 22; i++) {
     ctx.advance(5500);
-    for(const token of tokens){
-      const {status,body}=await ctx.call("room/state",{roomId,background:false,idleMs:0},{token});
-      assert.equal(status,200);
-      assert.ok(body.authority.leaseRemainingMs>0);
-      assert.deepEqual(Object.keys(body.authority.settledRelays), token===host ? ids.slice(1) : [ids[0]]);
+    for (const token of tokens) {
+      const { status, body } = await ctx.call(
+        "room/state",
+        { roomId, background: false, idleMs: 0 },
+        { token },
+      );
+      assert.equal(status, 200);
+      assert.ok(body.authority.leaseRemainingMs > 0);
+      assert.deepEqual(
+        Object.keys(body.authority.settledRelays),
+        token === host ? ids.slice(1) : [ids[0]],
+      );
     }
   }
-  const batch=usage.at(-1);
-  assert.equal(batch.roomPolls,44);
-  assert.equal(batch.roomMs,60500);
-  assert.equal(batch.playerMs,4*batch.roomMs);
-  assert.equal(batch.signalPolls,0);
+  const batch = usage.at(-1);
+  assert.equal(batch.roomPolls, 44);
+  assert.equal(batch.roomMs, 60500);
+  assert.equal(batch.playerMs, 4 * batch.roomMs);
+  assert.equal(batch.signalPolls, 0);
   assert.ok(!JSON.stringify(usage).includes(roomId));
-  assert.ok(Object.entries(batch).every(([key,value])=>key==="metric" || Number.isFinite(value)));
-  const { estimateUsd, TARGET_USD }=require("./coop-usage.cjs");
-  const rate=busyMs=> estimateUsd({...batch,busyMs})*3600000/batch.roomMs;
+  assert.ok(
+    Object.entries(batch).every(
+      ([key, value]) => key === "metric" || Number.isFinite(value),
+    ),
+  );
+  const { estimateUsd, TARGET_USD } = require("./coop-usage.cjs");
+  const rate = (busyMs) =>
+    (estimateUsd({ ...batch, busyMs }) * 3600000) / batch.roomMs;
   // No concurrency discount or free tier. Synthetic service times, not a bill.
-  assert.ok(rate(100*batch.requests)<TARGET_USD);
-  assert.ok(rate(500*batch.requests)>TARGET_USD);
-  const {costReport}=require("../../scripts/testing/coop-cost");
-  const samples=[{jsonPayload:{...batch,estimatedUsd:estimateUsd({...batch,busyMs:100*batch.requests})}}];
-  assert.equal(costReport(samples).overBudget,false);
-  assert.equal(costReport(samples,0.01).overBudget,true);
-  assert.throws(()=>costReport([]),/No renewed room time/);
+  assert.ok(rate(100 * batch.requests) < TARGET_USD);
+  assert.ok(rate(500 * batch.requests) > TARGET_USD);
+  const { costReport } = require("../../scripts/testing/coop-cost");
+  const samples = [
+    {
+      jsonPayload: {
+        ...batch,
+        estimatedUsd: estimateUsd({ ...batch, busyMs: 100 * batch.requests }),
+      },
+    },
+  ];
+  assert.equal(costReport(samples).overBudget, false);
+  assert.equal(costReport(samples, 0.01).overBudget, true);
+  assert.throws(() => costReport([]), /No renewed room time/);
 });

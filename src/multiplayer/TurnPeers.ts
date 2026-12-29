@@ -37,7 +37,7 @@ export interface TurnAuthority {
   binding: string;
   leaseRemainingMs: number;
   /** Peer to established TURN generation, or empty while negotiating. */
-  settledRelays?: Record<string,string>;
+  settledRelays?: Record<string, string>;
 }
 
 export interface TurnPeer {
@@ -385,14 +385,19 @@ export class TurnPeers {
       void this.readSignals(now);
   }
 
-  private confirmedByRoom(now:number) {
+  private confirmedByRoom(now: number) {
     const relays = this.authority?.settledRelays;
     if (!relays || this.links.size !== Object.keys(relays).length) return false;
-    for (const [id,link] of this.links) {
+    for (const [id, link] of this.links) {
       const peer = link.current.peer;
-      if (!peer || link.successor || !this.ready(peer) ||
-          relays[id] !== link.current.generation ||
-          peer.expiresAt - now <= RENEW_MS) return false;
+      if (
+        !peer ||
+        link.successor ||
+        !this.ready(peer) ||
+        relays[id] !== link.current.generation ||
+        peer.expiresAt - now <= RENEW_MS
+      )
+        return false;
     }
     return true;
   }

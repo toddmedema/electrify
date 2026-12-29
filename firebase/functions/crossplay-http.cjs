@@ -46,8 +46,8 @@ function createCrossplay({
   clock = Date.now,
 }) {
   requireValue(quotaKey?.length >= 24, 503, "unavailable");
-  const meter = usage && createUsage(store,usage,clock);
-  if(meter) store=meter.store;
+  const meter = usage && createUsage(store, usage, clock);
+  if (meter) store = meter.store;
   const identity = createIdentity({ store, verifyGoogle, verifySteam, clock });
   const rooms = createRooms({
     store,
