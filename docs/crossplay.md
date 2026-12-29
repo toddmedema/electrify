@@ -92,6 +92,13 @@ The service checks the campaign and guest roster before closing the lobby. The s
 `coopLimits/active-rooms`. Leaving releases the slot. An interrupted create
 can hold it for up to 15 seconds.
 
+Every room shares that document, so heartbeats don't write it each time. One
+renewal in about nine extends the slot 45 seconds past the lease, and the rest
+only read it. At 25 rooms that's about one heartbeat write every two seconds.
+The cost is a slower release: a host who disappears without leaving can keep
+the room slot, and can't host another room, for up to a minute. Reconnecting
+to the same room still works once its 12-second lease ends.
+
 Set the integer field `maxLiveRooms` on the Firestore document
 `coopSettings/runtime` to change global admission without redeploying. Merge
 the field so you preserve `stopped`. The supported range is 1–25 and the default
@@ -146,9 +153,9 @@ Replace `--http-only` with additional USD for the same window to include costs o
 already counted in the estimate.
 
 The four-player HTTP fixture models stable polling at 5.5-second intervals.
-For 44 requests over 60.5 seconds it estimates 484 reads and 99 writes.
+For 44 requests over 60.5 seconds it estimates 485 reads and 89 writes.
 With 100 ms of billed time per request and no overlapping calls that's
-$0.0355 per room-hour. At 300 ms it is $0.0488 and at 500 ms it is $0.0620.
+$0.0345 per room-hour. At 300 ms it is $0.0477 and at 500 ms it is $0.0610.
 This isolates polling. Measure full sessions including credential rotations,
 saves and reconnects before treating the target as met in production.
 

@@ -20,6 +20,7 @@ function capacityStore(
     set: (ref, data) => docs.set(ref, structuredClone(data)),
   };
   const db = {
+    getAll: (...refs) => Promise.all(refs.map(tx.get)),
     doc: (name) => name,
     collection: (name) => ({ doc: (id) => name + "/" + id }),
     runTransaction(run) {

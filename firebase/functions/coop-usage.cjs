@@ -69,7 +69,7 @@ function createUsage(store, emit, clock) {
     const usage = { reads: 0 };
     try {
       const changed = await run(usage);
-      if (changed) totals.writes++;
+      if (changed && !usage.skipped) totals.writes++;
       return changed;
     } finally {
       totals.reads += usage.reads;

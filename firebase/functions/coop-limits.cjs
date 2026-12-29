@@ -3,6 +3,10 @@ const { CrossplayError } = require("./crossplay-errors.cjs");
 // The grant budget must cover all three host/guest pairs in every full room.
 const MAX_LIVE_ROOMS = 25;
 const LIMITED_ROLLOUT = 2;
+// Every room shares one record. A heartbeat holds its slot this far past the
+// new lease, then skips writing while that still covers later ones. A host who
+// vanishes keeps the slot until the hold ends.
+const RENEWAL_HOLD_MS = 45_000;
 
 function maxLiveRooms(settings, relayRestricted) {
   const { maxLiveRooms: configured = MAX_LIVE_ROOMS } = settings ?? {};
@@ -28,8 +32,25 @@ function roomCapacity(db, relayRestricted) {
       { account, epoch, previousEpoch, replacing, onTransfer },
       usage,
     ) {
-      const result = await db.runTransaction(async (tx) => {
+      const renewal = previousEpoch === epoch;
+      if (renewal) {
+        // Read outside a transaction so covered heartbeats never queue on the
+        // shared record. The guarded room write still rejects stale authority.
         if (usage) usage.reads = 1;
+        const [snapshot] = await db.getAll(activeRooms);
+        const held = snapshot.data();
+        const host = held?.hosts?.[id];
+        if (
+          held?.rooms[id] >= expiresAt &&
+          host?.account === account &&
+          host.epoch === epoch
+        ) {
+          if (usage) usage.skipped = true;
+          return true;
+        }
+      }
+      const result = await db.runTransaction(async (tx) => {
+        if (usage) usage.reads = renewal ? 2 : 1;
         const prior = (await tx.get(activeRooms)).data();
         const next = {};
         const hosts = {};
@@ -83,7 +104,11 @@ function roomCapacity(db, relayRestricted) {
           )
             return false;
         }
-        next[id] = Math.max(next[id] ?? 0, expiresAt);
+        // Only a heartbeat earns the longer hold. A create or reacquisition
+        // that never commits still lapses with its lease and guard.
+        next[id] = renewal
+          ? Math.max(next[id] ?? 0, expiresAt + RENEWAL_HOLD_MS)
+          : expiresAt;
         hosts[id] = { account, epoch };
         tx.set(activeRooms, { rooms: next, hosts });
         return transferred ?? true;
