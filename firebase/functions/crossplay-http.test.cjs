@@ -740,6 +740,14 @@ test("room activity follows both players and expires after four hours without in
   assert.equal((await poll(guest, false)).allAway, false);
   assert.equal((await poll(host, true)).allAway, false);
   const stored = ctx.documents.get(roomId);
+  const head = {
+    epoch: stored.epoch,
+    matchId: "saved",
+    revision: 10,
+    savedAt: stored.members[0].seenAt,
+  };
+  stored.head = head;
+  stored.locked = true;
   const limit = 4 * 60 * 60_000;
   for (const member of stored.members)
     member.lastInputAt = member.seenAt - limit + 5000;
@@ -748,6 +756,17 @@ test("room activity follows both players and expires after four hours without in
   ctx.advance(1);
   assert.equal((await poll(host, true, limit)).idleExpired, true);
   assert.equal((await poll(guest, false)).idleExpired, true);
+  const expired = ctx.documents.get(roomId);
+  assert.ok(expired.leaseUntil <= head.savedAt + 5000);
+  assert.deepEqual(expired.head, head);
+  const reopened = await ctx.call(
+    "room/reconnect",
+    { roomId, rules: RULES },
+    { token: host },
+  );
+  assert.equal(reopened.status, 200);
+  assert.notEqual(reopened.body.authority.epoch, head.epoch);
+  assert.deepEqual(reopened.body.authority.head, head);
 });
 
 test("automatic reconnect cannot reclaim a replaced presence", async () => {
