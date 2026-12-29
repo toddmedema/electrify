@@ -11,6 +11,7 @@ const DEVICE = "d".repeat(43);
 
 function setup({
   usage,
+  beforeAcquire,
   steamEnabled = true,
   collisions = 0,
   turn = false,
@@ -127,6 +128,7 @@ function setup({
           )
           .map((room) => current(room.id)),
       writeRoom: async (version, room, actor, guard) => {
+        if (guard.type === "acquire") await beforeAcquire?.();
         const account = accounts.get(actor.account);
         if (account?.tokenHash !== actor.tokenHash || account.revoked)
           return false;
@@ -1219,4 +1221,69 @@ test("a rejected campaign or an occupied setup never closes the original lobby",
     (await ctx.call("room/state", { roomId: replaceLobby }, { token })).status,
     404,
   );
+});
+
+test("a saved guest withdrawing during acquisition leaves the setup lobby renewable", async () => {
+  const ctx = setup({
+    beforeAcquire: async () => {
+      const withdrawal = await ctx.call(
+        "room/withdraw",
+        { roomId },
+        { token: guest },
+      );
+      assert.equal(withdrawal.status, 200);
+    },
+  });
+  const token = await ctx.login("host");
+  const guest = await ctx.login("guest");
+  const saved = await ctx.create(token);
+  const roomId = saved.lobby.lobbyId;
+  const joined = await ctx.joinPlayer(saved, guest);
+  const ids = joined.lobby.members.map(({ id }) => id);
+  assert.equal(
+    (await ctx.call("room/lock", { roomId, ids, requiredIds: ids }, { token }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await ctx.call("save/publish", { roomId }, { token })).status,
+    200,
+  );
+  await ctx.call("room/leave", { roomId }, { token });
+  const lobby = await ctx.create(token);
+  const replaceLobby = lobby.lobby.lobbyId;
+  const rejected = await ctx.call(
+    "room/reconnect",
+    { roomId, rules: RULES, replaceLobby },
+    { token },
+  );
+  assert.equal(rejected.body.error, "roster_unavailable");
+  ctx.advance(5000);
+  const poll = await ctx.call(
+    "room/state",
+    { roomId: replaceLobby },
+    { token },
+  );
+  assert.equal(poll.status, 200);
+  assert.equal(poll.body.authority.leaseRemainingMs, 12000);
+  assert.equal(poll.body.lobby.inviteCode, lobby.lobby.inviteCode);
+  await ctx.joinPlayer(lobby, guest);
+});
+
+test("usage counts health checks and both checks around a bulk read", async () => {
+  const batches = [];
+  const ctx = setup({ usage: (batch) => batches.push(batch) });
+  ctx.advance(60000);
+  assert.equal((await ctx.call("healthz", {}, { method: "GET" })).status, 200);
+  const token = await ctx.login("host");
+  const roomId = (await ctx.create(token)).lobby.lobbyId;
+  ctx.advance(60000);
+  await ctx.call("healthz", {}, { method: "GET" });
+  ctx.advance(60000);
+  assert.equal(
+    (await ctx.call("save/read", { roomId }, { token })).status,
+    200,
+  );
+  // A bulk read also checks the account twice, two quotas, the room and one member.
+  assert.deepEqual([batches[0].reads, batches.at(-1).reads], [1, 8]);
 });
