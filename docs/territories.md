@@ -137,7 +137,7 @@ keeps the water it was built with.
 
 ## Capacity upgrades
 
-An existing generator or storage facility offers **Upgrade capacity** in its
+An existing generator or storage facility offers **Upgrade** in its
 details. The cash price is the current quote for the target size less the current
 quote for its installed size, retaining its technology, location and build options.
 The review shows the total target, added capital, cash remaining and construction

@@ -1,3 +1,5 @@
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import AppIcon from "./AppIcon";
 import {
   TRANSITION_ASSET,
   TRANSITION_TERMS,
@@ -921,6 +923,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
           {price !== undefined && shortfall === 0 && (
             <FacilityUpgradeAction
               label="Retrofit"
+              icon={<AppIcon glyph={ArrowsClockwiseIcon} />}
               cost={price}
               onClick={() =>
                 setReview({ facilityId: facility.id, quotedCost: price })

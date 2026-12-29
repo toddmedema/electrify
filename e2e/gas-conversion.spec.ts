@@ -26,14 +26,13 @@ for (const theme of ["light"] as const) {
       name: /^Convert \([^)]+\)$/,
     });
     const labels = await actions.getByRole("button").allInnerTexts();
-    const upgradeIndex = labels.findIndex((label) =>
-      label.startsWith("Upgrade capacity"),
-    );
+    const upgradeIndex = labels.findIndex((label) => label === "Upgrade");
     const convertIndex = labels.findIndex((label) =>
       label.startsWith("Convert"),
     );
     expect(upgradeIndex).toBeGreaterThanOrEqual(0);
     expect(convertIndex).toBeGreaterThan(upgradeIndex);
+    await expect(action.locator("svg")).toBeVisible();
     await action.click();
     const dialog = page.getByRole("dialog");
     await expectDialogToFit(dialog);

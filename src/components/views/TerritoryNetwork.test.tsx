@@ -1797,7 +1797,7 @@ it("opens the capacity upgrade directly from the tile actions", async () => {
   const menu = screen.getByRole("menu", { name: "Tile actions" });
   fireEvent.click(
     within(menu).getByRole("menuitem", {
-      name: "Upgrade capacity",
+      name: "Upgrade",
     }),
   );
   expect(

@@ -101,7 +101,7 @@ function facilityMaximum(game: GameType, id: number) {
   return quote.maxSize;
 }
 function open() {
-  fireEvent.click(screen.getByRole("button", { name: "Upgrade capacity" }));
+  fireEvent.click(screen.getByRole("button", { name: "Upgrade" }));
   return screen.getByRole("dialog");
 }
 
@@ -113,9 +113,7 @@ it("does not price catalogues while the upgrade review is closed or its clock ad
     const later = cloneDeep(view.game);
     later.date.minute += 1;
     view.rerender(later);
-    expect(
-      screen.getByRole("button", { name: "Upgrade capacity" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Upgrade" })).toBeEnabled();
     expect(quote).not.toHaveBeenCalled();
     open();
     expect(quote).toHaveBeenCalled();
@@ -125,7 +123,7 @@ it("does not price catalogues while the upgrade review is closed or its clock ad
 });
 
 function expectExpansionUnavailable() {
-  expect(screen.queryByRole("button", { name: "Upgrade capacity" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Upgrade" })).toBeNull();
   expect(screen.getByText("This plant can't be expanded.")).toBeVisible();
 }
 
@@ -193,9 +191,7 @@ it.each([
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(
-      screen.getByRole("button", { name: "Upgrade capacity" }),
-    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Upgrade" })).toHaveFocus();
   },
 );
 
@@ -365,7 +361,7 @@ it("locks dismissal and duplicate submission until the host responds, keeping re
 
 it("closes on Escape and restores focus to the offer", async () => {
   show();
-  const offer = screen.getByRole("button", { name: "Upgrade capacity" });
+  const offer = screen.getByRole("button", { name: "Upgrade" });
   expect(
     screen.queryByRole("heading", { name: "Capacity upgrade" }),
   ).not.toBeInTheDocument();

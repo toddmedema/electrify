@@ -781,7 +781,7 @@ it("offers no upgrades the host would refuse while a starting grid is built", ()
   plant.resilience = undefined;
   game.facilities = [plant];
   const offers = () => [
-    screen.queryByRole("button", { name: /Upgrade capacity/ }),
+    screen.queryByRole("button", { name: "Upgrade" }),
     screen.queryByRole("button", { name: /cold-weather package/i }),
   ];
   const { rerenderGame } = renderFacilities(game, plant.id);
@@ -2240,7 +2240,7 @@ it.each(["FLEET", "FACILITIES"] as const)(
         within(inspector).getByRole("button", { name: /^Details$/ }),
       );
     }
-    await user.click(screen.getByRole("button", { name: "Upgrade capacity" }));
+    await user.click(screen.getByRole("button", { name: "Upgrade" }));
     const review = screen.getByRole("dialog", {
       name: `Upgrade ${plant.name} capacity?`,
     });

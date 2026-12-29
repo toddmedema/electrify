@@ -90,7 +90,7 @@ async function sceneFacility(map: Locator, tileId: string) {
 const capacityAction = (inspector: Locator) =>
   inspector
     .getByRole("group", { name: "Facility actions" })
-    .getByRole("button", { name: "Upgrade capacity", exact: true });
+    .getByRole("button", { name: "Upgrade", exact: true });
 
 const capacityDialog = (page: Page) =>
   page.getByRole("dialog", { name: /^Upgrade .* capacity\?$/ });
@@ -216,7 +216,7 @@ test("the Hydro inspector keeps operation in view and reservoir help in Details 
     inspector.getByText("Next 12 months", { exact: true }),
   ).toBeVisible();
   const actions = inspector.getByRole("group", { name: "Facility actions" });
-  const upgrade = actions.getByRole("button", { name: "Upgrade capacity" });
+  const upgrade = actions.getByRole("button", { name: "Upgrade", exact: true });
   // The regional board has no per-tile power limit, so the lake no longer caps the upgrade.
   await expect(upgrade).toBeEnabled();
   await expect(

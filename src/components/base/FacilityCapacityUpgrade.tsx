@@ -402,7 +402,7 @@ export default function FacilityCapacityUpgrade({
                   setOpen(true);
                 }}
               >
-                Upgrade capacity
+                Upgrade
               </Button>
             </Tooltip>
           )}

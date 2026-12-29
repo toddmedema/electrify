@@ -250,14 +250,14 @@ it.each([false, true])(
     expect(
       shutdown
         ? screen.getByRole("region", { name: "Operation" })
-        : screen.getByRole("button", { name: "Upgrade capacity" }),
+        : screen.getByRole("button", { name: "Upgrade" }),
     ).toHaveFocus();
     expect(
       screen.queryAllByRole("region", { name: "Capacity upgrade" }),
     ).toHaveLength(0);
-    expect(
-      screen.queryAllByRole("button", { name: "Upgrade capacity" }),
-    ).toHaveLength(shutdown ? 0 : 1);
+    expect(screen.queryAllByRole("button", { name: "Upgrade" })).toHaveLength(
+      shutdown ? 0 : 1,
+    );
     expect(
       screen.queryByRole("heading", { name: "Capacity upgrade" }),
     ).not.toBeInTheDocument();

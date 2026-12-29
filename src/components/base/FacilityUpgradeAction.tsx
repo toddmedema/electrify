@@ -1,3 +1,4 @@
+import ConceptIcon from "./ConceptIcon";
 import { useMoney } from "./CurrencyContext";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
@@ -26,13 +27,18 @@ export function FacilityActionNote({
 }
 
 export default function FacilityUpgradeAction(props: {
+  icon?: React.ReactElement;
   label: string;
   cost: number;
   onClick: () => void;
 }) {
   const { formatPurchasePrice } = useMoney();
   return (
-    <Button variant="outlined" onClick={props.onClick}>
+    <Button
+      variant="outlined"
+      startIcon={props.icon ?? <ConceptIcon concept="build" decorative />}
+      onClick={props.onClick}
+    >
       {props.label} ({formatPurchasePrice(props.cost)})
     </Button>
   );

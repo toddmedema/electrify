@@ -27,7 +27,7 @@ for (const theme of ["dark"] as const) {
     });
     await expect(action).toHaveCount(0);
     await expect(
-      actions.getByRole("button", { name: "Upgrade capacity" }),
+      actions.getByRole("button", { name: "Upgrade", exact: true }),
     ).toBeEnabled();
     await expect(actions.locator(".facilityActionNote")).toContainText(
       /converted/,
@@ -87,7 +87,7 @@ test("capacity upgrades use the build slider and cash or loan choices", async ({
     has: page.locator(".facilityName", { hasText: /^Natural Gas Peaker$/ }),
   });
   await row.locator(".facilityDisclosure").click();
-  await row.getByRole("button", { name: "Upgrade capacity" }).click();
+  await row.getByRole("button", { name: "Upgrade", exact: true }).click();
   const review = page.getByRole("dialog", { name: /Upgrade.*capacity/ });
   const slider = review.getByRole("slider", { name: "New capacity" });
   const readout = review.locator(".constructionCapacity");
