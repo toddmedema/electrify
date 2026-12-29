@@ -42,7 +42,7 @@ function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
     clock: () => now,
     audit: (event) => audits.push(event),
     isStopped: async () => stopped,
-    verifyGoogle: async (token) => {
+    verifyFirebase: async (token) => {
       const [provider, uid] = token.split(":");
       return { uid, firebase: { sign_in_provider: provider } };
     },

@@ -209,7 +209,7 @@ for (const steamHost of [false, true]) {
         .map(({ operation }) => operation);
       expect(operations).toEqual(
         expect.arrayContaining([
-          "auth/google",
+          "auth/firebase",
           "auth/steam",
           "room/join",
           "room/lock",
@@ -382,6 +382,7 @@ test("a lost initial checkpoint reply still lets both players start", async ({
 test("the unified web lobby keeps the join and host controls visible", async ({
   page,
 }, testInfo) => {
+  await crossplayFixture().install(page, "web", { provider: "apple.com" });
   await enter(page);
   await expect(
     lobby(page).getByRole("button", { name: "Host a game" }),
@@ -419,7 +420,7 @@ test("a copied web invite opens the join prompt and admits the guest directly", 
     const guest = await guestContext.newPage();
     await Promise.all([
       fixture.install(page, "web"),
-      fixture.install(guest, "web"),
+      fixture.install(guest, "web", { provider: "apple.com" }),
     ]);
     await page
       .context()

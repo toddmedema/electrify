@@ -293,42 +293,32 @@ export default function MultiplayerRoot() {
     }
   }, [session]);
 
-  const webInvite = !desktop && open && !!entryInviteCode;
-  const [inviteAuth, setInviteAuth] = useState<
-    "checking" | "sign-in" | "ready"
-  >("checking");
+  const webEntry = !desktop && open && !state.lobby.lobbyId;
+  const [webAuth, setWebAuth] = useState<"checking" | "sign-in" | "ready">(
+    "checking",
+  );
   useEffect(() => {
     const auth = firebaseAppAuth;
-    if (!webInvite || !auth) return;
+    if (!webEntry || !auth) return;
     let live = true;
     const stop = auth.onAuthStateChanged(async (user) => {
       if (!live) return;
-      setInviteAuth("checking");
+      setWebAuth("checking");
       const token = await user?.getIdTokenResult().catch(() => undefined);
       if (live && auth.currentUser === user)
-        setInviteAuth(
-          token?.signInProvider === "google.com" ? "ready" : "sign-in",
+        setWebAuth(
+          token?.signInProvider === "google.com" ||
+            token?.signInProvider === "apple.com"
+            ? "ready"
+            : "sign-in",
         );
     });
     return () => {
       live = false;
       stop();
-      setInviteAuth("checking");
+      setWebAuth("checking");
     };
-  }, [webInvite]);
-
-  const authorize = useCallback(async () => {
-    if (desktop?.steamEdition || !firebaseAppAuth) return;
-    const user = firebaseAppAuth.currentUser;
-    if (
-      user &&
-      (await user.getIdTokenResult().catch(() => undefined))?.signInProvider ===
-        "google.com"
-    )
-      return;
-    if (!(await login({ provider: "google" })))
-      throw new Error("Google sign-in didn’t finish. Try again.");
-  }, [desktop]);
+  }, [webEntry]);
 
   useEffect(() => {
     registerLobbyOpener((entry) => {
@@ -731,8 +721,8 @@ export default function MultiplayerRoot() {
               : undefined
           }
           canAuthenticate={canAuthenticate}
-          inviteAuth={webInvite && firebaseAppAuth ? inviteAuth : undefined}
-          onAuthorize={authorize}
+          webAuth={webEntry && firebaseAppAuth ? webAuth : undefined}
+          onSignIn={login}
           onJoined={discardInvite}
           onDiscardInvite={discardInvite}
           onHosted={startChoosing}
