@@ -335,7 +335,6 @@ describe("The Shale Boom pilot arc", () => {
       "cargo-warning",
       "seasonal-warning",
       "advance-warning",
-      "contingency-review",
       "readiness",
       "restored",
       "maintenance-backlog",
@@ -563,6 +562,31 @@ describe("generation and storage reliability scenarios", () => {
     expect(HEATWAVE_DROUGHT_BALANCE.Intern.demandMultipliers[2]).toBeLessThan(
       HEATWAVE_DROUGHT_BALANCE.CEO.demandMultipliers[2],
     );
+  });
+
+  it("shows both preparation events from day one without forecasting the shutdown", () => {
+    const startingYear = getScenario(110)!.startingYear;
+    const opening = {
+      ...context(0, 110, 77),
+      date: getDateFromMinute(0, startingYear),
+    };
+    const events = upcomingStoryPhases(opening);
+    expect(events.map(({ title }) => title)).toEqual([
+      "Backup-power review",
+      "Reliability warning",
+    ]);
+    expect(events[0].message).toMatch(/peak demand/i);
+    expect(events[1].message).toMatch(/reactor/i);
+    for (const event of events) {
+      const date = getDateFromMinute(event.startsMinute, startingYear);
+      expect(date.monthsElapsed).toBeLessThan(
+        SCENARIO_PREPARATION_MONTHS[110] + 30,
+      );
+      expect(
+        resolveStoryAtDate({ ...opening, date }).occurrences,
+      ).toMatchObject([{ key: event.key }]);
+    }
+    expect(upcomingStoryPhases(context(29, 110, 77))).toEqual([]);
   });
 
   it("keeps the seeded nuclear trip hidden and targets a paused unit at onset", () => {

@@ -130,10 +130,11 @@ Preparation lead: 12 months.
 
 Preparation lead: 12 months.
 
-| Phase ID             | Relocated offset | Calendar month | Active duration (Easy) |
-| -------------------- | ---------------- | -------------- | ---------------------- |
-| `contingency-review` | 13               | 14             | Message only           |
-| `trip`               | 42–48            | 43–49          | 48 months              |
+| Phase ID              | Relocated offset | Calendar month | Active duration (Easy) |
+| --------------------- | ---------------- | -------------- | ---------------------- |
+| `contingency-review`  | 13               | 14             | Message only           |
+| `reliability-warning` | 36               | 37             | Message only           |
+| `trip`                | 42–48            | 43–49          | 48 months              |
 
 ## 111 · Wildfire Emergency
 
