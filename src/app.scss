@@ -4840,6 +4840,14 @@ $homeSmokeCycle: 5.6s;
   .base_main .facilityActions .MuiButton-root {
     flex: 1 1 auto;
   }
+
+  // Keep four short actions in two rows instead of leaving Sell on its own.
+  .base_main
+    .facilityActions:has(> button:nth-of-type(4):last-of-type)
+    > button {
+    flex-basis: calc(50% - 4px);
+    min-width: min-content;
+  }
 }
 
 // Two 132 px cells, their 16 px gap and the row's 32 px padding need 312 px.

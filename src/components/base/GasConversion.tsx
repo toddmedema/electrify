@@ -38,7 +38,6 @@ export default function GasConversion(props: {
       {shortfall === 0 && (
         <FacilityUpgradeAction
           label="Convert"
-          cost={quote.cost}
           onClick={() => setConfirming(true)}
         />
       )}

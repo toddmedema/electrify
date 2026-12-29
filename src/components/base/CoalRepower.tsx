@@ -217,11 +217,10 @@ export default function CoalRepower({
           Build new gas turbines at this coal site.
         </Typography>
       )}
-      {available.map(({ kind, cost }) => (
+      {available.map(({ kind }) => (
         <FacilityUpgradeAction
           key={kind}
           label={coalRepowerActionLabel(kind)}
-          cost={cost}
           onClick={() => setReview(kind)}
         />
       ))}

@@ -290,7 +290,6 @@ function WeatherResilienceSection(props: {
       {canOffer && shortfall === 0 && (
         <FacilityUpgradeAction
           label={actionLabel}
-          cost={cost}
           onClick={() => setConfirming(true)}
         />
       )}
@@ -924,7 +923,6 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
             <FacilityUpgradeAction
               label="Retrofit"
               icon={<AppIcon glyph={ArrowsClockwiseIcon} />}
-              cost={price}
               onClick={() =>
                 setReview({ facilityId: facility.id, quotedCost: price })
               }

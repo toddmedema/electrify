@@ -216,13 +216,19 @@ test.describe(() => {
         .getByRole("button", { name: "Never mind", exact: true })
         .click();
       await expect(dialog).toHaveCount(0);
+      await expect(row.getByRole("button", { name: /^Retrofit/ })).toHaveCount(
+        0,
+      );
       await expect(
-        row.getByRole("button", { name: /^Retrofit/ }),
+        row.getByText("This plant can't be retrofitted."),
       ).toBeVisible();
       await row
-        .getByRole("button", { name: /^Add cold-weather package/ })
+        .getByRole("button", { name: "Add cold-weather package", exact: true })
         .click();
       await expect(dialog).toContainText("Add cold-weather package to");
+      await expect(
+        dialog.getByRole("button", { name: "Pay ($4.23M)", exact: true }),
+      ).toBeVisible();
       await expectDialogToFit(dialog);
       await reviewScreenshot(page, {
         path: info.outputPath("retrofit.png"),

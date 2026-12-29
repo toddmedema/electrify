@@ -279,8 +279,6 @@ export default function FacilityContextMenu(props: {
       }
     }
   };
-  const actionLabel = (action: FleetAction, bulk: boolean) =>
-    `${action.label}${bulk ? ` (${action.facilities.length})` : ""}${action.cost !== undefined ? ` (${formatPurchasePrice(action.cost)})` : ""}`;
   const title =
     props.tileCaption ??
     (selected.length === 1
@@ -355,7 +353,8 @@ export default function FacilityContextMenu(props: {
               {facilityActionIcon(action.key, "small")}
             </ListItemIcon>
             <ListItemText>
-              {actionLabel(action, selected.length > 1)}
+              {action.label}
+              {selected.length > 1 && ` (${action.facilities.length})`}
             </ListItemText>
           </MenuItem>,
         ])}
