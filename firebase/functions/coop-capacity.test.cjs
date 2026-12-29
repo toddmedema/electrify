@@ -1,28 +1,11 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { compileFunction } = require("node:vm");
-const { readFileSync } = require("node:fs");
-
-// Exercise the production reservation transaction without the Firebase runtime.
-const filename = require.resolve("./crossplay-store.cjs");
-const storeModule = { exports: {} };
-compileFunction(readFileSync(filename, "utf8"), ["require", "module"], {
-  filename,
-})((id) => (id === "firebase-admin/firestore" ? {} : require(id)), storeModule);
+const { capacityStore } = require("../../scripts/testing/coop-capacity-store");
 
 function fixture(relayRestricted = true, maxLiveRooms) {
   const settings = maxLiveRooms === undefined ? {} : { maxLiveRooms };
   const docs = new Map([["coopSettings/runtime", settings]]);
-  const tx = {
-    get: async (ref) => ({ data: () => structuredClone(docs.get(ref)) }),
-    set: (ref, data) => docs.set(ref, structuredClone(data)),
-  };
-  const db = {
-    doc: (name) => name,
-    collection: (name) => ({ doc: (id) => name + "/" + id }),
-    runTransaction: (run) => run(tx),
-  };
-  const store = storeModule.exports.createStore({ db, relayRestricted });
+  const store = capacityStore(docs, relayRestricted);
   return {
     settings,
     docs,

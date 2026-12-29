@@ -632,6 +632,7 @@ export function crossplayFixture() {
   const rooms = new Map<string, Room>();
   const accounts = new Map<string, Account>();
   const { createCoopScores } = require("../firebase/functions/coop-scores.cjs");
+  const { capacityStore } = require("../scripts/testing/coop-capacity-store");
   const { scoreStore } = require("../scripts/testing/coop-score-store");
   const acceptedGoogleProofs = new Map<string, string>();
   const acceptedSteamProofs = new Map<string, string>();
@@ -860,7 +861,7 @@ export function crossplayFixture() {
         if (previous?.tokenHash === tokenHash)
           accounts.set(id, { ...previous, revoked: true });
       },
-      reserveRoom: async () => true,
+      ...capacityStore(),
       reserveInviteCode: async (
         digest: string,
         id: string,

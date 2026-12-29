@@ -128,9 +128,13 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
     );
   }
 
-  async function reserve(id, now) {
+  async function reserve(id, now, account, epoch, previousEpoch) {
     requireValue(
-      await store.reserveRoom(id, now + LEASE_MS + GUARD_MS, now),
+      await store.reserveRoom(id, now + LEASE_MS + GUARD_MS, now, {
+        account,
+        epoch,
+        previousEpoch,
+      }),
       429,
       "room_capacity",
     );
@@ -230,6 +234,7 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
         ...(guard.inviteHash && { inviteHash: guard.inviteHash }),
       };
       if (await store.writeRoom(snapshot, result.room, actor, writeGuard)) {
+        if (result.release) await store.releaseRoom(id, room.epoch);
         return result.value;
       }
     }
@@ -307,13 +312,14 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
     const id = randomUUID();
     const seat = randomUUID();
     const { now } = await store.getRoom(id);
-    await reserve(id, now);
+    const epoch = randomUUID();
+    await reserve(id, now, actor.account, epoch);
     const invite = await rollInvite(id, now);
     const room = {
       id,
       rules: body.rules,
       hostId: seat,
-      epoch: randomUUID(),
+      epoch,
       leaseUntil: now + LEASE_MS,
       expiresAt: now + LOBBY_MS,
       invite,
@@ -414,7 +420,7 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
             )
               return {};
             room.leaseUntil = now;
-            return { room };
+            return { room, release: true };
           });
         return response(id, actor);
       }
@@ -438,7 +444,7 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
                   return {};
                 let roll = false;
                 if (renew) {
-                  await reserve(id, now);
+                  await reserve(id, now, actor.account, room.epoch, room.epoch);
                   room.leaseUntil = now + LEASE_MS;
                   if (!room.locked) {
                     room.expiresAt = now + LOBBY_MS;
@@ -488,6 +494,7 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
   }
 
   async function reconnect(id, actor, body) {
+    const nextEpoch = randomUUID();
     const automatic = body?.presence !== undefined;
     keys(body, "roomId", "rules", ...(automatic ? ["presence"] : []));
     if (automatic) requireValue(ROOM_ID.test(body.presence));
@@ -520,9 +527,9 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
       }
       let guard = "member";
       if (room.leaseUntil <= now && room.hostId === self.id) {
-        await reserve(id, now);
+        await reserve(id, now, actor.account, nextEpoch, room.epoch);
         room.leaseUntil = now + LEASE_MS;
-        room.epoch = randomUUID();
+        room.epoch = nextEpoch;
         room.restoreHead = room.head;
         if (room.head?.activeSeatIds)
           room.requiredIds = Array.from(
@@ -699,7 +706,7 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
             room.leaseUntil > now &&
             !idleExpired(room, now)
           ) {
-            await reserve(id, now);
+            await reserve(id, now, actor.account, room.epoch, room.epoch);
             room.leaseUntil = now + LEASE_MS;
             if (!room.locked)
               room.expiresAt = Math.max(room.expiresAt, now + LOBBY_MS);
@@ -770,6 +777,7 @@ function createRooms({ store, inviteKey, extensions = {}, renewed }) {
             if (room.hostId === member.id && operation !== "room/suspend") {
               room.leaseUntil = now;
               if (!room.locked) room.expiresAt = now;
+              return { room, release: true };
             }
             return { room };
           },

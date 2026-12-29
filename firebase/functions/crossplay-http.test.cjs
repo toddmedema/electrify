@@ -1,3 +1,4 @@
+const { capacityStore } = require("../../scripts/testing/coop-capacity-store");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createCrossplay } = require("./crossplay-http.cjs");
@@ -84,7 +85,7 @@ function setup({ usage, steamEnabled = true, collisions = 0, turn = false } = {}
         const data = accounts.get(id);
         if (data?.tokenHash === tokenHash) data.revoked = true;
       },
-      reserveRoom: async () => true,
+      ...capacityStore(),
       reserveInviteCode: async (digest, id, expiresAt) => {
         if (inviteFailures > 0) {
           inviteFailures--;
@@ -271,6 +272,25 @@ test("provider proofs have an explicit origin, provider identity, replay gate an
     401,
   );
   assert.equal(ctx.steamCalls.length, 1);
+});
+
+test("simultaneous creates admit one host room and leaving releases it immediately", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const create = () =>
+    ctx.call("room/create", { name: "Host", rules: RULES }, { token });
+  const results = await Promise.all([create(), create()]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(
+    results.find((r) => r.status === 409).body.error,
+    "host_room_active",
+  );
+  const roomId = results.find((r) => r.status === 200).body.lobby.lobbyId;
+  assert.equal(
+    (await ctx.call("room/leave", { roomId }, { token })).status,
+    200,
+  );
+  assert.equal((await create()).status, 200);
 });
 
 test("web-only deployment lets Google players host and join without Steam configuration", async () => {

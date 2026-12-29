@@ -1,11 +1,9 @@
 const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { CrossplayError } = require("./crossplay-errors.cjs");
+const { roomCapacity } = require("./coop-limits.cjs");
 
 const COLLECTION = "coopRooms";
 const WRITER_UID = "electrify-coop-authority-v2";
-// Four players use six grants per generation. Allow space for routine renewal
-// of both admitted rooms during the ten-minute grant drain and for a few retries.
-const MAX_LIVE_ROOMS = 2;
 
 function toMillis(value) {
   return value?.toMillis?.() ?? value ?? 0;
@@ -86,7 +84,13 @@ function createWriter({ auth, apiKey, fetchImpl = fetch, clock = Date.now }) {
   };
 }
 
-function createStore({ db, projectId, writerToken, fetchImpl = fetch }) {
+function createStore({
+  db,
+  projectId,
+  writerToken,
+  fetchImpl = fetch,
+  relayRestricted = false,
+}) {
   const accountRef = (id) => db.collection("coopAccounts").doc(id);
   const rooms = db.collection(COLLECTION);
   const usedTickets = db.collection("coopUsedSteamTickets");
@@ -181,20 +185,7 @@ function createStore({ db, projectId, writerToken, fetchImpl = fetch }) {
       if (!ids.length) return [];
       return (await db.getAll(...ids.map(accountRef))).map(accountData);
     },
-    async reserveRoom(id, expiresAt, now) {
-      const ref = db.collection("coopLimits").doc("active-rooms");
-      return db.runTransaction(async (tx) => {
-        const previous = (await tx.get(ref)).data()?.rooms ?? {};
-        const next = Object.fromEntries(
-          Object.entries(previous).filter(([, until]) => until > now),
-        );
-        if (!(id in next) && Object.keys(next).length >= MAX_LIVE_ROOMS)
-          return false;
-        next[id] = Math.max(next[id] ?? 0, expiresAt);
-        tx.set(ref, { rooms: next });
-        return true;
-      });
-    },
+    ...roomCapacity(db, relayRestricted),
     async getRoom(id) {
       return roomData(await rooms.doc(id).get());
     },
