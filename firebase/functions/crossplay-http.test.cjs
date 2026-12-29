@@ -12,6 +12,7 @@ const DEVICE = "d".repeat(43);
 function setup({
   usage,
   beforeAcquire,
+  afterAcquire,
   steamEnabled = true,
   collisions = 0,
   turn = false,
@@ -33,6 +34,7 @@ function setup({
     : null;
   let stopped = false;
   let inviteFailures = 0;
+  const limits = new Map();
   const documents = new Map();
   const quotas = [];
   const inviteCodes = new Map();
@@ -94,7 +96,7 @@ function setup({
         const data = accounts.get(id);
         if (data?.tokenHash === tokenHash) data.revoked = true;
       },
-      ...capacityStore(),
+      ...capacityStore(limits, true, { rooms: documents, clock: () => now }),
       reserveInviteCode: async (digest, id, expiresAt) => {
         if (inviteFailures > 0) {
           inviteFailures--;
@@ -137,6 +139,7 @@ function setup({
         for (const { snapshot, room, guard } of writes) {
           const previous = documents.get(room.id);
           if (
+            guard.deadline <= now ||
             previous !== (snapshot ?? undefined) ||
             !leaseWriteAllowed(previous, room, guard, now)
           )
@@ -144,6 +147,7 @@ function setup({
         }
         for (const { room } of writes)
           documents.set(room.id, structuredClone(room));
+        if (guard.type === "acquire") await afterAcquire?.();
         return true;
       },
     },
@@ -256,6 +260,7 @@ function setup({
       inviteFailures = count;
     },
     documents,
+    limits,
     quotas,
   };
 }
@@ -1231,17 +1236,7 @@ test("a rejected campaign or an occupied setup never closes the original lobby",
   );
 });
 
-test("a saved guest withdrawing during acquisition leaves the setup lobby renewable", async () => {
-  const ctx = setup({
-    beforeAcquire: async () => {
-      const withdrawal = await ctx.call(
-        "room/withdraw",
-        { roomId },
-        { token: guest },
-      );
-      assert.equal(withdrawal.status, 200);
-    },
-  });
+async function pendingSwitch(ctx) {
   const token = await ctx.login("host");
   const guest = await ctx.login("guest");
   const saved = await ctx.create(token);
@@ -1260,23 +1255,110 @@ test("a saved guest withdrawing during acquisition leaves the setup lobby renewa
   await ctx.call("room/leave", { roomId }, { token });
   const lobby = await ctx.create(token);
   const replaceLobby = lobby.lobby.lobbyId;
-  const rejected = await ctx.call(
-    "room/reconnect",
-    { roomId, rules: RULES, replaceLobby },
-    { token },
-  );
-  assert.equal(rejected.body.error, "roster_unavailable");
-  ctx.advance(5000);
-  const poll = await ctx.call(
-    "room/state",
-    { roomId: replaceLobby },
-    { token },
-  );
-  assert.equal(poll.status, 200);
-  assert.equal(poll.body.authority.leaseRemainingMs, 12000);
-  assert.equal(poll.body.lobby.inviteCode, lobby.lobby.inviteCode);
-  await ctx.joinPlayer(lobby, guest);
+  return {
+    token,
+    guest,
+    roomId,
+    lobby,
+    replaceLobby,
+    reconnect: () =>
+      ctx.call(
+        "room/reconnect",
+        { roomId, rules: RULES, replaceLobby },
+        { token },
+      ),
+  };
+}
+
+test("leaving the setup during acquisition frees the host for immediate creation", async () => {
+  let leave;
+  const ctx = setup({
+    beforeAcquire: async () => {
+      leave = await ctx.call("room/leave", { roomId: replaceLobby }, { token });
+    },
+  });
+  const { token, roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+  const saved = structuredClone(ctx.documents.get(roomId));
+  const rejected = await reconnect();
+  assert.equal(leave.status, 200);
+  assert.equal(rejected.body.error, "room_unavailable");
+  assert.deepEqual(ctx.documents.get(roomId), saved);
+  await ctx.create(token);
 });
+
+for (const phase of ["beforeAcquire", "afterAcquire"]) {
+  test(
+    "ambiguous paired commit holds capacity without retry: " + phase,
+    async () => {
+      let attempts = 0;
+      const ctx = setup({
+        [phase]: () => {
+          attempts++;
+          throw new Error("lost connection");
+        },
+      });
+      const { roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+      const campaign = ctx.documents.get(roomId);
+      const lobby = ctx.documents.get(replaceLobby);
+      const rejected = await reconnect();
+      assert.equal(rejected.status, 503);
+      assert.equal(rejected.body.error, "unavailable");
+      assert.equal(attempts, 1);
+      assert.deepEqual(
+        Object.keys(ctx.limits.get("coopLimits/active-rooms").rooms),
+        [roomId],
+      );
+      assert.equal(
+        ctx.documents.get(roomId) !== campaign,
+        phase === "afterAcquire",
+      );
+      assert.equal(
+        ctx.documents.get(replaceLobby) !== lobby,
+        phase === "afterAcquire",
+      );
+    },
+  );
+}
+
+for (const expired of [false, true]) {
+  test(
+    expired
+      ? "a saved guest withdrawing as the setup lease expires frees the host"
+      : "a saved guest withdrawing during acquisition leaves the setup lobby renewable",
+    async () => {
+      let withdrawal;
+      const ctx = setup({
+        beforeAcquire: async () => {
+          withdrawal = await ctx.call(
+            "room/withdraw",
+            { roomId },
+            { token: guest },
+          );
+          if (expired) ctx.advance(12000);
+        },
+      });
+      const { token, guest, roomId, lobby, replaceLobby, reconnect } =
+        await pendingSwitch(ctx);
+      const rejected = await reconnect();
+      assert.equal(withdrawal.status, 200);
+      assert.equal(rejected.body.error, "roster_unavailable");
+      if (expired) {
+        await ctx.create(token);
+        return;
+      }
+      ctx.advance(5000);
+      const poll = await ctx.call(
+        "room/state",
+        { roomId: replaceLobby },
+        { token },
+      );
+      assert.equal(poll.status, 200);
+      assert.equal(poll.body.authority.leaseRemainingMs, 12000);
+      assert.equal(poll.body.lobby.inviteCode, lobby.lobby.inviteCode);
+      await ctx.joinPlayer(lobby, guest);
+    },
+  );
+}
 
 test("usage counts health checks and both checks around a bulk read", async () => {
   const batches = [];

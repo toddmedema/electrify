@@ -83,3 +83,82 @@ test("cost CLI rejects blank amounts and accepts explicit zero or HTTP only", as
   for (const arg of ["0", "--http-only"]) assert.equal(run(arg).status, 0);
   for (const arg of ["", "  "]) assert.match(run(arg).stderr, /additional USD/);
 });
+
+test("release restores only a live setup reservation and meters actual reads and writes", async () => {
+  for (const [scenario, reads, writes] of [
+    ["live", 2, 1],
+    ["missing", 2, 1],
+    ["left", 2, 1],
+    ["withdrawn", 2, 1],
+    ["expired lease", 2, 1],
+    ["expired room", 2, 1],
+    ["expired slot", 2, 1],
+    ["changed owner", 2, 1],
+    ["changed epoch", 2, 1],
+    ["new destination", 1, 0],
+    ["replacement", 1, 1],
+    ["legacy replacement", 1, 1],
+    ["normal", 1, 1],
+    ["stale leave", 1, 0],
+  ]) {
+    const key = "coopLimits/active-rooms";
+    const host = { account: "host", epoch: "old" };
+    const room = {
+      id: "setup",
+      epoch: "old",
+      leaseUntil: 12000,
+      expiresAt: 20000,
+      hostId: "seat",
+      members: [
+        {
+          id: "seat",
+          active: scenario !== "left",
+          withdrawn: scenario === "withdrawn",
+          account: scenario === "changed owner" ? "other" : "host",
+        },
+      ],
+    };
+    if (scenario === "changed epoch") room.epoch = "different";
+    if (scenario === "expired room") room.expiresAt = 5000;
+    const prior = {
+      rooms: { campaign: 16000 },
+      hosts: {
+        campaign: {
+          account: "host",
+          epoch: scenario === "new destination" ? "later" : "next",
+        },
+      },
+    };
+    if (scenario === "replacement" || scenario === "legacy replacement")
+      prior.rooms.setup = 18000;
+    if (scenario === "replacement")
+      prior.hosts.setup = { account: "other", epoch: "later" };
+    const docs = new Map([[key, prior]]);
+    if (scenario !== "missing") docs.set("coopRooms/setup", { room });
+    const store = capacityStore(docs, true, {
+      clock: () => (scenario === "expired lease" ? 12000 : 5000),
+    });
+    const batch = await measure(store, (measured) => {
+      if (scenario === "stale leave")
+        return measured.releaseRoom("setup", "old");
+      if (scenario === "normal")
+        return measured.releaseRoom("campaign", "next");
+      return measured.releaseRoom("campaign", "next", {
+        id: "setup",
+        epoch: "old",
+        until: scenario === "expired slot" ? 5000 : 15000,
+      });
+    });
+    const expected = structuredClone(prior);
+    if (writes) {
+      delete expected.rooms.campaign;
+      delete expected.hosts.campaign;
+    }
+    if (scenario === "live") {
+      expected.rooms.setup = 15000;
+      expected.hosts.setup = host;
+    }
+    assert.deepEqual(docs.get(key), expected, scenario);
+    assert.deepEqual([batch.reads, batch.writes], [reads, writes], scenario);
+  }
+});

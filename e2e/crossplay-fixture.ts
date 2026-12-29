@@ -873,7 +873,7 @@ export function crossplayFixture() {
         if (previous?.tokenHash === tokenHash)
           accounts.set(id, { ...previous, revoked: true });
       },
-      ...capacityStore(),
+      ...capacityStore(new Map(), true, { rooms }),
       reserveInviteCode: async (
         digest: string,
         id: string,

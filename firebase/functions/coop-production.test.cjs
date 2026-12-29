@@ -114,13 +114,15 @@ test("campaign acquisition and setup closure share one commit with independent v
     storeModule,
   );
   const commits = [];
+  let response = { ok: true };
   const store = storeModule.exports.createStore({
     db: { collection: () => ({ doc: () => ({}) }) },
     projectId: "fixture",
     writerToken: async () => "test",
     fetchImpl: async (_url, { body }) => {
       commits.push(JSON.parse(body).writes);
-      return { ok: true };
+      if (response instanceof Error) throw response;
+      return response;
     },
   });
   const write = (id, type, seconds) => ({
@@ -130,13 +132,15 @@ test("campaign acquisition and setup closure share one commit with independent v
   });
   const campaign = write("campaign", "acquire", 1);
   const setup = write("setup", "bound", 2);
-  await store.writeRoom(
-    campaign.snapshot,
-    campaign.room,
-    { account: "host", binding: "session", tokenHash: "hash" },
-    campaign.guard,
-    setup,
-  );
+  const commit = () =>
+    store.writeRoom(
+      campaign.snapshot,
+      campaign.room,
+      { account: "host", binding: "session", tokenHash: "hash" },
+      campaign.guard,
+      setup,
+    );
+  assert.equal(await commit(), true);
   assert.equal(commits.length, 1);
   assert.deepEqual(
     commits[0].map(({ update, currentDocument }) => [
@@ -149,4 +153,18 @@ test("campaign acquisition and setup closure share one commit with independent v
       ["setup", "bound", "1970-01-01T00:00:02.000000000Z"],
     ],
   );
+  for (const status of [403, 409, 400]) {
+    response = {
+      status,
+      json: async () => ({
+        error: { status: status === 400 ? "FAILED_PRECONDITION" : "OTHER" },
+      }),
+    };
+    assert.equal(await commit(), false);
+  }
+  response = { status: 503, json: async () => ({}) };
+  await assert.rejects(commit(), { code: "unavailable" });
+  response = new Error("disconnected");
+  await assert.rejects(commit(), /disconnected/);
+  assert.equal(commits.length, 6);
 });
