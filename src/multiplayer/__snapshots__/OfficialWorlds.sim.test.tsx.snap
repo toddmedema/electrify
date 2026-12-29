@@ -2,7 +2,7 @@
 
 exports[`two real official companies keep their exact World state in scenario 110 1`] = `
 Object {
-  "final": "9aceeedef663e906dbd37c79125beeea8f3de49f101d3d2d3e40d63727d04d6a",
+  "final": "2af8fad7a46ed555face9bc865a4f74d9f69930760ddff73172392d4d28a32af",
   "initial": "486535345738ce6785f2829b7ce3f3578a8bde928a511f2ea2c430fff315a0ee",
   "outcomes": Object {
     "0": Object {
