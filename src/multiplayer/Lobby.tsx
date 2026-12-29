@@ -333,11 +333,9 @@ export default function Lobby({
                 <Typography role="status">Checking sign-in…</Typography>
               ) : (
                 <Stack sx={{ alignItems: "center" }} spacing={1}>
-                  <Typography>
-                    {initialInviteCode
-                      ? "Sign in to join the game."
-                      : "Sign in to host or join a game."}
-                  </Typography>
+                  {!initialInviteCode && (
+                    <Typography>Sign in to host or join a game.</Typography>
+                  )}
                   <SignInButtons
                     key={initialInviteCode}
                     disabled={!canConnect}
