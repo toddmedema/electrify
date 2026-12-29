@@ -45,7 +45,11 @@ jest.mock("../SaveSession", () => ({
   },
 }));
 
+const desktopBuild = process.env.REACT_APP_DESKTOP;
+
 afterEach(() => {
+  if (desktopBuild === undefined) delete process.env.REACT_APP_DESKTOP;
+  else process.env.REACT_APP_DESKTOP = desktopBuild;
   sessionStorage.clear();
   clearDesktopUpdateInvite();
   jest.mocked(useDesktopState).mockReset();
@@ -149,6 +153,7 @@ async function renderDesktopHost(offlineSteamId?: string) {
     readyToQuit,
     writeSaveLibrary,
   };
+  process.env.REACT_APP_DESKTOP = "true";
   jest
     .spyOn(desktop, "getDesktop")
     .mockReturnValue(bridge as desktop.DesktopBridge);
@@ -263,6 +268,7 @@ function renderWithSteamInvites(online = true) {
       return pending;
     },
   };
+  process.env.REACT_APP_DESKTOP = "true";
   jest
     .spyOn(desktop, "getDesktop")
     .mockReturnValue(bridge as desktop.DesktopBridge);
