@@ -271,10 +271,9 @@ describe("weather resilience details", () => {
     showDetails(game, gas);
     expect(section()).not.toHaveTextContent("Standard winterization");
     expect(section()).not.toHaveTextContent("Rated to −8°C");
-    const cost = retrofitCost(gas, game, "coldWeatherPackage")!;
     expect(
       within(section()).getByRole("button", {
-        name: `Add cold-weather package (${formatMoneyConcise(cost)})`,
+        name: "Add cold-weather package",
       }),
     ).toBeEnabled();
   });
@@ -322,7 +321,7 @@ describe("weather resilience details", () => {
     const { onRetrofit } = showDetails(game, gas);
     fireEvent.click(
       within(section()).getByRole("button", {
-        name: `Add cold-weather package (${formatMoneyConcise(cost)})`,
+        name: "Add cold-weather package",
       }),
     );
     const dialog = screen.getByRole("dialog", {
@@ -760,7 +759,7 @@ it("requires a new review if the retrofit price changes while the dialog is open
   const oil = game.facilities.find((f) => f.fuel === "Oil")!;
   const onRenew = jest.fn();
   const view = render(details(game, oil, jest.fn(), { onRenew }));
-  fireEvent.click(screen.getByRole("button", { name: /^Retrofit / }));
+  fireEvent.click(screen.getByRole("button", { name: "Retrofit" }));
   expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
     /Runs at 50% of normal capacity.*one month.*age resets from/,
   );
@@ -806,7 +805,7 @@ it("combines restrictions and restores affordable Retrofit in the action bar", (
     </Provider>,
   );
   expect(bar.getByText("This plant can't be sold or expanded.")).toBeVisible();
-  expect(bar.getByRole("button", { name: /^Retrofit / })).toBeEnabled();
+  expect(bar.getByRole("button", { name: "Retrofit" })).toBeEnabled();
 });
 
 it("summarizes both unaffordable coal conversions once", () => {

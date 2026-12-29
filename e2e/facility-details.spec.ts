@@ -581,7 +581,7 @@ test("Retrofit reviews the cost and resets only the selected facility's age", as
   await expect(operation).toContainText("25 / 30 yr");
   const offer = row
     .getByRole("group", { name: "Facility actions" })
-    .getByRole("button", { name: /^Retrofit / });
+    .getByRole("button", { name: "Retrofit", exact: true });
   await expect(offer.locator("svg")).toBeVisible();
   await offer.click();
   const review = page.getByRole("dialog", { name: "Retrofit Oil?" });

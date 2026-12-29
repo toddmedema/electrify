@@ -40,7 +40,7 @@ for (const theme of ["dark"] as const) {
     await row.locator(".facilityDisclosure").click();
     await row
       .getByRole("group", { name: "Facility actions" })
-      .getByRole("button", { name: /^Add cold-weather package/ })
+      .getByRole("button", { name: "Add cold-weather package", exact: true })
       .click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("90% of capacity available for a month");

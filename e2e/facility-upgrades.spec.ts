@@ -23,7 +23,8 @@ for (const theme of ["dark"] as const) {
     await expect(row.getByText("Combined-cycle conversion")).toHaveCount(0);
     await expect(row.getByText(/output afterward/)).toHaveCount(0);
     const action = actions.getByRole("button", {
-      name: /^Convert \([^)]+\)$/,
+      name: "Convert",
+      exact: true,
     });
     await expect(action).toHaveCount(0);
     await expect(

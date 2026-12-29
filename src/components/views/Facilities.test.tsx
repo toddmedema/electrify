@@ -2117,7 +2117,7 @@ describe("mouse facility selection", () => {
     fireEvent.contextMenu(rows()[0]);
     await user.click(
       screen.getByRole("menuitem", {
-        name: /^Add cold-weather package \(2\)/,
+        name: "Add cold-weather package (2)",
       }),
     );
     const dialog = screen.getByRole("dialog");

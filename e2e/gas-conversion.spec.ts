@@ -23,7 +23,8 @@ for (const theme of ["light"] as const) {
     await expect(row.getByText("Combined-cycle conversion")).toHaveCount(0);
     await expect(row.getByText(/output afterward/)).toHaveCount(0);
     const action = actions.getByRole("button", {
-      name: /^Convert \([^)]+\)$/,
+      name: "Convert",
+      exact: true,
     });
     const labels = await actions.getByRole("button").allInnerTexts();
     const upgradeIndex = labels.findIndex((label) => label === "Upgrade");

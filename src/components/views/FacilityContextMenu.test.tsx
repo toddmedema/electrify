@@ -33,7 +33,7 @@ it("requotes the original upgrade targets and blocks confirmation when cash fall
   };
   const { rerender } = render(<FacilityContextMenu {...props} />);
   await user.click(
-    screen.getByRole("menuitem", { name: /^Add cold-weather package \(2\)/ }),
+    screen.getByRole("menuitem", { name: "Add cold-weather package (2)" }),
   );
   let next = cloneDeep(game);
   getTimeFromTimeline(next.date.minute, next.timeline)!.cash = cost - 1;
@@ -208,7 +208,7 @@ it("leaves shutdown assets out of mixed bulk resume and upgrade targets", async 
   expect(props.onTogglePause.mock.calls).toEqual([[game.facilities[1].id]]);
   rerender(<FacilityContextMenu {...props} />);
   await user.click(
-    screen.getByRole("menuitem", { name: /^Add cold-weather package \(1\)/ }),
+    screen.getByRole("menuitem", { name: "Add cold-weather package (1)" }),
   );
   await user.click(
     within(screen.getByRole("dialog")).getByRole("button", { name: /^Pay / }),
