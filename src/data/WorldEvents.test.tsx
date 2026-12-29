@@ -565,6 +565,33 @@ describe("generation and storage reliability scenarios", () => {
     );
   });
 
+  it("shows both preparation events from day one without forecasting the shutdown", () => {
+    const opening = {
+      ...context(0, 110, 77),
+      date: getDateFromMinute(0, getScenario(110).startingYear),
+    };
+    const events = upcomingStoryPhases(opening);
+    expect(events.map(({ title }) => title)).toEqual([
+      "Backup-power review",
+      "Reliability warning",
+    ]);
+    expect(events[0].message).toMatch(/peak demand/i);
+    expect(events[1].message).toMatch(/reactor/i);
+    for (const event of events) {
+      const date = getDateFromMinute(
+        event.startsMinute,
+        getScenario(110).startingYear,
+      );
+      expect(date.monthsElapsed).toBeLessThan(
+        SCENARIO_PREPARATION_MONTHS[110] + 30,
+      );
+      expect(
+        resolveStoryAtDate({ ...opening, date }).occurrences,
+      ).toMatchObject([{ key: event.key }]);
+    }
+    expect(upcomingStoryPhases(context(29, 110, 77))).toEqual([]);
+  });
+
   it("keeps the seeded nuclear trip hidden and targets a paused unit at onset", () => {
     const snapshot: StorySnapshotType = {
       ...EMPTY_SNAPSHOT,
