@@ -40,6 +40,7 @@ export default function Lobby({
   session,
   onHosted,
   onAuthorize,
+  inviteAuth,
   onJoined,
   onDiscardInvite,
   canAuthenticate = true,
@@ -53,6 +54,7 @@ export default function Lobby({
   session: MultiplayerSession;
   /** The host's new lobby goes straight to choosing a game. */
   onHosted?: () => void;
+  inviteAuth?: "checking" | "sign-in" | "ready";
   onAuthorize?: () => Promise<void>;
   onJoined?: () => void;
   onDiscardInvite?: () => void;
@@ -106,7 +108,13 @@ export default function Lobby({
     const attempt = ++entryVersion.current;
     setAuthorizing(true);
     try {
-      await onAuthorize?.();
+      try {
+        await onAuthorize?.();
+      } catch (error) {
+        if (attempt !== entryVersion.current) return;
+        setEntryAttempt(undefined);
+        throw error;
+      }
       if (attempt !== entryVersion.current) return;
       if (checkRelease && (await multiplayerUpdateRequired(steam))) {
         if (attempt === entryVersion.current) setNeedsUpdate(true);
@@ -169,7 +177,12 @@ export default function Lobby({
     !busy &&
     !authorizing &&
     !checkingRelease;
-  const canJoin = canConnect && invite;
+  const canJoin = canConnect && inviteAuth !== "checking" && invite;
+  const enteredDialog = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    // Sign-in can finish after the opening animation or leave focus on the dialog.
+    if (inviteAuth && canJoin) focusInitialDialogAction(enteredDialog.current);
+  }, [inviteAuth, canJoin]);
   const joinFailed = entryAttempt === "join" && !!failure;
   const openInSteam = steamInvite && (
     <Button disabled={busy} onClick={() => window.location.assign(steamInvite)}>
@@ -239,7 +252,8 @@ export default function Lobby({
         transition: {
           onEntered: (node: HTMLElement) => {
             // Replace MUI's container autofocus, preserving navigation during the animation.
-            focusInitialDialogAction(node);
+            enteredDialog.current = node;
+            if (!inviteAuth || canJoin) focusInitialDialogAction(node);
           },
         },
       }}
@@ -371,7 +385,11 @@ export default function Lobby({
                   fullWidth={!!initialInviteCode}
                   disabled={!canJoin}
                 >
-                  Join
+                  {inviteAuth === "checking"
+                    ? "Checking sign-in…"
+                    : inviteAuth === "sign-in"
+                      ? "Sign in with Google to join"
+                      : "Join"}
                 </Button>
               </form>
               {openInSteam}

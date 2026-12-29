@@ -462,13 +462,16 @@ test("a copied web invite opens the join prompt and admits the guest directly", 
     await expect(
       lobby(guest).getByRole("button", { name: "Host a game" }),
     ).toHaveCount(0);
+    const join = lobby(guest).getByRole("button", {
+      name: "Join",
+      exact: true,
+    });
+    await expect(join).toBeEnabled();
     await reviewScreenshot(lobby(guest), {
       path: info.outputPath("guest-join-prompt.png"),
       animations: "disabled",
     });
-    await lobby(guest)
-      .getByRole("button", { name: "Join", exact: true })
-      .click();
+    await join.click();
     await expect(
       guest.getByRole("heading", { name: "Co-op setup" }),
     ).toBeVisible();

@@ -293,14 +293,41 @@ export default function MultiplayerRoot() {
     }
   }, [session]);
 
+  const webInvite = !desktop && open && !!entryInviteCode;
+  const [inviteAuth, setInviteAuth] = useState<
+    "checking" | "sign-in" | "ready"
+  >("checking");
+  useEffect(() => {
+    const auth = firebaseAppAuth;
+    if (!webInvite || !auth) return;
+    let live = true;
+    const stop = auth.onAuthStateChanged(async (user) => {
+      if (!live) return;
+      setInviteAuth("checking");
+      const token = await user?.getIdTokenResult().catch(() => undefined);
+      if (live && auth.currentUser === user)
+        setInviteAuth(
+          token?.signInProvider === "google.com" ? "ready" : "sign-in",
+        );
+    });
+    return () => {
+      live = false;
+      stop();
+      setInviteAuth("checking");
+    };
+  }, [webInvite]);
+
   const authorize = useCallback(async () => {
     if (desktop?.steamEdition || !firebaseAppAuth) return;
-    const token = await firebaseAppAuth.currentUser
-      ?.getIdTokenResult()
-      .catch(() => undefined);
-    if (token?.signInProvider === "google.com") return;
+    const user = firebaseAppAuth.currentUser;
+    if (
+      user &&
+      (await user.getIdTokenResult().catch(() => undefined))?.signInProvider ===
+        "google.com"
+    )
+      return;
     if (!(await login({ provider: "google" })))
-      throw new Error("Sign in with Google to play online.");
+      throw new Error("Google sign-in didn’t finish. Try again.");
   }, [desktop]);
 
   useEffect(() => {
@@ -704,6 +731,7 @@ export default function MultiplayerRoot() {
               : undefined
           }
           canAuthenticate={canAuthenticate}
+          inviteAuth={webInvite && firebaseAppAuth ? inviteAuth : undefined}
           onAuthorize={authorize}
           onJoined={discardInvite}
           onDiscardInvite={discardInvite}
