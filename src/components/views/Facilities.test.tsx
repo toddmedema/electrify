@@ -2104,10 +2104,11 @@ describe("mouse facility selection", () => {
     fireEvent.click(rows()[1], { shiftKey: true });
     fireEvent.contextMenu(rows()[0]);
     expect(
-      screen.getByRole("menuitem", {
-        name: /^Add cold-weather package \(2\)/,
-      }),
-    ).toHaveAttribute("aria-disabled", "true");
+      screen.queryByRole("menuitem", { name: /^Add cold-weather package/ }),
+    ).toBeNull();
+    expect(
+      screen.getByText("These plants can't be winterized together."),
+    ).toBeVisible();
     cleanup();
     getTimeFromTimeline(game.date.minute, game.timeline)!.cash = total;
     const utils = renderFacilities(game, null);

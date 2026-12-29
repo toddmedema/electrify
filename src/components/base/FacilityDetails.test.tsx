@@ -32,7 +32,7 @@ import FacilityDetails from "./FacilityDetails";
 import ExpandedFacilityDetails from "./ExpandedFacilityDetails";
 import { UnitsContext } from "./UnitsContext";
 import { MANUAL_ENTRY } from "./ManualEntries";
-import { useAppDispatch, useAppSelector } from "../../Store";
+import { store, useAppDispatch, useAppSelector } from "../../Store";
 import gameReducer from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
@@ -279,19 +279,17 @@ describe("weather resilience details", () => {
     ).toBeEnabled();
   });
 
-  it("says how much cash a retrofit still needs and ties it to the button", () => {
+  it("hides unaffordable winterization", () => {
     const game = coldGame();
     const gas = game.facilities[0];
     const cost = retrofitCost(gas, game, "coldWeatherPackage")!;
     game.timeline[0].cash = cost - 1000000;
     showDetails(game, gas);
-    const button = within(section()).getByRole("button", {
-      name: /^Add cold-weather package/,
-    });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription(
-      `${formatMoneyConcise(1000000)} more cash needed`,
-    );
+    expect(
+      screen.queryByRole("button", { name: /^Add cold-weather package/ }),
+    ).toBeNull();
+    expect(screen.getByText("This plant can't be winterized.")).toBeVisible();
+    expect(screen.queryByText(/more cash needed/)).toBeNull();
   });
 
   it("disables Pay when cash falls short while the dialog is open", () => {
@@ -772,4 +770,41 @@ it("requires a new review if the retrofit price changes while the dialog is open
   };
   view.rerender(details(game, later, jest.fn(), { onRenew }));
   expect(screen.getByRole("button", { name: /^Pay / })).toBeDisabled();
+});
+
+it("combines restrictions and restores affordable Retrofit in the action bar", () => {
+  const game = createGame({ scenarioId: 104, seed: 4242 });
+  const oil = game.facilities.find((f) => f.fuel === "Oil")!;
+  oil.saleRestricted = true;
+  oil.peakW = 6e9;
+  const props = {
+    facility: oil,
+    onRenew: jest.fn(),
+    onExpand: jest.fn(),
+    onSell: jest.fn(),
+    onTogglePause: jest.fn(),
+  };
+  const poor = cloneDeep(game);
+  currentTick(poor)!.cash = 0;
+  const view = render(
+    <Provider store={store}>
+      <ExpandedFacilityDetails {...props} game={poor} />
+    </Provider>,
+  );
+  const bar = within(screen.getByRole("group", { name: "Facility actions" }));
+  expect(
+    bar.getByText("This plant can't be sold, expanded, or retrofitted."),
+  ).toBeVisible();
+  expect(
+    bar.getAllByRole("button").map((button) => button.textContent),
+  ).toEqual(["Pause"]);
+  expect(screen.queryByText(/more cash needed/)).toBeNull();
+  currentTick(game)!.cash = 1e12;
+  view.rerender(
+    <Provider store={store}>
+      <ExpandedFacilityDetails {...props} game={game} />
+    </Provider>,
+  );
+  expect(bar.getByText("This plant can't be sold or expanded.")).toBeVisible();
+  expect(bar.getByRole("button", { name: /^Retrofit / })).toBeEnabled();
 });

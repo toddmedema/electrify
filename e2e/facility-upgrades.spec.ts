@@ -25,24 +25,21 @@ for (const theme of ["dark"] as const) {
     const action = actions.getByRole("button", {
       name: /^Convert \([^)]+\)$/,
     });
-    await expect(action).toBeDisabled();
-    await expect(action).toHaveAccessibleDescription(/more cash needed/);
-    const labels = await actions.getByRole("button").allInnerTexts();
-    const upgradeIndex = labels.findIndex((label) =>
-      label.startsWith("Upgrade capacity"),
+    await expect(action).toHaveCount(0);
+    await expect(
+      actions.getByRole("button", { name: "Upgrade capacity" }),
+    ).toBeEnabled();
+    await expect(actions.locator(".facilityActionNote")).toContainText(
+      /converted/,
     );
-    const convertIndex = labels.findIndex((label) =>
-      label.startsWith("Convert"),
-    );
-    expect(upgradeIndex).toBeGreaterThanOrEqual(0);
-    expect(convertIndex).toBeGreaterThan(upgradeIndex);
+    await expect(row).not.toContainText("more cash needed");
     const resilience = row.getByRole("region", { name: "Upgrades" });
     await expect(resilience).toContainText("Cold-weather package");
     await expect(resilience).not.toContainText("Cold protection");
     await expect(resilience).toContainText("Rated to");
     const layout = await actions.evaluate((element) => {
       const button = element.querySelector("button")!;
-      const note = element.querySelector(".facilityRetrofit p")!;
+      const note = element.querySelector(".facilityActionNote")!;
       return {
         stacked:
           note.getBoundingClientRect().top >=
