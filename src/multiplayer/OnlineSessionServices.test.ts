@@ -134,6 +134,11 @@ test("a tab switch defers suspension, but pagehide suspends immediately", async 
     expect(suspensions()).toHaveLength(1);
     jest.advanceTimersByTime(60_000);
     expect(suspensions()).toHaveLength(1);
+
+    show("visible");
+    show("hidden");
+    jest.advanceTimersByTime(60_000);
+    expect(suspensions()).toHaveLength(2);
   } finally {
     room.unsubscribe();
     visibility.mockRestore();

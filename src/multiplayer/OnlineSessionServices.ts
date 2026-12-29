@@ -38,6 +38,7 @@ interface RoomReply {
   authority?: RoomAuthority | null;
 }
 
+const TAB_SWITCH_GRACE_MS = 60_000;
 const POLL_MS = 1_500;
 const MAX_AUTHORITY_MS = 4_000;
 const INITIAL_LOBBY: LobbyState = {
@@ -71,7 +72,8 @@ export function onlineSessionServices(
   let latestAction = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
-  let hidden = document.visibilityState === "hidden";
+  let suspensionTimer: ReturnType<typeof setTimeout> | undefined;
+  let suspended = document.visibilityState === "hidden";
   let hiddenRoster: string[] | undefined;
   let presenceSeq = 0;
   let active = false;
@@ -82,7 +84,7 @@ export function onlineSessionServices(
     Date.now() < authority.wallDeadline
       ? authority
       : undefined;
-  const liveAuthority = () => (hidden ? undefined : relayAuthority());
+  const liveAuthority = () => (suspended ? undefined : relayAuthority());
 
   function publish(state: LobbyState) {
     lobby = state;
@@ -126,7 +128,7 @@ export function onlineSessionServices(
     status: (ids) => {
       // Publish only reports changes, so a roster learned while hidden must be
       // stored and applied when the tab returns.
-      if (hidden) {
+      if (suspended) {
         hiddenRoster = ids;
         return;
       }
@@ -157,7 +159,7 @@ export function onlineSessionServices(
 
   function schedule(delay = POLL_MS) {
     clearTimeout(timer);
-    if (!active || hidden || !roomId) return;
+    if (!active || suspended || !roomId) return;
     timer = setTimeout(() => {
       if (actions) return schedule();
       const before = version;
@@ -321,9 +323,15 @@ export function onlineSessionServices(
     return lobby;
   }
 
+  function cancelSuspension() {
+    clearTimeout(suspensionTimer);
+    suspensionTimer = undefined;
+  }
+
   function suspend() {
-    if (hidden) return;
-    hidden = true;
+    cancelSuspension();
+    if (suspended) return;
+    suspended = true;
     clearTimeout(timer);
     // The relay stays up until the lease ends. After a long hide, the host
     // must reconnect to open the match again.
@@ -338,14 +346,16 @@ export function onlineSessionServices(
   }
 
   function resume() {
-    const wasHidden = hidden;
-    hidden = document.visibilityState === "hidden";
-    if (wasHidden && !hidden && hiddenRoster) {
+    if (document.visibilityState === "hidden") return;
+    cancelSuspension();
+    if (!suspended) return;
+    suspended = false;
+    if (hiddenRoster) {
       connected = hiddenRoster;
       hiddenRoster = undefined;
       publish({ ...lobby, connected });
     }
-    if (!wasHidden || hidden || !roomId) return;
+    if (!roomId) return;
     const current = roomId;
     const token = presence;
     void (
@@ -359,13 +369,16 @@ export function onlineSessionServices(
     )
       .catch(() => undefined)
       .finally(() => {
-        if (!hidden && roomId === current) schedule(0);
+        if (!suspended && roomId === current) schedule(0);
       });
   }
 
   function onVisibility() {
-    if (document.visibilityState === "hidden") suspend();
-    else resume();
+    if (document.visibilityState !== "hidden") return resume();
+    // Keep renewing the real lease and exchanging peer messages during a
+    // brief tab switch. Navigation (pagehide) still suspends immediately.
+    if (!suspended && suspensionTimer === undefined)
+      suspensionTimer = setTimeout(suspend, TAB_SWITCH_GRACE_MS);
   }
 
   return {
@@ -413,6 +426,7 @@ export function onlineSessionServices(
           listeners.delete(listener);
           if (listeners.size) return;
           active = false;
+          cancelSuspension();
           version++;
           clearTimeout(timer);
           expire();
