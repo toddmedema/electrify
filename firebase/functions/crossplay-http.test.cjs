@@ -13,6 +13,7 @@ function setup({
   usage,
   beforeAcquire,
   afterAcquire,
+  beforeRelease,
   steamEnabled = true,
   collisions = 0,
   turn = false,
@@ -42,6 +43,10 @@ function setup({
   const tickets = new Set();
   const steamCalls = [];
   const audits = [];
+  const capacity = capacityStore(limits, true, {
+    rooms: documents,
+    clock: () => now,
+  });
   const current = (id) => ({
     room: documents.has(id) ? structuredClone(documents.get(id)) : null,
     snapshot: documents.get(id),
@@ -96,7 +101,11 @@ function setup({
         const data = accounts.get(id);
         if (data?.tokenHash === tokenHash) data.revoked = true;
       },
-      ...capacityStore(limits, true, { rooms: documents, clock: () => now }),
+      ...capacity,
+      releaseRoom: async (...args) => {
+        await beforeRelease?.();
+        return capacity.releaseRoom(...args);
+      },
       reserveInviteCode: async (digest, id, expiresAt) => {
         if (inviteFailures > 0) {
           inviteFailures--;
@@ -1360,6 +1369,56 @@ for (const expired of [false, true]) {
     },
   );
 }
+
+test("retrying a campaign switch whose reply was lost still opens the campaign", async () => {
+  const ctx = setup();
+  const { token, roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+  assert.equal((await reconnect()).status, 200);
+  // The client never saw that reply, so it asks to replace the same lobby again.
+  const retry = await reconnect();
+  assert.equal(retry.body.error, undefined);
+  assert.equal(retry.body.lobby.lobbyId, roomId);
+  assert.equal(
+    (await ctx.call("room/state", { roomId: replaceLobby }, { token })).status,
+    404,
+  );
+});
+
+test("a failed slot release does not report a saved change as failed", async () => {
+  let failing = false;
+  const ctx = setup({
+    beforeRelease: () => {
+      if (failing) throw new Error("contention");
+    },
+  });
+  const { token, roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+  failing = true;
+  assert.equal((await reconnect()).status, 200);
+  assert.equal(
+    (await ctx.call("room/leave", { roomId }, { token })).status,
+    200,
+  );
+  assert.equal(ctx.documents.get(replaceLobby).expiresAt <= 10_000, true);
+});
+
+test("room polls keep a missing required player unsettled so signaling stays fast", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const room = await ctx.create(token);
+  const guest = await ctx.login("guest");
+  const joined = await ctx.joinPlayer(room, guest);
+  const roomId = room.lobby.lobbyId;
+  const peer = joined.lobby.selfId;
+  const ids = joined.lobby.members.map(({ id }) => id);
+  await ctx.call("room/lock", { roomId, ids, requiredIds: ids }, { token });
+  await ctx.call("room/leave", { roomId }, { token: guest });
+  const relays = async () =>
+    (await ctx.call("room/state", { roomId }, { token })).body.authority
+      .settledRelays;
+  assert.deepEqual(await relays(), { [peer]: "" });
+  await ctx.call("room/withdraw", { roomId }, { token: guest });
+  assert.deepEqual(await relays(), {});
+});
 
 test("usage counts health checks and both checks around a bulk read", async () => {
   const batches = [];
