@@ -134,3 +134,10 @@ test("a configured relay policy rejects public addresses outside its ranges", ()
     null,
   );
 });
+
+test("relay ranges must start at the network address", () => {
+  for (const value of ["8.8.8.8/16", "2606:4700::1/32", "2606:4700:8001::/33"])
+    assert.equal(createRelayPolicy(value), null, value);
+  for (const value of ["8.8.8.8/32", "2606:4700:8000::/33"])
+    assert.equal(typeof createRelayPolicy(value), "function", value);
+});

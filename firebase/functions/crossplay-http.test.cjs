@@ -14,6 +14,7 @@ function setup({
   steamEnabled = true,
   collisions = 0,
   turn = false,
+  relayPolicy,
 } = {}) {
   let now = 10_000;
   const signaling = turn
@@ -22,6 +23,7 @@ function setup({
           collection: () => ({ doc: () => ({}) }),
           doc: () => ({}),
         },
+        relayPolicy,
         keyId: "key",
         keyToken: "test-token",
         loadRoom: async () => null,
@@ -44,6 +46,7 @@ function setup({
   });
   const service = createCrossplay({
     usage,
+    permitted: signaling?.permitted,
     origins: [ORIGIN],
     quotaKey: "fixture-does-not-leave-unit-tests",
     clock: () => now,
@@ -1128,4 +1131,55 @@ test("four-player steady polling fits the room-hour budget without logging room 
   assert.equal(costReport(samples).overBudget, false);
   assert.equal(costReport(samples, 0.01).overBudget, true);
   assert.throws(() => costReport([]), /No renewed room time/);
+});
+
+test("room polls do not confirm cached descriptions rejected by the current policy", async () => {
+  const ctx = setup({ turn: true, relayPolicy: () => false });
+  const token = await ctx.login("host");
+  const room = await ctx.create(token);
+  const guest = await ctx.joinPlayer(room, await ctx.login("guest"));
+  const roomId = room.lobby.lobbyId;
+  const peer = guest.lobby.selfId;
+  await ctx.call("signal/read", { roomId }, { token });
+  const stored = ctx.documents.get(roomId);
+  stored.locked = true;
+  Object.assign(stored.signals[peer], {
+    offer: { type: "offer", sdp: "stale" },
+    answer: { type: "answer", sdp: "stale" },
+  });
+  const result = await ctx.call("room/state", { roomId }, { token });
+  assert.equal(result.body.authority.settledRelays[peer], "");
+});
+
+test("a rejected campaign or an occupied setup never closes the original lobby", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const saved = await ctx.create(token);
+  const roomId = saved.lobby.lobbyId;
+  const stored = ctx.documents.get(roomId);
+  stored.locked = true;
+  stored.head = { epoch: stored.epoch, matchId: "saved", savedAt: 10000 };
+  await ctx.call("room/leave", { roomId }, { token });
+  const lobby = await ctx.create(token);
+  const replaceLobby = lobby.lobby.lobbyId;
+  const load = (rules) =>
+    ctx.call("room/reconnect", { roomId, rules, replaceLobby }, { token });
+  assert.equal(
+    (await load("coop-2-" + "b".repeat(64))).body.error,
+    "incompatible",
+  );
+  const guest = await ctx.login("guest");
+  await ctx.joinPlayer(lobby, guest);
+  assert.equal((await load(RULES)).body.error, "lobby_occupied");
+  assert.equal(
+    (await ctx.call("room/state", { roomId: replaceLobby }, { token })).body
+      .authority.hostLeaseOpen,
+    true,
+  );
+  await ctx.call("room/leave", { roomId: replaceLobby }, { token: guest });
+  assert.equal((await load(RULES)).status, 200);
+  assert.equal(
+    (await ctx.call("room/state", { roomId: replaceLobby }, { token })).status,
+    404,
+  );
 });
