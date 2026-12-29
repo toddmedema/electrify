@@ -1,3 +1,4 @@
+import { FacilityActionNote } from "../base/FacilityUpgradeAction";
 import { useMoney } from "../base/CurrencyContext";
 import * as React from "react";
 import {
@@ -13,7 +14,6 @@ import AppIcon from "../base/AppIcon";
 import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import ConceptIcon from "../base/ConceptIcon";
 import {
-  COAL_REPOWER_UPGRADES,
   FacilityOperatingType,
   isCoalRepower,
   GameType,
@@ -24,12 +24,13 @@ import {
   isUpgradingAt,
 } from "../../helpers/Hazards";
 import { gasConversionQuote } from "../../helpers/GasConversion";
+import { coalRepowerInProgress } from "../../helpers/CoalRepower";
 import {
-  coalRepowerInProgress,
-  coalRepowerPurchaseTerms,
-  coalRepowerQuote,
-} from "../../helpers/CoalRepower";
-import { CoalRepowerReview, coalRepowerActionLabel } from "../base/CoalRepower";
+  CoalRepowerReview,
+  coalRepowerActionLabel,
+  coalConversionOptions,
+  blockedCoalConversions,
+} from "../base/CoalRepower";
 import { currentCash } from "../../helpers/GameSelectors";
 import {
   facilityCashBack,
@@ -141,25 +142,16 @@ function actionsFor(
   }
   const repowers =
     facilities.length === 1
-      ? COAL_REPOWER_UPGRADES.flatMap((key) => {
-          const quote = coalRepowerQuote(facilities[0], game, key);
-          return quote
-            ? [
-                {
-                  key,
-                  label: coalRepowerActionLabel(key),
-                  facilities,
-                  cost: quote.cost,
-                  requiredCash: coalRepowerPurchaseTerms(
-                    quote,
-                    true,
-                    game.interestRate,
-                  ).amountDue,
-                  confirm: true,
-                },
-              ]
-            : [];
-        })
+      ? coalConversionOptions(facilities[0], game).map(
+          ({ kind, cost, amountDue }) => ({
+            key: kind,
+            label: coalRepowerActionLabel(kind),
+            facilities,
+            cost,
+            requiredCash: amountDue,
+            confirm: true,
+          }),
+        )
       : [];
   return [
     ...upgrades,
@@ -258,6 +250,11 @@ export default function FacilityContextMenu(props: {
     const requiredCash = action.requiredCash ?? action.cost;
     return requiredCash !== undefined && requiredCash > cash;
   };
+  const available = offered.filter((action) => !unaffordable(action));
+  const blocked = offered.filter(unaffordable).map((action) => action.key);
+  const restricted = blockedCoalConversions(blocked.filter(isCoalRepower));
+  if (blocked.includes("combinedCycle")) restricted.push("converted");
+  if (blocked.includes("coldWeatherPackage")) restricted.push("winterized");
   const cashBack = affected.reduce(
     (sum, facility) => sum + facilityCashBack(facility, game.date.minute),
     0,
@@ -282,8 +279,6 @@ export default function FacilityContextMenu(props: {
       }
     }
   };
-  const actionLabel = (action: FleetAction, bulk: boolean) =>
-    `${action.label}${bulk ? ` (${action.facilities.length})` : ""}${action.cost !== undefined ? ` (${formatPurchasePrice(action.cost)})` : ""}`;
   const title =
     props.tileCaption ??
     (selected.length === 1
@@ -337,14 +332,13 @@ export default function FacilityContextMenu(props: {
             </MenuItem>
           ),
         )}
-        {!!props.tileActions?.length && !!offered.length && <Divider />}
-        {offered.flatMap((action, index) => [
+        {!!props.tileActions?.length && !!available.length && <Divider />}
+        {available.flatMap((action, index) => [
           ...(action.key === "sell" && index > 0
             ? [<Divider key="sale-divider" />]
             : []),
           <MenuItem
             key={action.key}
-            disabled={unaffordable(action)}
             onClick={() => {
               props.onClose();
               if (action.confirm)
@@ -359,13 +353,17 @@ export default function FacilityContextMenu(props: {
               {facilityActionIcon(action.key, "small")}
             </ListItemIcon>
             <ListItemText>
-              {actionLabel(action, selected.length > 1)}
+              {action.label}
+              {selected.length > 1 && ` (${action.facilities.length})`}
             </ListItemText>
           </MenuItem>,
         ])}
-        {offered.some(unaffordable) && (
+        {restricted.length > 0 && (
           <ListSubheader disableSticky className="facilityMenuHint">
-            More cash needed for disabled upgrades
+            <FacilityActionNote
+              actions={restricted}
+              bulk={selected.length > 1}
+            />
           </ListSubheader>
         )}
       </Menu>

@@ -37,10 +37,7 @@ import {
 } from "./ConstructionProgress";
 import ConfirmDialog from "./ConfirmDialog";
 import FacilityDetails from "./FacilityDetails";
-import GasConversion from "./GasConversion";
-import FacilityCapacityUpgrade, {
-  type FacilityCapacityUpgradeActions,
-} from "./FacilityCapacityUpgrade";
+import type { FacilityCapacityUpgradeActions } from "./FacilityCapacityUpgrade";
 
 export interface FacilityDetailActions extends FacilityCapacityUpgradeActions {
   onSell: (id: number) => void;
@@ -114,38 +111,26 @@ function FacilityActions(props: {
             </span>
           </Button>
         )}
-      {showSale &&
-        (facility.saleRestricted ? (
-          <Typography
-            variant="caption"
-            color="textSecondary"
-            className="facilityActionNote"
-          >
-            This plant can't be sold.
-          </Typography>
-        ) : (
-          !repowering &&
-          !renewing && (
-            <Button
-              className={
-                underConstruction ? "facilityCancelConstruction" : undefined
-              }
-              variant="outlined"
-              startIcon={facilityActionIcon(
-                underConstruction ? "cancelConstruction" : "sell",
-              )}
-              aria-label={
-                (underConstruction ? "Cancel construction of " : "Sell ") +
-                facility.name
-              }
-              onClick={onOpenSell}
-            >
-              <span className="facilityActionLabel">
-                {underConstruction ? "Cancel construction" : "Sell"}
-              </span>
-            </Button>
-          )
-        ))}
+      {showSale && !facility.saleRestricted && !repowering && !renewing && (
+        <Button
+          className={
+            underConstruction ? "facilityCancelConstruction" : undefined
+          }
+          variant="outlined"
+          startIcon={facilityActionIcon(
+            underConstruction ? "cancelConstruction" : "sell",
+          )}
+          aria-label={
+            (underConstruction ? "Cancel construction of " : "Sell ") +
+            facility.name
+          }
+          onClick={onOpenSell}
+        >
+          <span className="facilityActionLabel">
+            {underConstruction ? "Cancel construction" : "Sell"}
+          </span>
+        </Button>
+      )}
     </>
   );
 }
@@ -343,39 +328,24 @@ export default function ExpandedFacilityDetails({
     onOpenSell: openSale,
   };
   const details = (
-    <>
-      <FacilityDetails
-        facility={facility}
-        date={game.date}
-        seed={game.seed}
-        location={game.location}
-        game={game}
-        onRenew={actions.onRenew}
-        onRetrofit={actions.onRetrofit}
-        operationSectionRef={operationSection}
+    <FacilityDetails
+      facility={facility}
+      date={game.date}
+      seed={game.seed}
+      location={game.location}
+      game={game}
+      onRenew={actions.onRenew}
+      onRetrofit={actions.onRetrofit}
+      operationSectionRef={operationSection}
+      expandRequest={expandRequest}
+      onExpand={actions.onExpand}
+      onCancelExpansion={actions.onCancelExpansion}
+    >
+      <MemoizedFacilityActions
+        {...actionProps}
+        layer={mapInspector ? "details" : undefined}
       />
-      <FacilityCapacityUpgrade
-        key={expandRequest}
-        openOnMount={expandRequest !== undefined}
-        facility={facility}
-        game={game}
-        onExpand={actions.onExpand}
-        onCancelExpansion={actions.onCancelExpansion}
-        fallbackFocusRef={operationSection}
-      >
-        {!permanentlyShutdown && (
-          <GasConversion
-            facility={facility}
-            game={game}
-            onRetrofit={actions.onRetrofit}
-          />
-        )}
-        <MemoizedFacilityActions
-          {...actionProps}
-          layer={mapInspector ? "details" : undefined}
-        />
-      </FacilityCapacityUpgrade>
-    </>
+    </FacilityDetails>
   );
   return (
     <>

@@ -101,7 +101,7 @@ function facilityMaximum(game: GameType, id: number) {
   return quote.maxSize;
 }
 function open() {
-  fireEvent.click(screen.getByRole("button", { name: "Upgrade capacity" }));
+  fireEvent.click(screen.getByRole("button", { name: "Upgrade" }));
   return screen.getByRole("dialog");
 }
 
@@ -113,9 +113,7 @@ it("does not price catalogues while the upgrade review is closed or its clock ad
     const later = cloneDeep(view.game);
     later.date.minute += 1;
     view.rerender(later);
-    expect(
-      screen.getByRole("button", { name: "Upgrade capacity" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Upgrade" })).toBeEnabled();
     expect(quote).not.toHaveBeenCalled();
     open();
     expect(quote).toHaveBeenCalled();
@@ -124,57 +122,30 @@ it("does not price catalogues while the upgrade review is closed or its clock ad
   }
 });
 
-it("explains unavailable upgrades on hover and focus without opening a review", async () => {
-  jest.useFakeTimers();
-  try {
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-    const view = show();
-    const retrofit = cloneDeep(view.game);
-    retrofit.facilities[0].upgradeInProgress = {
-      upgrade: "coldWeatherPackage",
-      cost: 1e6,
-      startsMinute: 0,
-      completesMinute: 100,
-    };
-    view.rerender(retrofit);
-    const offer = screen.getByRole("button", { name: "Upgrade capacity" });
-    expect(offer).toHaveAttribute("aria-disabled", "true");
-    expect(
-      screen.queryByText("Finish the existing retrofit first."),
-    ).not.toBeInTheDocument();
-    await user.hover(offer);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent(
-      "Finish the existing retrofit first.",
-    );
-    await user.unhover(offer);
-    await waitFor(() =>
-      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument(),
-    );
+function expectExpansionUnavailable() {
+  expect(screen.queryByRole("button", { name: "Upgrade" })).toBeNull();
+  expect(screen.getByText("This plant can't be expanded.")).toBeVisible();
+}
 
-    const capped = cloneDeep(view.game);
-    capped.facilities[0].peakW = 6e9;
-    view.rerender(capped);
-    expect(screen.getByText("Already at Oil's 6GW limit.")).toBeVisible();
-    expect(offer).toHaveAccessibleDescription("Already at Oil's 6GW limit.");
-    await user.tab();
-    expect(offer).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  } finally {
-    jest.useRealTimers();
-  }
-});
-
-it("says a named landmark plant cannot be expanded instead of quoting a zero limit", () => {
+it("replaces expansion with a note during retrofits, at capacity and for landmarks", () => {
   const view = show();
+  const retrofit = cloneDeep(view.game);
+  retrofit.facilities[0].upgradeInProgress = {
+    upgrade: "coldWeatherPackage",
+    cost: 1e6,
+    startsMinute: 0,
+    completesMinute: 100,
+  };
+  view.rerender(retrofit);
+  expectExpansionUnavailable();
+  const capped = cloneDeep(view.game);
+  capped.facilities[0].peakW = 6e9;
+  view.rerender(capped);
+  expectExpansionUnavailable();
   const landmark = cloneDeep(view.game);
   landmark.facilities[0].name = "McNeil";
   view.rerender(landmark);
-  const offer = screen.getByRole("button", { name: "Upgrade capacity" });
-  expect(offer).toHaveAttribute("aria-disabled", "true");
-  expect(screen.getByText("McNeil can't be expanded.")).toBeVisible();
-  expect(offer).toHaveAccessibleDescription("McNeil can't be expanded.");
-  expect(screen.queryByText(/0 ?W limit/)).not.toBeInTheDocument();
+  expectExpansionUnavailable();
 });
 
 it.each([
@@ -220,9 +191,7 @@ it.each([
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(
-      screen.getByRole("button", { name: "Upgrade capacity" }),
-    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Upgrade" })).toHaveFocus();
   },
 );
 
@@ -273,11 +242,7 @@ it("uses the multiplayer board to explain a solar expansion ceiling", () => {
   if (quote.status !== "unavailable") throw new Error("Expected a site limit");
   expect(quote.maxSize).toBe(limit);
   view.rerender(game);
-  const upgrade = screen.getByRole("button", { name: "Upgrade capacity" });
-  expect(upgrade).toHaveAccessibleDescription(
-    quote.reason.replace("That size is above", "Already at"),
-  );
-  expect(upgrade).toHaveAttribute("aria-disabled", "true");
+  expectExpansionUnavailable();
 });
 
 it("quotes and displays the remaining capacity of storage on a co-op mountain", () => {
@@ -293,20 +258,12 @@ it("quotes and displays the remaining capacity of storage on a co-op mountain", 
   };
   game.facilities = [facility];
   view.rerender(game);
-  const reason = "Already at the 500MWh limit on this mountain.";
-  const upgrade = screen.getByRole("button", { name: "Upgrade capacity" });
-  expect({
-    quote: facilityExpansionQuote(game, facility.id, 510e6),
-    described: screen.queryByText(reason)?.id,
-  }).toMatchObject({
-    quote: {
-      status: "unavailable",
-      maxSize: 500e6,
-      reason: "That size is above the 500MWh limit on this mountain.",
-    },
-    described: upgrade.getAttribute("aria-describedby"),
+  expect(facilityExpansionQuote(game, facility.id, 510e6)).toMatchObject({
+    status: "unavailable",
+    maxSize: 500e6,
+    reason: "That size is above the 500MWh limit on this mountain.",
   });
-  expect(upgrade).toHaveAccessibleDescription(reason);
+  expectExpansionUnavailable();
 });
 
 it("distinguishes a plant just below its limit from the proposed capacity", () => {
@@ -404,7 +361,7 @@ it("locks dismissal and duplicate submission until the host responds, keeping re
 
 it("closes on Escape and restores focus to the offer", async () => {
   show();
-  const offer = screen.getByRole("button", { name: "Upgrade capacity" });
+  const offer = screen.getByRole("button", { name: "Upgrade" });
   expect(
     screen.queryByRole("heading", { name: "Capacity upgrade" }),
   ).not.toBeInTheDocument();

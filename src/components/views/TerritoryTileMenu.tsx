@@ -125,7 +125,7 @@ export default function TerritoryTileMenu({
   );
   if (limit?.status === "ready" || canCancelCapacity) {
     tileActions.push({
-      label: canCancelCapacity ? "Cancel capacity upgrade" : "Upgrade capacity",
+      label: canCancelCapacity ? "Cancel capacity upgrade" : "Upgrade",
       icon: canCancelCapacity ? (
         facilityActionIcon("cancelUpgrade", "small")
       ) : (

@@ -7,7 +7,7 @@ import {
   GameType,
   RetrofitFacilityAction,
 } from "../../Types";
-import { gasConversionQuote } from "../../helpers/GasConversion";
+import type { gasConversionQuote } from "../../helpers/GasConversion";
 import { currentCash } from "../../helpers/GameSelectors";
 import { formatPercent, formatNumber } from "../../helpers/Format";
 import ConfirmDialog from "./ConfirmDialog";
@@ -16,6 +16,7 @@ import DecisionImpactPreview from "./DecisionImpactPreview";
 import { getInflationIndex } from "../../data/Economy";
 
 export default function GasConversion(props: {
+  quote: NonNullable<ReturnType<typeof gasConversionQuote>>;
   facility: FacilityOperatingType;
   game: GameType;
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
@@ -24,9 +25,7 @@ export default function GasConversion(props: {
   const { formatMoneyConcise, formatPurchasePrice } = useMoney(
     currencyForLocation(props.game.location, props.game.startingYear),
   );
-  const quote = gasConversionQuote(props.facility, props.game);
-  if (!quote || !props.onRetrofit) return null;
-  const { facility, game } = props;
+  const { facility, game, quote } = props;
   const cash = currentCash(game);
   const shortfall = Math.max(0, quote.cost - cash);
   const escalation =
@@ -36,13 +35,12 @@ export default function GasConversion(props: {
     `${formatMoneyConcise(before * escalation)} → ${formatMoneyConcise(after)}/${unit}`;
   return (
     <>
-      <FacilityUpgradeAction
-        className="facilityRetrofitInline"
-        label="Convert"
-        cost={quote.cost}
-        shortfall={shortfall}
-        onClick={() => setConfirming(true)}
-      />
+      {shortfall === 0 && (
+        <FacilityUpgradeAction
+          label="Convert"
+          onClick={() => setConfirming(true)}
+        />
+      )}
       {confirming && (
         <ConfirmDialog
           open

@@ -32,7 +32,7 @@ import FacilityDetails from "./FacilityDetails";
 import ExpandedFacilityDetails from "./ExpandedFacilityDetails";
 import { UnitsContext } from "./UnitsContext";
 import { MANUAL_ENTRY } from "./ManualEntries";
-import { useAppDispatch, useAppSelector } from "../../Store";
+import { store, useAppDispatch, useAppSelector } from "../../Store";
 import gameReducer from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
@@ -250,14 +250,14 @@ it.each([false, true])(
     expect(
       shutdown
         ? screen.getByRole("region", { name: "Operation" })
-        : screen.getByRole("button", { name: "Upgrade capacity" }),
+        : screen.getByRole("button", { name: "Upgrade" }),
     ).toHaveFocus();
     expect(
       screen.queryAllByRole("region", { name: "Capacity upgrade" }),
     ).toHaveLength(0);
-    expect(
-      screen.queryAllByRole("button", { name: "Upgrade capacity" }),
-    ).toHaveLength(shutdown ? 0 : 1);
+    expect(screen.queryAllByRole("button", { name: "Upgrade" })).toHaveLength(
+      shutdown ? 0 : 1,
+    );
     expect(
       screen.queryByRole("heading", { name: "Capacity upgrade" }),
     ).not.toBeInTheDocument();
@@ -271,27 +271,24 @@ describe("weather resilience details", () => {
     showDetails(game, gas);
     expect(section()).not.toHaveTextContent("Standard winterization");
     expect(section()).not.toHaveTextContent("Rated to −8°C");
-    const cost = retrofitCost(gas, game, "coldWeatherPackage")!;
     expect(
       within(section()).getByRole("button", {
-        name: `Add cold-weather package (${formatMoneyConcise(cost)})`,
+        name: "Add cold-weather package",
       }),
     ).toBeEnabled();
   });
 
-  it("says how much cash a retrofit still needs and ties it to the button", () => {
+  it("hides unaffordable winterization", () => {
     const game = coldGame();
     const gas = game.facilities[0];
     const cost = retrofitCost(gas, game, "coldWeatherPackage")!;
     game.timeline[0].cash = cost - 1000000;
     showDetails(game, gas);
-    const button = within(section()).getByRole("button", {
-      name: /^Add cold-weather package/,
-    });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription(
-      `${formatMoneyConcise(1000000)} more cash needed`,
-    );
+    expect(
+      screen.queryByRole("button", { name: /^Add cold-weather package/ }),
+    ).toBeNull();
+    expect(screen.getByText("This plant can't be winterized.")).toBeVisible();
+    expect(screen.queryByText(/more cash needed/)).toBeNull();
   });
 
   it("disables Pay when cash falls short while the dialog is open", () => {
@@ -324,7 +321,7 @@ describe("weather resilience details", () => {
     const { onRetrofit } = showDetails(game, gas);
     fireEvent.click(
       within(section()).getByRole("button", {
-        name: `Add cold-weather package (${formatMoneyConcise(cost)})`,
+        name: "Add cold-weather package",
       }),
     );
     const dialog = screen.getByRole("dialog", {
@@ -762,7 +759,7 @@ it("requires a new review if the retrofit price changes while the dialog is open
   const oil = game.facilities.find((f) => f.fuel === "Oil")!;
   const onRenew = jest.fn();
   const view = render(details(game, oil, jest.fn(), { onRenew }));
-  fireEvent.click(screen.getByRole("button", { name: /^Retrofit / }));
+  fireEvent.click(screen.getByRole("button", { name: "Retrofit" }));
   expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
     /Runs at 50% of normal capacity.*one month.*age resets from/,
   );
@@ -772,4 +769,56 @@ it("requires a new review if the retrofit price changes while the dialog is open
   };
   view.rerender(details(game, later, jest.fn(), { onRenew }));
   expect(screen.getByRole("button", { name: /^Pay / })).toBeDisabled();
+});
+
+it("combines restrictions and restores affordable Retrofit in the action bar", () => {
+  const game = createGame({ scenarioId: 104, seed: 4242 });
+  const oil = game.facilities.find((f) => f.fuel === "Oil")!;
+  oil.saleRestricted = true;
+  oil.peakW = 6e9;
+  const props = {
+    facility: oil,
+    onRenew: jest.fn(),
+    onExpand: jest.fn(),
+    onSell: jest.fn(),
+    onTogglePause: jest.fn(),
+  };
+  const poor = cloneDeep(game);
+  currentTick(poor)!.cash = 0;
+  const view = render(
+    <Provider store={store}>
+      <ExpandedFacilityDetails {...props} game={poor} />
+    </Provider>,
+  );
+  const bar = within(screen.getByRole("group", { name: "Facility actions" }));
+  expect(
+    bar.getByText("This plant can't be sold, expanded, or retrofitted."),
+  ).toBeVisible();
+  expect(
+    bar.getAllByRole("button").map((button) => button.textContent),
+  ).toEqual(["Pause"]);
+  expect(screen.queryByText(/more cash needed/)).toBeNull();
+  currentTick(game)!.cash = 1e12;
+  view.rerender(
+    <Provider store={store}>
+      <ExpandedFacilityDetails {...props} game={game} />
+    </Provider>,
+  );
+  expect(bar.getByText("This plant can't be sold or expanded.")).toBeVisible();
+  expect(bar.getByRole("button", { name: "Retrofit" })).toBeEnabled();
+});
+
+it("summarizes both unaffordable coal conversions once", () => {
+  const game = createGame({ scenarioId: 100, seed: 4242 });
+  const coal = game.facilities.find((f) => f.fuel === "Coal")!;
+  currentTick(game)!.cash = 0;
+  const view = showDetails(game, coal);
+  expect(screen.getByText("This plant can't be converted.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Convert to/ })).toBeNull();
+  const funded = cloneDeep(game);
+  currentTick(funded)!.cash = 1e12;
+  view.rerender(funded);
+  expect(screen.getAllByRole("button", { name: /^Convert to/ })).toHaveLength(
+    2,
+  );
 });

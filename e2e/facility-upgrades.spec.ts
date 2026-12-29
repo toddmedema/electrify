@@ -23,26 +23,24 @@ for (const theme of ["dark"] as const) {
     await expect(row.getByText("Combined-cycle conversion")).toHaveCount(0);
     await expect(row.getByText(/output afterward/)).toHaveCount(0);
     const action = actions.getByRole("button", {
-      name: /^Convert \([^)]+\)$/,
+      name: "Convert",
+      exact: true,
     });
-    await expect(action).toBeDisabled();
-    await expect(action).toHaveAccessibleDescription(/more cash needed/);
-    const labels = await actions.getByRole("button").allInnerTexts();
-    const upgradeIndex = labels.findIndex((label) =>
-      label.startsWith("Upgrade capacity"),
+    await expect(action).toHaveCount(0);
+    await expect(
+      actions.getByRole("button", { name: "Upgrade", exact: true }),
+    ).toBeEnabled();
+    await expect(actions.locator(".facilityActionNote")).toContainText(
+      /converted/,
     );
-    const convertIndex = labels.findIndex((label) =>
-      label.startsWith("Convert"),
-    );
-    expect(upgradeIndex).toBeGreaterThanOrEqual(0);
-    expect(convertIndex).toBeGreaterThan(upgradeIndex);
+    await expect(row).not.toContainText("more cash needed");
     const resilience = row.getByRole("region", { name: "Upgrades" });
     await expect(resilience).toContainText("Cold-weather package");
     await expect(resilience).not.toContainText("Cold protection");
     await expect(resilience).toContainText("Rated to");
     const layout = await actions.evaluate((element) => {
       const button = element.querySelector("button")!;
-      const note = element.querySelector(".facilityRetrofit p")!;
+      const note = element.querySelector(".facilityActionNote")!;
       return {
         stacked:
           note.getBoundingClientRect().top >=
@@ -90,7 +88,7 @@ test("capacity upgrades use the build slider and cash or loan choices", async ({
     has: page.locator(".facilityName", { hasText: /^Natural Gas Peaker$/ }),
   });
   await row.locator(".facilityDisclosure").click();
-  await row.getByRole("button", { name: "Upgrade capacity" }).click();
+  await row.getByRole("button", { name: "Upgrade", exact: true }).click();
   const review = page.getByRole("dialog", { name: /Upgrade.*capacity/ });
   const slider = review.getByRole("slider", { name: "New capacity" });
   const readout = review.locator(".constructionCapacity");

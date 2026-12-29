@@ -35,7 +35,7 @@ import {
 import { getInflationIndex } from "../../data/Economy";
 import { currentCash } from "../../helpers/GameSelectors";
 import { expansionSizeOptions } from "../../helpers/BuildSizing";
-import { reachedCapacityReason } from "../../helpers/SiteLimitCopy";
+import { FacilityActionNote } from "./FacilityUpgradeAction";
 import {
   formatBuildMonths,
   formatWatts,
@@ -75,12 +75,14 @@ export default function FacilityCapacityUpgrade({
   onCancelExpansion,
   openOnMount = false,
   fallbackFocusRef,
+  restricted = [],
   children,
 }: {
   facility: FacilityOperatingType;
   game: GameType;
   openOnMount?: boolean;
   fallbackFocusRef?: React.RefObject<HTMLElement>;
+  restricted?: string[];
   children?: React.ReactNode;
 } & FacilityCapacityUpgradeActions) {
   const money = useMoney(currencyForLocation(game.location, game.startingYear));
@@ -113,26 +115,11 @@ export default function FacilityCapacityUpgrade({
     technologyMaximum,
     site?.maxSize ?? Infinity,
   );
-  // An inherited landmark plant keeps its own name, which is no catalog technology.
-  const capacityReason =
-    technologyMaximum <= 0
-      ? `${facility.name} can't be expanded.`
-      : physicalMaximum <= size
-        ? reachedCapacityReason({
-            name: facility.name,
-            technologyLimit: technologyMaximum,
-            siteLimit: site?.maxSize,
-            terrain: tile?.terrain,
-            format: capacity,
-          })
-        : undefined;
-  const capacityReasonId = React.useId();
-  const physicalUnavailable = facility.upgradeInProgress
-    ? "Finish the existing retrofit first."
-    : game.multiplayer?.territorial &&
-        (!tile || !tileSupportsFacilityTechnology(tile, facility))
-      ? "This plant has no expandable building tile."
-      : capacityReason;
+  const physicalUnavailable =
+    !!facility.upgradeInProgress ||
+    physicalMaximum <= size ||
+    (game.multiplayer?.territorial &&
+      (!tile || !tileSupportsFacilityTechnology(tile, facility)));
   const expandOnMount =
     openOnMount &&
     !!onExpand &&
@@ -246,11 +233,7 @@ export default function FacilityCapacityUpgrade({
       )
     : 0;
   const unavailable =
-    availability?.status === "unavailable"
-      ? availability.reason
-      : physicalUnavailable;
-  const showCapacityReason = !!capacityReason && unavailable === capacityReason;
-  const offer = !!onExpand && !unavailable;
+    availability?.status === "unavailable" ? availability.reason : undefined;
   const changeTarget = (value: number) => {
     setTargetSize(value);
     setMessage(undefined);
@@ -338,6 +321,11 @@ export default function FacilityCapacityUpgrade({
     !expansion &&
     facility.yearsToBuildLeft <= 0 &&
     !facilityPermanentlyShutdown(facility, game.date.minute);
+  const canExpand = showOffer && !physicalUnavailable && !unavailable;
+  const blocked = [];
+  if (facility.saleRestricted) blocked.push("sold");
+  if (showOffer && !canExpand) blocked.push("expanded");
+  blocked.push(...restricted);
   return (
     <>
       {expansion && facility.yearsToBuildLeft <= 0 && (
@@ -390,21 +378,16 @@ export default function FacilityCapacityUpgrade({
           {message}
         </Typography>
       )}
-      {(showOffer || children) && (
+      {(showOffer || children || blocked.length > 0) && (
         <div
           className="facilityActions"
           role="group"
           aria-label="Facility actions"
         >
-          {showOffer && (
+          {canExpand && (
             <Tooltip
               describeChild
-              title={
-                showCapacityReason
-                  ? null
-                  : (unavailable ??
-                    "Add capacity while the existing facility keeps operating.")
-              }
+              title="Add capacity while the existing facility keeps operating."
               placement="top"
               arrow
             >
@@ -412,31 +395,19 @@ export default function FacilityCapacityUpgrade({
                 ref={upgradeButton}
                 variant="outlined"
                 startIcon={<ConceptIcon concept="build" decorative />}
-                aria-disabled={!offer || pending || undefined}
-                aria-describedby={
-                  showCapacityReason ? capacityReasonId : undefined
-                }
+                aria-disabled={pending || undefined}
                 onClick={() => {
-                  if (!offer || pending) return;
+                  if (pending) return;
                   changeTarget(initialTarget);
                   setOpen(true);
                 }}
               >
-                Upgrade capacity
+                Upgrade
               </Button>
             </Tooltip>
           )}
           {children}
-          {showOffer && showCapacityReason && (
-            <Typography
-              id={capacityReasonId}
-              variant="body2"
-              color="textSecondary"
-              className="facilityCapacityLimit"
-            >
-              {capacityReason}
-            </Typography>
-          )}
+          <FacilityActionNote actions={blocked} />
         </div>
       )}
       {open && (

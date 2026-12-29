@@ -23,24 +23,25 @@ for (const theme of ["light"] as const) {
     await expect(row.getByText("Combined-cycle conversion")).toHaveCount(0);
     await expect(row.getByText(/output afterward/)).toHaveCount(0);
     const action = actions.getByRole("button", {
-      name: /^Convert \([^)]+\)$/,
+      name: "Convert",
+      exact: true,
     });
     const labels = await actions.getByRole("button").allInnerTexts();
-    const upgradeIndex = labels.findIndex((label) =>
-      label.startsWith("Upgrade capacity"),
-    );
+    const upgradeIndex = labels.findIndex((label) => label === "Upgrade");
     const convertIndex = labels.findIndex((label) =>
       label.startsWith("Convert"),
     );
     expect(upgradeIndex).toBeGreaterThanOrEqual(0);
     expect(convertIndex).toBeGreaterThan(upgradeIndex);
+    await expect(action.locator("svg")).toBeVisible();
     await action.click();
     const dialog = page.getByRole("dialog");
     await expectDialogToFit(dialog);
     await expect(dialog).toContainText("6 months");
+    // The conversion retains the starting peaker’s ten years of thermal wear.
     await expect(
       dialog.locator(".decisionImpactFact").filter({ hasText: "Fuel use" }),
-    ).toContainText("11k → 6.27k Btu/kWh");
+    ).toContainText("11.2k → 6.39k Btu/kWh");
     await expect(
       dialog.locator(".decisionImpactFact").filter({ hasText: "Start time" }),
     ).toContainText("10 → 90 minutes");

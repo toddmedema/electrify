@@ -34,10 +34,12 @@ for (const theme of ["light"] as const) {
     const { fleet, coal } = await openCoalDetails(page);
     const repowering = fleet.getByRole("region", { name: "Coal repowering" });
     const cc = repowering.getByRole("button", {
-      name: /^Convert to Natural Gas CC/,
+      name: "Convert to Natural Gas CC",
+      exact: true,
     });
     const peaker = repowering.getByRole("button", {
-      name: /^Convert to Natural Gas Peaker/,
+      name: "Convert to Natural Gas Peaker",
+      exact: true,
     });
     await expect(cc).toBeEnabled();
     await expect(peaker).toBeEnabled();
@@ -52,11 +54,15 @@ for (const theme of ["light"] as const) {
       const actions = page.getByRole("menu", { name: "Facility actions" });
       await expect(
         actions.getByRole("menuitem", {
-          name: /^Convert to Natural Gas Peaker/,
+          name: "Convert to Natural Gas Peaker",
+          exact: true,
         }),
       ).toBeEnabled();
       await actions
-        .getByRole("menuitem", { name: /^Convert to Natural Gas CC/ })
+        .getByRole("menuitem", {
+          name: "Convert to Natural Gas CC",
+          exact: true,
+        })
         .click();
     } else {
       await cc.click();
@@ -180,7 +186,7 @@ test("both coal review entry points support a down payment without full cash", a
   const payCash = dialog.getByRole("button", { name: "Pay cash" });
   const takeLoan = dialog.getByRole("button", { name: "Take loan" });
   await repowering
-    .getByRole("button", { name: /^Convert to Natural Gas CC/ })
+    .getByRole("button", { name: "Convert to Natural Gas CC", exact: true })
     .click();
   await expect(payCash).toBeDisabled();
   await expect(takeLoan).toBeEnabled();
@@ -189,7 +195,7 @@ test("both coal review entry points support a down payment without full cash", a
   await coal.click({ button: "right" });
   await page
     .getByRole("menu", { name: "Facility actions" })
-    .getByRole("menuitem", { name: /^Convert to Natural Gas CC/ })
+    .getByRole("menuitem", { name: "Convert to Natural Gas CC", exact: true })
     .click();
   await expect(payCash).toBeDisabled();
   await expect(takeLoan).toBeEnabled();

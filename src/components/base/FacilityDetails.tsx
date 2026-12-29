@@ -1,10 +1,20 @@
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
+import AppIcon from "./AppIcon";
 import {
   TRANSITION_ASSET,
   TRANSITION_TERMS,
 } from "../../data/CarbonTransition";
 import { currencyForLocation } from "../../helpers/Currency";
 import { useMoney } from "./CurrencyContext";
-import CoalRepower from "./CoalRepower";
+import CoalRepower, {
+  coalConversionOptions,
+  blockedCoalConversions,
+} from "./CoalRepower";
+import GasConversion from "./GasConversion";
+import { gasConversionQuote } from "../../helpers/GasConversion";
+import FacilityCapacityUpgrade, {
+  type FacilityCapacityUpgradeActions,
+} from "./FacilityCapacityUpgrade";
 import { getDateFromMinute } from "../../helpers/DateTime";
 import { renewalTerms, scheduledRenewal } from "../../helpers/FacilityRenewal";
 import { retrofitCost as renewalCost } from "../../helpers/Retrofit";
@@ -131,7 +141,9 @@ function activeResourceGeneration(
   return undefined;
 }
 
-export interface Props {
+export interface Props extends FacilityCapacityUpgradeActions {
+  expandRequest?: number;
+  children?: React.ReactNode;
   facility: FacilityOperatingType;
   date: DateType;
   seed: number;
@@ -233,7 +245,12 @@ function WeatherResilienceSection(props: {
     hazard?.hazard === "EXTREME_COLD"
       ? "Doesn't end this month's cold outage."
       : undefined;
-  if (!summary.installed && !installing && !canOffer) return <></>;
+  if (
+    !summary.installed &&
+    !installing &&
+    (!canOffer || (shortfall > 0 && !confirming))
+  )
+    return <></>;
   return (
     <section className="facilityDetailSection" aria-label="Upgrades">
       <Typography
@@ -270,11 +287,9 @@ function WeatherResilienceSection(props: {
           />
         )}
       </dl>
-      {canOffer && (
+      {canOffer && shortfall === 0 && (
         <FacilityUpgradeAction
           label={actionLabel}
-          cost={cost}
-          shortfall={shortfall}
           onClick={() => setConfirming(true)}
         />
       )}
@@ -462,7 +477,41 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
       ? trend[trend.length - 1] / trend[0] - 1
       : 0;
 
-  return (
+  const { game, onRetrofit } = props;
+  const cash = game ? currentCash(game) : 0;
+  const gas =
+    game && onRetrofit && !permanentlyShutdown
+      ? gasConversionQuote(facility, game)
+      : undefined;
+  const coal =
+    game && onRetrofit && fuel === "Coal"
+      ? coalConversionOptions(facility, game)
+      : [];
+  const weather = resilience && game && !permanentlyShutdown && (
+    <WeatherResilienceSection
+      facility={facility}
+      game={game}
+      summary={resilience}
+      onRetrofit={onRetrofit}
+    />
+  );
+  const weatherCost =
+    onRetrofit && !permanentlyShutdown ? resilience?.retrofitCost : undefined;
+  // Keep the heading mounted for focus when payment starts installation.
+  const weatherInBar =
+    weatherCost !== undefined ||
+    facility.upgradeInProgress?.upgrade === "coldWeatherPackage";
+  const restricted: string[] = [];
+  if (shortfall > 0) restricted.push("retrofitted");
+  if (gas && gas.cost > cash) restricted.push("converted");
+  if (weatherCost !== undefined && weatherCost > cash)
+    restricted.push("winterized");
+  restricted.push(
+    ...blockedCoalConversions(
+      coal.filter(({ amountDue }) => amountDue > cash).map(({ kind }) => kind),
+    ),
+  );
+  const details = (
     <div className="facilityDetails">
       {facility.startingAssetId === TRANSITION_ASSET &&
         facility.permanentShutdownMonth ===
@@ -643,82 +692,68 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               />
             )}
           </dl>
-          {price !== undefined && props.onRenew && (
-            <>
-              <FacilityUpgradeAction
-                label="Retrofit"
-                cost={price}
-                shortfall={shortfall}
-                onClick={() =>
-                  setReview({ facilityId: facility.id, quotedCost: price })
-                }
-              />
-              {review?.facilityId === facility.id && (
-                <ConfirmDialog
-                  open
-                  isolateClicks
-                  title={`Retrofit ${facility.name}?`}
-                  contentClassName="facilityRetrofitDialog"
-                  aria-describedby={renewalDescription}
-                  confirmLabel={`Pay ${formatPurchasePrice(review.quotedCost)}`}
-                  confirmDisabled={shortfall > 0 || review.quotedCost !== price}
-                  onCancel={() => setReview(undefined)}
-                  onConfirm={() => {
-                    focusAfterRenewal.current = true;
-                    setReview(undefined);
-                    props.onRenew?.(review);
-                  }}
-                >
-                  <div id={renewalDescription}>
-                    {review.quotedCost !== price ? (
-                      <DialogContentText>
-                        The price changed to {formatMoneyFull(price, 0)}. Cancel
-                        and reopen Retrofit to review it.
-                      </DialogContentText>
-                    ) : (
-                      <>
-                        <DialogContentText>
-                          Runs at {formatPercent(RENEWAL_OUTPUT_FRACTION)} of
-                          normal capacity (
-                          {formatWatts(
-                            normalCapacity * RENEWAL_OUTPUT_FRACTION,
-                          )}{" "}
-                          maximum) for one month, until {finishMonth}.{" "}
-                          {lowestReserve !== undefined &&
-                            Number.isFinite(lowestReserve) &&
-                            `Lowest reserve this month without retrofit: ${formatWatts(lowestReserve)}.`}
-                          {facility.paused &&
-                            " Remains paused until you resume it."}
-                        </DialogContentText>
-                        <DialogContentText>
-                          Then {isHydro ? "turbine" : "its"} age resets from{" "}
-                          {formatNumber(ageYears)} years to zero.{" "}
-                          {outputFactor < 1 &&
-                            `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
-                          {storage?.annualEnergyDegradation &&
-                            `Usable capacity returns to ${formatWattHours(storage.peakWh)}. Stored energy stays the same. `}
-                          {fuelUseIncreased &&
-                            "Fuel use per MWh returns to its original level. "}
-                          {isHydro && "Sediment stays in the reservoir. "}
-                          {facility.saleRestricted
-                            ? "You still can’t sell this facility."
-                            : valueGain > 0
-                              ? `Resale value rises by ${formatPurchasePrice(valueGain)}.`
-                              : ""}
-                          {loanBalance > 0 && " Existing loans continue."}
-                        </DialogContentText>
-                        <DialogContentText>
-                          Cancel before completion for a refund of the retrofit
-                          cost.
-                          {shortfall > 0 &&
-                            ` You need ${formatPurchasePrice(shortfall)} more cash.`}
-                        </DialogContentText>
-                      </>
-                    )}
-                  </div>
-                </ConfirmDialog>
-              )}
-            </>
+          {price !== undefined && review?.facilityId === facility.id && (
+            <ConfirmDialog
+              open
+              isolateClicks
+              title={`Retrofit ${facility.name}?`}
+              contentClassName="facilityRetrofitDialog"
+              aria-describedby={renewalDescription}
+              confirmLabel={`Pay ${formatPurchasePrice(review.quotedCost)}`}
+              confirmDisabled={shortfall > 0 || review.quotedCost !== price}
+              onCancel={() => setReview(undefined)}
+              onConfirm={() => {
+                focusAfterRenewal.current = true;
+                setReview(undefined);
+                props.onRenew?.(review);
+              }}
+            >
+              <div id={renewalDescription}>
+                {review.quotedCost !== price ? (
+                  <DialogContentText>
+                    The price changed to {formatMoneyFull(price, 0)}. Cancel and
+                    reopen Retrofit to review it.
+                  </DialogContentText>
+                ) : (
+                  <>
+                    <DialogContentText>
+                      Runs at {formatPercent(RENEWAL_OUTPUT_FRACTION)} of normal
+                      capacity (
+                      {formatWatts(normalCapacity * RENEWAL_OUTPUT_FRACTION)}{" "}
+                      maximum) for one month, until {finishMonth}.{" "}
+                      {lowestReserve !== undefined &&
+                        Number.isFinite(lowestReserve) &&
+                        `Lowest reserve this month without retrofit: ${formatWatts(lowestReserve)}.`}
+                      {facility.paused &&
+                        " Remains paused until you resume it."}
+                    </DialogContentText>
+                    <DialogContentText>
+                      Then {isHydro ? "turbine" : "its"} age resets from{" "}
+                      {formatNumber(ageYears)} years to zero.{" "}
+                      {outputFactor < 1 &&
+                        `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
+                      {storage?.annualEnergyDegradation &&
+                        `Usable capacity returns to ${formatWattHours(storage.peakWh)}. Stored energy stays the same. `}
+                      {fuelUseIncreased &&
+                        "Fuel use per MWh returns to its original level. "}
+                      {isHydro && "Sediment stays in the reservoir. "}
+                      {facility.saleRestricted
+                        ? "You still can’t sell this facility."
+                        : valueGain > 0
+                          ? `Resale value rises by ${formatPurchasePrice(valueGain)}.`
+                          : ""}
+                      {loanBalance > 0 && " Existing loans continue."}
+                    </DialogContentText>
+                    <DialogContentText>
+                      Cancel before completion for a refund of the retrofit
+                      cost.
+                      {shortfall > 0 &&
+                        ` You need ${formatPurchasePrice(shortfall)} more cash.`}
+                    </DialogContentText>
+                  </>
+                )}
+              </div>
+            </ConfirmDialog>
           )}
         </section>
       )}
@@ -867,21 +902,52 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
           </dl>
         </section>
       )}
-      {props.game && facility.fuel === "Coal" && (
-        <CoalRepower
-          facility={facility}
-          game={props.game}
-          onRetrofit={props.onRetrofit}
-        />
-      )}
-      {resilience && props.game && !permanentlyShutdown && (
-        <WeatherResilienceSection
-          facility={facility}
-          game={props.game}
-          summary={resilience}
-          onRetrofit={props.onRetrofit}
-        />
-      )}
+      {!weatherInBar && weather}
     </div>
+  );
+  return (
+    <>
+      {details}
+      {game && (
+        <FacilityCapacityUpgrade
+          key={props.expandRequest}
+          openOnMount={props.expandRequest !== undefined}
+          facility={facility}
+          game={game}
+          onExpand={props.onExpand}
+          onCancelExpansion={props.onCancelExpansion}
+          fallbackFocusRef={operationSectionRef}
+          restricted={restricted}
+        >
+          {price !== undefined && shortfall === 0 && (
+            <FacilityUpgradeAction
+              label="Retrofit"
+              icon={<AppIcon glyph={ArrowsClockwiseIcon} />}
+              onClick={() =>
+                setReview({ facilityId: facility.id, quotedCost: price })
+              }
+            />
+          )}
+          {gas && (
+            <GasConversion
+              facility={facility}
+              quote={gas}
+              game={game}
+              onRetrofit={onRetrofit}
+            />
+          )}
+          {props.children}
+          {weatherInBar && weather}
+          {fuel === "Coal" && (
+            <CoalRepower
+              facility={facility}
+              game={game}
+              options={coal}
+              onRetrofit={onRetrofit}
+            />
+          )}
+        </FacilityCapacityUpgrade>
+      )}
+    </>
   );
 }

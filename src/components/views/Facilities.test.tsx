@@ -781,7 +781,7 @@ it("offers no upgrades the host would refuse while a starting grid is built", ()
   plant.resilience = undefined;
   game.facilities = [plant];
   const offers = () => [
-    screen.queryByRole("button", { name: /Upgrade capacity/ }),
+    screen.queryByRole("button", { name: "Upgrade" }),
     screen.queryByRole("button", { name: /cold-weather package/i }),
   ];
   const { rerenderGame } = renderFacilities(game, plant.id);
@@ -2104,10 +2104,11 @@ describe("mouse facility selection", () => {
     fireEvent.click(rows()[1], { shiftKey: true });
     fireEvent.contextMenu(rows()[0]);
     expect(
-      screen.getByRole("menuitem", {
-        name: /^Add cold-weather package \(2\)/,
-      }),
-    ).toHaveAttribute("aria-disabled", "true");
+      screen.queryByRole("menuitem", { name: /^Add cold-weather package/ }),
+    ).toBeNull();
+    expect(
+      screen.getByText("These plants can't be winterized together."),
+    ).toBeVisible();
     cleanup();
     getTimeFromTimeline(game.date.minute, game.timeline)!.cash = total;
     const utils = renderFacilities(game, null);
@@ -2116,7 +2117,7 @@ describe("mouse facility selection", () => {
     fireEvent.contextMenu(rows()[0]);
     await user.click(
       screen.getByRole("menuitem", {
-        name: /^Add cold-weather package \(2\)/,
+        name: "Add cold-weather package (2)",
       }),
     );
     const dialog = screen.getByRole("dialog");
@@ -2239,7 +2240,7 @@ it.each(["FLEET", "FACILITIES"] as const)(
         within(inspector).getByRole("button", { name: /^Details$/ }),
       );
     }
-    await user.click(screen.getByRole("button", { name: "Upgrade capacity" }));
+    await user.click(screen.getByRole("button", { name: "Upgrade" }));
     const review = screen.getByRole("dialog", {
       name: `Upgrade ${plant.name} capacity?`,
     });

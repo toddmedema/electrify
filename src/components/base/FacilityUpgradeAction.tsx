@@ -1,40 +1,42 @@
-import { useMoney } from "./CurrencyContext";
+import ConceptIcon from "./ConceptIcon";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
 
-export default function FacilityUpgradeAction(props: {
-  label: string;
-  cost: number;
-  shortfall: number;
-  onClick: () => void;
-  className?: string;
+const actionList = new Intl.ListFormat("en-US", { type: "disjunction" });
+
+export function FacilityActionNote({
+  actions,
+  bulk = false,
+}: {
+  actions: string[];
+  bulk?: boolean;
 }) {
-  const shortfallId = React.useId();
-  const { formatMoneyConcise, formatPurchasePrice } = useMoney();
+  if (!actions.length) return null;
   return (
-    <div
-      className={["facilityRetrofit", props.className]
-        .filter(Boolean)
-        .join(" ")}
+    <Typography
+      variant="caption"
+      color="textSecondary"
+      className="facilityActionNote"
     >
-      <Button
-        variant="outlined"
-        disabled={props.shortfall > 0}
-        aria-describedby={props.shortfall > 0 ? shortfallId : undefined}
-        onClick={props.onClick}
-      >
-        {props.label} ({formatPurchasePrice(props.cost)})
-      </Button>
-      {props.shortfall > 0 && (
-        <Typography
-          id={shortfallId}
-          variant="caption"
-          color="textSecondary"
-          component="p"
-        >
-          {formatMoneyConcise(props.shortfall)} more cash needed
-        </Typography>
-      )}
-    </div>
+      {bulk ? "These plants" : "This plant"} can't be{" "}
+      {actionList.format(actions)}
+      {bulk ? " together" : ""}.
+    </Typography>
+  );
+}
+
+export default function FacilityUpgradeAction(props: {
+  icon?: React.ReactElement;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="outlined"
+      startIcon={props.icon ?? <ConceptIcon concept="build" decorative />}
+      onClick={props.onClick}
+    >
+      {props.label}
+    </Button>
   );
 }
