@@ -1322,9 +1322,10 @@ for (const phase of ["beforeAcquire", "afterAcquire"]) {
 
 for (const expired of [false, true]) {
   test(
-    expired
-      ? "a saved guest withdrawing as the setup lease expires frees the host"
-      : "a saved guest withdrawing during acquisition leaves the setup lobby renewable",
+    "a saved guest withdrawing during acquisition " +
+      (expired
+        ? "frees the host when the setup lease expires"
+        : "leaves the setup lobby renewable"),
     async () => {
       let withdrawal;
       const ctx = setup({
