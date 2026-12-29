@@ -552,7 +552,7 @@ async function setVisibility(page: Page, state: "hidden" | "visible") {
   }, state);
 }
 
-test("a host who leaves the tab for a few seconds keeps the match and its lease", async ({
+test("a host who leaves the tab for 30 seconds keeps the match and its lease", async ({
   page,
   newIsolatedContext,
 }, testInfo) => {
@@ -574,7 +574,7 @@ test("a host who leaves the tab for a few seconds keeps the match and its lease"
 
     const hidden = fixture.operations.length;
     await setVisibility(page, "hidden");
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(30_000);
     await setVisibility(page, "visible");
     // A full lease later, a host who stopped renewing on return would have lost the match.
     await page.waitForTimeout(16_000);
