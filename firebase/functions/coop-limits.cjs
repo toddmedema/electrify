@@ -92,22 +92,45 @@ function roomCapacity(db, relayRestricted) {
       if (result && result !== true) onTransfer?.(result);
       return !!result;
     },
-    async releaseRoom(id, epoch, restore) {
-      await db.runTransaction(async (tx) => {
+    async releaseRoom(id, epoch, restore, usage) {
+      return db.runTransaction(async (tx) => {
+        if (usage) usage.reads = 1;
         const prior = (await tx.get(activeRooms)).data();
-        if (prior?.hosts?.[id]?.epoch !== epoch) return;
-        // Only a definitively refused paired commit can return its slot.
-        // A later acquisition has a different epoch and must not be displaced.
-        if (restore && !prior.hosts[restore.id]) {
-          prior.rooms[restore.id] = restore.until;
-          prior.hosts[restore.id] = {
-            account: prior.hosts[id].account,
-            epoch: restore.epoch,
-          };
+        if (prior?.hosts?.[id]?.epoch !== epoch) return false;
+        // A leave may have committed while the setup slot was on loan.
+        // Recheck the live lease without displacing a newer reservation.
+        if (
+          restore &&
+          prior.rooms[restore.id] === undefined &&
+          !prior.hosts[restore.id]
+        ) {
+          if (usage) usage.reads++;
+          const snapshot = await tx.get(rooms.doc(restore.id));
+          const now = snapshot.readTime.toMillis();
+          const room = snapshot.data()?.room;
+          const account = prior.hosts[id].account;
+          if (
+            restore.until > now &&
+            room?.id === restore.id &&
+            room.epoch === restore.epoch &&
+            room.expiresAt > now &&
+            room.leaseUntil > now &&
+            room.members.some(
+              (member) =>
+                member.id === room.hostId &&
+                member.account === account &&
+                member.active &&
+                !member.withdrawn,
+            )
+          ) {
+            prior.rooms[restore.id] = restore.until;
+            prior.hosts[restore.id] = { account, epoch: restore.epoch };
+          }
         }
         delete prior.rooms[id];
         delete prior.hosts[id];
         tx.set(activeRooms, prior);
+        return true;
       });
     },
   };

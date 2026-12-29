@@ -43,7 +43,6 @@ function createUsage(store, emit, clock) {
       guard.seatId === room.hostId ? 2 : 3,
       setup ? 2 : 1,
     ],
-    releaseRoom: () => [1, 1],
     reserveInviteCode: () => [1, 1],
     findInvite: () => [2, 0],
     issue: (_account, issue) => [1, issue.ticketDigest ? 2 : 1],
@@ -65,18 +64,25 @@ function createUsage(store, emit, clock) {
       totals.reads += Math.max(1, rooms.length);
       return rooms;
     };
+  // Count one logical transaction, even when the SDK reruns its callback.
+  async function capacityChange(run) {
+    const usage = { reads: 0 };
+    try {
+      const changed = await run(usage);
+      if (changed) totals.writes++;
+      return changed;
+    } finally {
+      totals.reads += usage.reads;
+    }
+  }
   if (store.reserveRoom)
-    measured.reserveRoom = async (...args) => {
-      // Count one logical transaction, even when the SDK reruns its callback.
-      const usage = { reads: 0 };
-      try {
-        const admitted = await store.reserveRoom(...args, usage);
-        if (admitted) totals.writes++;
-        return admitted;
-      } finally {
-        totals.reads += usage.reads;
-      }
-    };
+    measured.reserveRoom = (id, expiresAt, now, options) =>
+      capacityChange((usage) =>
+        store.reserveRoom(id, expiresAt, now, options, usage),
+      );
+  if (store.releaseRoom)
+    measured.releaseRoom = (id, epoch, restore) =>
+      capacityChange((usage) => store.releaseRoom(id, epoch, restore, usage));
   return {
     store: measured,
     renewed(ms, players) {
