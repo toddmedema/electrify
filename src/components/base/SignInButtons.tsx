@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import AppIcon from "./AppIcon";
 import { AppleLogoIcon } from "@phosphor-icons/react/dist/csr/AppleLogo";
@@ -18,9 +18,23 @@ export default function SignInButtons({
   const [mailingList, setMailingList] = useState(false);
   const [busy, setBusy] = useState<SignInProvider>();
   const [error, setError] = useState(false);
-  const signIn = async (provider: SignInProvider) => {
+  const retry = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (
+      error &&
+      !busy &&
+      (document.activeElement === document.body ||
+        document.activeElement?.getAttribute("role") === "dialog")
+    )
+      retry.current?.focus({ preventScroll: true });
+  }, [busy, error]);
+  const signIn = async (
+    provider: SignInProvider,
+    button: HTMLButtonElement,
+  ) => {
     if (pending.current) return;
     pending.current = true;
+    retry.current = button;
     setBusy(provider);
     setError(false);
     try {
@@ -39,6 +53,12 @@ export default function SignInButtons({
         onChange={setMailingList}
         disabled={disabled || !!busy}
       />
+      {error && (
+        <Typography role="alert" color="error" variant="body2" sx={{ mt: 1 }}>
+          Couldn't finish sign-in. Try again, or use the provider you used
+          before.
+        </Typography>
+      )}
       <Box
         role="group"
         aria-label="Sign in"
@@ -72,7 +92,7 @@ export default function SignInButtons({
               }
               disabled={disabled || !!busy}
               aria-label={label}
-              onClick={() => void signIn(provider)}
+              onClick={(event) => void signIn(provider, event.currentTarget)}
               sx={{
                 minWidth: 0,
                 minHeight: 44,
@@ -87,12 +107,6 @@ export default function SignInButtons({
           );
         })}
       </Box>
-      {error && (
-        <Typography role="alert" color="error" variant="body2" sx={{ mt: 1 }}>
-          Couldn't finish sign-in. Try again, or use the provider you used
-          before.
-        </Typography>
-      )}
     </Box>
   );
 }

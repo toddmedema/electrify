@@ -78,7 +78,9 @@ type BrowserPlayer = {
   externalId: string;
   account: string;
 };
+type WebProvider = "google.com" | "apple.com";
 type FixtureOptions = {
+  provider?: WebProvider;
   name?: string;
   identity?: string;
   installBridge?: boolean;
@@ -87,7 +89,7 @@ type FixtureOptions = {
 const hash = (source: Buffer | string) =>
   createHash("sha256").update(source).digest("hex");
 
-function syntheticGoogleToken(user: string) {
+function syntheticWebToken(user: string, provider: WebProvider) {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     aud: "electrify-game",
@@ -95,7 +97,7 @@ function syntheticGoogleToken(user: string) {
     iat: now,
     auth_time: now,
     exp: now + 3600,
-    firebase: { sign_in_provider: "google.com" },
+    firebase: { sign_in_provider: provider },
   };
   return (
     Buffer.from('{"alg":"none"}').toString("base64url") +
@@ -105,15 +107,20 @@ function syntheticGoogleToken(user: string) {
   );
 }
 
-async function installGoogleProof(page: Page, name: string, uid: string) {
+async function installWebProof(
+  page: Page,
+  name: string,
+  uid: string,
+  provider: WebProvider,
+) {
   const key = process.env.CROSSPLAY_TEST_FIREBASE_API_KEY || googleKey;
-  const token = syntheticGoogleToken(uid);
+  const token = syntheticWebToken(uid, provider);
   const user = {
     uid,
     displayName: name,
     emailVerified: true,
     isAnonymous: false,
-    providerData: [{ providerId: "google.com", uid, displayName: name }],
+    providerData: [{ providerId: provider, uid, displayName: name }],
     stsTokenManager: {
       refreshToken: "fixture-refresh",
       accessToken: token,
@@ -634,7 +641,10 @@ export function crossplayFixture() {
   const { createCoopScores } = require("../firebase/functions/coop-scores.cjs");
   const { capacityStore } = require("../scripts/testing/coop-capacity-store");
   const { scoreStore } = require("../scripts/testing/coop-score-store");
-  const acceptedGoogleProofs = new Map<string, string>();
+  const webProofs = new Map<
+    string,
+    { uid: string; firebase: { sign_in_provider: WebProvider } }
+  >();
   const acceptedSteamProofs = new Map<string, string>();
   const steamUsers = new Map<string, string>();
   const usedTickets = new Set<string>();
@@ -828,10 +838,7 @@ export function crossplayFixture() {
     origins: [fakeOrigin],
     quotaKey: "playwright-crossplay-fixture-only",
     scores: createCoopScores(scoreStore(rooms)),
-    verifyGoogle: async (token: string) => ({
-      uid: acceptedGoogleProofs.get(token),
-      firebase: { sign_in_provider: "google.com" },
-    }),
+    verifyFirebase: async (token: string) => webProofs.get(token),
     verifySteam: async (ticket: string) => acceptedSteamProofs.get(ticket),
     store: {
       account: async (id: string) => accounts.get(id),
@@ -1246,8 +1253,12 @@ export function crossplayFixture() {
         if (options.installBridge !== false)
           await installSteamBridge(page, true, name);
       } else {
-        const token = await installGoogleProof(page, name, externalId);
-        acceptedGoogleProofs.set(token, externalId);
+        const provider = options.provider ?? "google.com";
+        const token = await installWebProof(page, name, externalId, provider);
+        webProofs.set(token, {
+          uid: externalId,
+          firebase: { sign_in_provider: provider },
+        });
         await page.route(api + "**", async (route) => {
           const incoming = route.request();
           const operation = incoming.url().slice(api.length);

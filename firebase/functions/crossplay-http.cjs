@@ -33,7 +33,7 @@ function operationName(path) {
 
 function createCrossplay({
   store,
-  verifyGoogle,
+  verifyFirebase,
   verifySteam,
   origins,
   quotaKey,
@@ -49,7 +49,12 @@ function createCrossplay({
   requireValue(quotaKey?.length >= 24, 503, "unavailable");
   const meter = usage && createUsage(store, usage, clock);
   if (meter) store = meter.store;
-  const identity = createIdentity({ store, verifyGoogle, verifySteam, clock });
+  const identity = createIdentity({
+    store,
+    verifyFirebase,
+    verifySteam,
+    clock,
+  });
   const rooms = createRooms({
     store,
     inviteKey: quotaKey,
@@ -157,7 +162,9 @@ function createCrossplay({
       meter?.runtimeRead();
       requireValue(!(await isStopped()), 503, "unavailable");
       const exchange =
-        operation === "auth/google" || operation === "auth/steam";
+        operation === "auth/google" ||
+        operation === "auth/firebase" ||
+        operation === "auth/steam";
       const authorization = request.get("authorization");
       const actor = exchange ? undefined : await identity.auth(authorization);
       if (operation === "scores/couch")
@@ -174,7 +181,7 @@ function createCrossplay({
       if (exchange) {
         const provider = operation.slice(5);
         requireValue(
-          provider === "google" ? !!origin : !origin,
+          provider === "steam" ? !origin : !!origin,
           403,
           "forbidden",
         );

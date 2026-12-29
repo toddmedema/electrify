@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import * as simulationData from "../data/SimulationData";
 import { LOCATIONS } from "../Constants";
+import * as globals from "../Globals";
 import * as desktop from "../Desktop";
 import { useDesktopState } from "../DesktopState";
 import { startDesktopSaves } from "../DesktopSaves";
@@ -281,6 +282,7 @@ function renderWithSteamInvites(online = true) {
 }
 
 test("an incoming Steam link opens a join prompt without exposing its token", async () => {
+  const login = jest.spyOn(globals, "login");
   const { join, invite } = renderWithSteamInvites();
   await invite(invitation);
   expect(join).not.toHaveBeenCalled();
@@ -291,6 +293,60 @@ test("an incoming Steam link opens a join prompt without exposing its token", as
   expect(dialog.outerHTML).not.toContain(invitation);
   await userEvent.click(screen.getByRole("button", { name: "Join" }));
   expect(join).toHaveBeenCalledWith(invitation);
+  expect(login).not.toHaveBeenCalled();
+  expect(screen.queryByRole("group", { name: "Sign in" })).toBeNull();
+});
+
+test.each(["apple", "google"] as const)(
+  "a signed-out invite retries the same link with %s after cancellation",
+  async (provider) => {
+    globals.firebaseAppAuth!.confirmSignedOut();
+    let cancel!: (success: boolean) => void;
+    const login = jest
+      .spyOn(globals, "login")
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          cancel = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(true);
+    window.history.replaceState(null, "", `/#invite=${invitation}`);
+    const { session } = renderRoot();
+    const prompt = await screen.findByRole("button", {
+      name: provider === "apple" ? "Sign in with Apple" : "Sign in with Google",
+    });
+    expect(login).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Sign in with Google" }),
+      ).toHaveFocus(),
+    );
+    await userEvent.click(prompt);
+    expect(login).toHaveBeenCalledWith({ provider, mailingList: false });
+    expect(prompt).toBeDisabled();
+    prompt.blur();
+    await act(async () => cancel(false));
+    await waitFor(() => expect(prompt).toHaveFocus());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
+    expect(session.join).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Enter another code" }),
+    ).toBeNull();
+    await userEvent.click(prompt);
+    await waitFor(() => expect(session.join).toHaveBeenCalledWith(invitation));
+    expect(session.join).toHaveBeenCalledTimes(1);
+  },
+);
+
+test("web players can sign in with Apple before hosting or entering a code", async () => {
+  globals.firebaseAppAuth!.confirmSignedOut();
+  const login = jest.spyOn(globals, "login").mockResolvedValue(false);
+  renderRoot();
+  act(showMultiplayerLobby);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Sign in with Apple" }),
+  );
+  expect(login).toHaveBeenCalledWith({ provider: "apple", mailingList: false });
 });
 
 test("a web invite can open in Steam while the browser requires an update", async () => {
