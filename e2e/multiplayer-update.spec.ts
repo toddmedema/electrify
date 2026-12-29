@@ -25,7 +25,7 @@ test("a stale web client can refresh and return to the same invitation", async (
   ]);
   const lobby = page.getByRole("dialog", { name: "Play online" });
   await expect(
-    lobby.getByRole("button", { name: "Join", exact: true }),
+    lobby.getByRole("button", { name: "Sign in with Google to join" }),
   ).toBeEnabled();
   await expect(lobby.getByRole("textbox", { name: "Invite code" })).toHaveCount(
     0,

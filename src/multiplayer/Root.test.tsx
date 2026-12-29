@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import * as simulationData from "../data/SimulationData";
 import { LOCATIONS } from "../Constants";
+import * as globals from "../Globals";
 import * as desktop from "../Desktop";
 import { useDesktopState } from "../DesktopState";
 import { startDesktopSaves } from "../DesktopSaves";
@@ -285,6 +286,32 @@ test("an incoming Steam link opens a join prompt without exposing its token", as
   expect(dialog.outerHTML).not.toContain(invitation);
   await userEvent.click(screen.getByRole("button", { name: "Join" }));
   expect(join).toHaveBeenCalledWith(invitation);
+});
+
+test("a signed-out invite waits for Google sign-in and retries the same link after cancellation", async () => {
+  globals.firebaseAppAuth!.confirmSignedOut();
+  const login = jest
+    .spyOn(globals, "login")
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  window.history.replaceState(null, "", `/#invite=${invitation}`);
+  const { session } = renderRoot();
+  const prompt = await screen.findByRole("button", {
+    name: "Sign in with Google to join",
+  });
+  expect(login).not.toHaveBeenCalled();
+  await userEvent.click(prompt);
+  expect(login).toHaveBeenCalledWith({ provider: "google" });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Sign in with Google",
+  );
+  expect(session.join).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: "Enter another code" }),
+  ).toBeNull();
+  await userEvent.click(prompt);
+  await waitFor(() => expect(session.join).toHaveBeenCalledWith(invitation));
+  expect(session.join).toHaveBeenCalledTimes(1);
 });
 
 test("a web invite can open in Steam while the browser requires an update", async () => {
