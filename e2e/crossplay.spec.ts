@@ -602,6 +602,74 @@ test("a host who leaves the tab for 30 seconds keeps the match and its lease", a
   }
 });
 
+test("everyone away pauses the match and a returning host recovers an expired lease", async ({
+  page,
+  newIsolatedContext,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop-chromium",
+    "Hiding a tab does not depend on the layout.",
+  );
+  const fixture = crossplayFixture();
+  await fixture.prepareCheckpoints();
+  const guestContext = await newIsolatedContext({ ...testInfo.project.use });
+  try {
+    const guest = await guestContext.newPage();
+    await Promise.all([
+      fixture.install(page, "web"),
+      fixture.install(guest, "web"),
+    ]);
+    await Promise.all([enter(page), enter(guest)]);
+    await start(page, guest);
+
+    await setVisibility(page, "hidden");
+    await setVisibility(guest, "hidden");
+    for (const player of [page, guest]) {
+      await expect(clock(player)).toHaveAttribute(
+        "data-active-speed",
+        "PAUSED",
+      );
+      await expect(clock(player)).toHaveAttribute(
+        "data-themed-tooltip",
+        /away/i,
+      );
+    }
+    await setVisibility(guest, "visible");
+    fixture.expireHost();
+    await expect
+      .poll(() =>
+        fixture.operations.some(
+          (o) =>
+            o.page === page &&
+            o.operation === "room/state" &&
+            o.leaseRemainingMs === 0,
+        ),
+      )
+      .toBe(true);
+    await setVisibility(page, "visible");
+    await expect
+      .poll(() =>
+        fixture.operations.some(
+          (o) =>
+            o.page === page &&
+            o.operation === "room/reconnect" &&
+            o.status === 200,
+        ),
+      )
+      .toBe(true);
+    for (const player of [page, guest]) {
+      await expect(player.getByRole("dialog")).toHaveCount(0);
+      await expect(clock(player)).toBeVisible();
+    }
+    await settleSharedClock([page, guest], "SLOW", 20_000);
+  } catch (error) {
+    await attachOperations(testInfo, fixture, page);
+    throw error;
+  } finally {
+    await guestContext.close();
+  }
+});
+
 test("Standard co-op hides custom rules until the host chooses Custom", async ({
   page,
 }, info) => {

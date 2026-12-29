@@ -109,7 +109,7 @@ function hostRoom() {
   };
 }
 
-test("a tab switch defers suspension, but pagehide suspends immediately", async () => {
+test("a hidden host stays connected beyond a minute, but pagehide suspends immediately", async () => {
   const visibility = jest
     .spyOn(document, "visibilityState", "get")
     .mockReturnValue("visible");
@@ -130,15 +130,17 @@ test("a tab switch defers suspension, but pagehide suspends immediately", async 
     jest.advanceTimersByTime(60_000);
     expect(suspensions()).toHaveLength(0);
     show("hidden");
+    jest.advanceTimersByTime(65_000);
+    expect(suspensions()).toHaveLength(0);
     window.dispatchEvent(new Event("pagehide"));
     expect(suspensions()).toHaveLength(1);
     jest.advanceTimersByTime(60_000);
     expect(suspensions()).toHaveLength(1);
 
     show("visible");
-    show("hidden");
-    jest.advanceTimersByTime(60_000);
-    expect(suspensions()).toHaveLength(2);
+    expect(room.request.mock.calls.map(([op]) => op)).toContain(
+      "room/reconnect",
+    );
   } finally {
     room.unsubscribe();
     visibility.mockRestore();
