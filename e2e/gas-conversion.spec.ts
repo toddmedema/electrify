@@ -38,9 +38,10 @@ for (const theme of ["light"] as const) {
     const dialog = page.getByRole("dialog");
     await expectDialogToFit(dialog);
     await expect(dialog).toContainText("6 months");
+    // The conversion retains the starting peaker’s ten years of thermal wear.
     await expect(
       dialog.locator(".decisionImpactFact").filter({ hasText: "Fuel use" }),
-    ).toContainText("11k → 6.27k Btu/kWh");
+    ).toContainText("11.2k → 6.39k Btu/kWh");
     await expect(
       dialog.locator(".decisionImpactFact").filter({ hasText: "Start time" }),
     ).toContainText("10 → 90 minutes");

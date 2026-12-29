@@ -1,5 +1,10 @@
 import { expect, test } from "./fixtures";
-import { openBuild, openFleet } from "./layout";
+import {
+  openBuild,
+  openFleet,
+  reviewBuildProject,
+  setMapProjectCapacity,
+} from "./layout";
 import { wToSliderTick } from "../src/helpers/BuildSizing";
 
 for (const theme of ["dark"] as const) {
@@ -14,38 +19,27 @@ for (const theme of ["dark"] as const) {
     await page.goto("/?scenario=107");
     await page.getByRole("button", { name: "Beginner", exact: true }).click();
     await page.getByRole("button", { name: "Start game", exact: true }).click();
-    const build = await openBuild(page);
-    await build.getByRole("tab", { name: "Generators", exact: true }).click();
-    // The aggregate starting fleet defaults to a 900 MW project. Keep every review affordable.
-    const capacity = build.getByRole("slider", { name: /^Capacity/ });
-    await capacity.press("Home");
-    for (let tick = 0; tick < wToSliderTick(100e6); tick++)
-      await capacity.press("ArrowRight");
-    await expect(page.locator("#construction-capacity")).toContainText(
-      /100\s?MW/,
-    );
     for (const name of ["Natural Gas Peaker", "Coal", "Nuclear", "Wind"]) {
-      await build
-        .getByRole("button", {
-          name: `Review purchase of ${name}`,
-          exact: true,
-        })
-        .click();
-      const dialog = page.getByRole("dialog");
+      const build = await openBuild(page);
+      await setMapProjectCapacity(build, false, String(wToSliderTick(100e6)));
+      const dialog = await reviewBuildProject(build, name);
+      await expect(dialog).toContainText(/100\s?MW/);
       const option = dialog.getByRole("checkbox", {
         name: /^Cold-weather package/,
       });
       await expect(option).not.toBeChecked();
       await option.check();
       await expect(option).toBeChecked();
-      await dialog.getByRole("button", { name: "close", exact: true }).click();
+      await dialog
+        .getByRole("button", { name: "Close project", exact: true })
+        .click();
       await expect(dialog).toBeHidden();
     }
-    const fleet = page.locator(".facilities");
-    await openFleet(page);
+    const fleet = await openFleet(page);
     const row = fleet.locator('.facilityRow[data-fuel="Natural Gas"]').first();
     await row.locator(".facilityDisclosure").click();
     await row
+      .getByRole("group", { name: "Facility actions" })
       .getByRole("button", { name: /^Add cold-weather package/ })
       .click();
     const dialog = page.getByRole("dialog");

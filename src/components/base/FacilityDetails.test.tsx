@@ -808,3 +808,18 @@ it("combines restrictions and restores affordable Retrofit in the action bar", (
   expect(bar.getByText("This plant can't be sold or expanded.")).toBeVisible();
   expect(bar.getByRole("button", { name: /^Retrofit / })).toBeEnabled();
 });
+
+it("summarizes both unaffordable coal conversions once", () => {
+  const game = createGame({ scenarioId: 100, seed: 4242 });
+  const coal = game.facilities.find((f) => f.fuel === "Coal")!;
+  currentTick(game)!.cash = 0;
+  const view = showDetails(game, coal);
+  expect(screen.getByText("This plant can't be converted.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Convert to/ })).toBeNull();
+  const funded = cloneDeep(game);
+  currentTick(funded)!.cash = 1e12;
+  view.rerender(funded);
+  expect(screen.getAllByRole("button", { name: /^Convert to/ })).toHaveLength(
+    2,
+  );
+});

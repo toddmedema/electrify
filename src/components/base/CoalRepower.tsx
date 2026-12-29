@@ -38,6 +38,11 @@ export function coalRepowerActionLabel(kind: CoalRepowerType): string {
   return `Convert to ${COAL_REPOWER_OPTIONS[kind].name}`;
 }
 
+export function blockedCoalConversions(kinds: CoalRepowerType[]): string[] {
+  if (kinds.length === COAL_REPOWER_UPGRADES.length) return ["converted"];
+  return kinds.map((kind) => `converted to ${COAL_REPOWER_OPTIONS[kind].name}`);
+}
+
 export function CoalRepowerReview({
   facility,
   game,
@@ -140,11 +145,29 @@ export function CoalRepowerReview({
   );
 }
 
+export function coalConversionOptions(
+  facility: FacilityOperatingType,
+  game: GameType,
+) {
+  return COAL_REPOWER_UPGRADES.flatMap((kind) => {
+    const quote = coalRepowerQuote(facility, game, kind);
+    if (!quote) return [];
+    const { amountDue } = coalRepowerPurchaseTerms(
+      quote,
+      true,
+      game.interestRate,
+    );
+    return [{ kind, cost: quote.cost, amountDue }];
+  });
+}
+
 export default function CoalRepower({
+  options,
   facility,
   game,
   onRetrofit,
 }: {
+  options: ReturnType<typeof coalConversionOptions>;
   facility: FacilityOperatingType;
   game: GameType;
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
@@ -152,19 +175,14 @@ export default function CoalRepower({
   const [review, setReview] = React.useState<CoalRepowerType>();
   const section = React.useRef<HTMLElement>(null);
   const project = coalRepowerInProgress(facility);
-  const options = onRetrofit
-    ? COAL_REPOWER_UPGRADES.flatMap((kind) => {
-        const quote = coalRepowerQuote(facility, game, kind);
-        return quote ? [{ kind, quote }] : [];
-      })
-    : [];
   const reviewAvailable = options.some(({ kind }) => kind === review);
   React.useEffect(() => {
     if (review && !reviewAvailable) setReview(undefined);
   }, [review, reviewAvailable]);
 
-  if (!project && !options.length) return null;
   const cash = currentCash(game);
+  const available = options.filter(({ amountDue }) => amountDue <= cash);
+  if (!project && !available.length && !reviewAvailable) return null;
   return (
     <section
       ref={section}
@@ -199,22 +217,14 @@ export default function CoalRepower({
           Build new gas turbines at this coal site.
         </Typography>
       )}
-      {options.map(({ kind, quote }) => {
-        const { amountDue } = coalRepowerPurchaseTerms(
-          quote,
-          true,
-          game.interestRate,
-        );
-        return (
-          <FacilityUpgradeAction
-            key={kind}
-            label={coalRepowerActionLabel(kind)}
-            cost={quote.cost}
-            shortfall={Math.max(0, amountDue - cash)}
-            onClick={() => setReview(kind)}
-          />
-        );
-      })}
+      {available.map(({ kind, cost }) => (
+        <FacilityUpgradeAction
+          key={kind}
+          label={coalRepowerActionLabel(kind)}
+          cost={cost}
+          onClick={() => setReview(kind)}
+        />
+      ))}
       {review && reviewAvailable && onRetrofit && (
         <CoalRepowerReview
           facility={facility}

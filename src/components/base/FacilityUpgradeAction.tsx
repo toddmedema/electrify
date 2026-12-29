@@ -2,39 +2,38 @@ import { useMoney } from "./CurrencyContext";
 import * as React from "react";
 import { Button, Typography } from "@mui/material";
 
+const actionList = new Intl.ListFormat("en-US", { type: "disjunction" });
+
+export function FacilityActionNote({
+  actions,
+  bulk = false,
+}: {
+  actions: string[];
+  bulk?: boolean;
+}) {
+  if (!actions.length) return null;
+  return (
+    <Typography
+      variant="caption"
+      color="textSecondary"
+      className="facilityActionNote"
+    >
+      {bulk ? "These plants" : "This plant"} can't be{" "}
+      {actionList.format(actions)}
+      {bulk ? " together" : ""}.
+    </Typography>
+  );
+}
+
 export default function FacilityUpgradeAction(props: {
   label: string;
   cost: number;
-  shortfall: number;
   onClick: () => void;
-  className?: string;
 }) {
-  const shortfallId = React.useId();
-  const { formatMoneyConcise, formatPurchasePrice } = useMoney();
+  const { formatPurchasePrice } = useMoney();
   return (
-    <div
-      className={["facilityRetrofit", props.className]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      <Button
-        variant="outlined"
-        disabled={props.shortfall > 0}
-        aria-describedby={props.shortfall > 0 ? shortfallId : undefined}
-        onClick={props.onClick}
-      >
-        {props.label} ({formatPurchasePrice(props.cost)})
-      </Button>
-      {props.shortfall > 0 && (
-        <Typography
-          id={shortfallId}
-          variant="caption"
-          color="textSecondary"
-          component="p"
-        >
-          {formatMoneyConcise(props.shortfall)} more cash needed
-        </Typography>
-      )}
-    </div>
+    <Button variant="outlined" onClick={props.onClick}>
+      {props.label} ({formatPurchasePrice(props.cost)})
+    </Button>
   );
 }
