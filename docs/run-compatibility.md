@@ -107,14 +107,19 @@ the Firestore rollout with client activation. Update `supportedFormula` in
 for denied early writes and successful eligible writes at activation, then run
 `npm run test:rules`.
 Deploy and verify the rule before activating the season in the client. The
-deployed rule must keep the board closed until the agreed opening. The
-municipal seasons share an immutable release marker, separate from Valley.
+deployed rule must block player submissions to the new season until its
+release marker exists. The municipal seasons share an immutable marker,
+separate from Valley.
 When opening a release marker, the web publisher copies completed Firestore
 scores marked `seeded: true` from the immediately preceding season of each
 affected scenario. It preserves the names, scores and difficulties. Player
-results stay in their original season. A failed copy leaves the marker closed
-and the next deployment resumes without duplicating entries. Scenarios with
-no previous seeds start empty.
+results stay in their original season. Scenarios with no previous seeds start
+empty.
+
+Fictional seed scores are public as soon as the publisher copies them. If
+deployment stops before it creates the marker, some or all of those scores
+may be visible while player submissions remain blocked. Rerunning the
+publisher completes the copy without duplicates and opens the season.
 
 Production deployment validates Firebase first and opens the marker only after
 verifying the published web entry and metadata match the build. The durable
