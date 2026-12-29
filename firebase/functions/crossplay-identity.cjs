@@ -4,7 +4,7 @@ const { CrossplayError, requireValue } = require("./crossplay-errors.cjs");
 const SESSION_MS = 5 * 60_000;
 const STEAM_TICKET_IDENTITY = "electrify-coop-prod-v2";
 const DEVICE = /^[A-Za-z0-9_-]{43}$/;
-const INVALID_GOOGLE_PROOF = new Set([
+const INVALID_FIREBASE_PROOF = new Set([
   "auth/argument-error",
   "auth/invalid-id-token",
   "auth/id-token-expired",
@@ -79,28 +79,31 @@ async function steamUser(ticket, { appId, publisherKey, fetchImpl = fetch }) {
   return params.steamid;
 }
 
-function createIdentity({ store, verifyGoogle, verifySteam, clock }) {
+function createIdentity({ store, verifyFirebase, verifySteam, clock }) {
   return {
     async exchange(provider, input, limit, authorization) {
       const startedAt = clock();
       let externalId;
       let ticketDigest;
-      keys(input, provider === "google" ? "token" : "ticket", "device");
+      const web = provider === "firebase" || provider === "google";
+      keys(input, web ? "token" : "ticket", "device");
       requireValue(
         typeof input.device === "string" && DEVICE.test(input.device),
       );
-      if (provider === "google") {
+      if (web) {
         requireValue(text(input.token, 8_192));
         await limit("google-proof", "global", 480);
         let decoded;
         try {
-          decoded = await verifyGoogle(input.token);
+          decoded = await verifyFirebase(input.token);
         } catch (error) {
-          if (!INVALID_GOOGLE_PROOF.has(error?.code)) throw error;
+          if (!INVALID_FIREBASE_PROOF.has(error?.code)) throw error;
           throw new CrossplayError(401, "unauthenticated");
         }
         requireValue(
-          decoded?.firebase?.sign_in_provider === "google.com" &&
+          (decoded?.firebase?.sign_in_provider === "google.com" ||
+            (provider === "firebase" &&
+              decoded?.firebase?.sign_in_provider === "apple.com")) &&
             text(decoded.uid, 128),
           401,
           "unauthenticated",
@@ -122,7 +125,8 @@ function createIdentity({ store, verifyGoogle, verifySteam, clock }) {
         );
         externalId = await verifySteam(ticket);
       }
-      const account = hash(`${provider}:${externalId}`);
+      // Keep the original Firebase UID namespace so existing seats and saves survive.
+      const account = hash(`${web ? "google" : "steam"}:${externalId}`);
       let priorTokenHash;
       if (authorization !== undefined) {
         const prior = BEARER.exec(authorization)?.[1];

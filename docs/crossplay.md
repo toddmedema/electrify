@@ -1,8 +1,8 @@
 # Web and Steam cross-play
 
 Open **Play online** to host or join a private game for two to four players.
-The website uses Google sign-in and the Steam edition uses your signed-in Steam
-account. Hosting opens the custom game editor. Share the invite link or
+On the web, sign in with Google or Apple. The Steam edition uses your Steam
+account automatically. Hosting opens the custom game editor. Share the invite link or
 six-character code so friends can join directly. The host can remove a player
 before the game starts. Each player keeps their company for the campaign.
 After hosting, existing campaigns can be resumed with **Load multiplayer save**.
@@ -23,7 +23,7 @@ is still in the match. If the host leaves, only that host can continue it.
 
 Private co-op is unranked. Joined players receive the entire world. The host
 can change or stall the simulation.
-Google and Steam provide identity to the service. Other players see an opaque
+Google, Apple and Steam provide identity to the service. Other players see an opaque
 seat ID and your display name. The service handles room and connection metadata.
 Cloudflare sees relay network metadata including client IPs and traffic volume.
 WebRTC DTLS encrypts gameplay traffic in transit.
@@ -45,7 +45,7 @@ stay in main. The renderer receives validated responses and temporary TURN
 credentials. Invite landing pages permit only the first-party fragment route and
 a configured Steam App ID. The launch argument opens a prompt.
 
-Firebase verifies Google accounts and Valve verifies Steam ticket proofs. A
+Firebase verifies Google and Apple accounts and Valve verifies Steam ticket proofs. A
 bearer expires in five minutes. Each account has one active device binding.
 Seats and invites belong to a room. Invite links contain 128 bits of randomness.
 Invite codes use six lowercase letters or digits. Both expire after 15 minutes.
@@ -85,7 +85,7 @@ validation consume the budget even if validation fails.
 
 Use `https://electrifygame.com` and leave the Actions variable `STEAM_APP_ID`
 unset. Firebase deploys co-op with the four web/TURN secrets. Any player who
-signs in with Google can host. Joining a private lobby requires its invite.
+signs in with Google or Apple can host. Joining a private lobby requires its invite.
 The deployment checks co-op health before publishing the
 website. The operator can stop the service with `coopSettings/runtime.stopped`
 in Firestore.
@@ -130,7 +130,7 @@ when qualifying the combined web and Steam release.
   compatibility version. [Ticket verification](https://partner.steamgames.com/doc/webapi/isteamuserauth)
   · [Build permissions](https://partner.steamgames.com/doc/sdk/uploading)
   · [Beta branches](https://partner.steamgames.com/doc/store/application/builds)
-- **Firebase and Google Cloud administrator.** Enable Google sign-in for the
+- **Firebase and Google Cloud administrator.** Enable Google and [Apple sign-in](authentication.md#enable-apple-in-production) for the
   approved test web origin. Create `coop-service@electrify-game.iam.gserviceaccount.com`.
   Give it Firebase Auth user lookup for revocation checks (`firebaseauth.users.get`),
   Firestore data read/write, and `iam.serviceAccounts.signBlob` on the account
@@ -173,7 +173,7 @@ deployment and its Steam build for the approved test group.
 ## Combined web and Steam live acceptance
 
 Arrange four devices with distinct co-op identities and access to the same test
-build. Use Google test accounts on iPhone Safari, Android Chrome, and desktop
+build. Use Apple on iPhone Safari, separate Google accounts on Android Chrome and desktop
 web, and an entitled account in the live Steam client on the fourth device.
 Have an operator who can block UDP for those devices while leaving HTTPS and
 TURN over TLS on TCP 443 available. Have a Cloudflare usage observer and a

@@ -14,6 +14,8 @@ import {
   Typography,
 } from "@mui/material";
 import { ChevronLeftGlyph } from "../components/base/Glyphs";
+import SignInButtons from "../components/base/SignInButtons";
+import type { SignInOptions } from "../Globals";
 import { APP_VERSION } from "../AppVersion";
 import { getDesktop } from "../Desktop";
 import { useConnectedController } from "../desktop/InputPresentation";
@@ -39,7 +41,8 @@ import "./Lobby.css";
 export default function Lobby({
   session,
   onHosted,
-  onAuthorize,
+  onSignIn,
+  webAuth,
   onJoined,
   onDiscardInvite,
   canAuthenticate = true,
@@ -53,7 +56,8 @@ export default function Lobby({
   session: MultiplayerSession;
   /** The host's new lobby goes straight to choosing a game. */
   onHosted?: () => void;
-  onAuthorize?: () => Promise<void>;
+  webAuth?: "checking" | "sign-in" | "ready";
+  onSignIn?: (options: SignInOptions) => Promise<boolean>;
   onJoined?: () => void;
   onDiscardInvite?: () => void;
   canAuthenticate?: boolean;
@@ -106,8 +110,6 @@ export default function Lobby({
     const attempt = ++entryVersion.current;
     setAuthorizing(true);
     try {
-      await onAuthorize?.();
-      if (attempt !== entryVersion.current) return;
       if (checkRelease && (await multiplayerUpdateRequired(steam))) {
         if (attempt === entryVersion.current) setNeedsUpdate(true);
         return;
@@ -170,9 +172,41 @@ export default function Lobby({
     !authorizing &&
     !checkingRelease;
   const canJoin = canConnect && invite;
+  function join() {
+    if (!invite) return;
+    run(
+      () =>
+        authorized(async () => {
+          await session.join(invite);
+          onJoined?.();
+        }),
+      "join",
+    );
+  }
+  async function signIn(options: SignInOptions) {
+    const attempt = ++entryVersion.current;
+    setAuthorizing(true);
+    try {
+      if (!(await onSignIn?.(options))) return false;
+    } finally {
+      if (attempt === entryVersion.current) setAuthorizing(false);
+    }
+    if (attempt === entryVersion.current && initialInviteCode) join();
+    return true;
+  }
+  const needsSignIn = webAuth === "checking" || webAuth === "sign-in";
+  const entryReady = webAuth !== "checking" && canConnect;
+  const enteredDialog = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    // Sign-in can finish after the opening animation or leave focus on the dialog.
+    if (webAuth && entryReady) focusInitialDialogAction(enteredDialog.current);
+  }, [webAuth, entryReady]);
   const joinFailed = entryAttempt === "join" && !!failure;
   const openInSteam = steamInvite && (
-    <Button disabled={busy} onClick={() => window.location.assign(steamInvite)}>
+    <Button
+      disabled={busy || authorizing}
+      onClick={() => window.location.assign(steamInvite)}
+    >
       Open in Steam
     </Button>
   );
@@ -239,7 +273,8 @@ export default function Lobby({
         transition: {
           onEntered: (node: HTMLElement) => {
             // Replace MUI's container autofocus, preserving navigation during the animation.
-            focusInitialDialogAction(node);
+            enteredDialog.current = node;
+            if (!webAuth || entryReady) focusInitialDialogAction(node);
           },
         },
       }}
@@ -284,14 +319,35 @@ export default function Lobby({
               {notice}
             </Alert>
           )}
-          {mode === "entry" && (
+          {mode === "entry" &&
+            (!lobby.available || !canAuthenticate) &&
+            !notice && (
+              <Typography variant="body2" color="text.secondary">
+                Connect to Steam or open Electrify in your browser to play
+                online.
+              </Typography>
+            )}
+          {mode === "entry" && needsSignIn && (
             <>
-              {(!lobby.available || !canAuthenticate) && !notice && (
-                <Typography variant="body2" color="text.secondary">
-                  Connect to Steam or open Electrify in your browser to play
-                  online.
-                </Typography>
+              {webAuth === "checking" ? (
+                <Typography role="status">Checking sign-in…</Typography>
+              ) : (
+                <Stack sx={{ alignItems: "center" }} spacing={1}>
+                  {!initialInviteCode && (
+                    <Typography>Sign in to host or join a game.</Typography>
+                  )}
+                  <SignInButtons
+                    key={initialInviteCode}
+                    disabled={!canConnect}
+                    onSignIn={signIn}
+                  />
+                </Stack>
               )}
+              {openInSteam}
+            </>
+          )}
+          {mode === "entry" && !needsSignIn && (
+            <>
               {!initialInviteCode && (
                 <>
                   <Button
@@ -318,15 +374,7 @@ export default function Lobby({
                 className={initialInviteCode ? undefined : "coopJoinRow"}
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (canJoin)
-                    run(
-                      () =>
-                        authorized(async () => {
-                          await session.join(invite);
-                          onJoined?.();
-                        }),
-                      "join",
-                    );
+                  if (canJoin) join();
                 }}
               >
                 {!initialInviteCode && (

@@ -293,15 +293,32 @@ export default function MultiplayerRoot() {
     }
   }, [session]);
 
-  const authorize = useCallback(async () => {
-    if (desktop?.steamEdition || !firebaseAppAuth) return;
-    const token = await firebaseAppAuth.currentUser
-      ?.getIdTokenResult()
-      .catch(() => undefined);
-    if (token?.signInProvider === "google.com") return;
-    if (!(await login({ provider: "google" })))
-      throw new Error("Sign in with Google to play online.");
-  }, [desktop]);
+  const webEntry = !desktop && open && !state.lobby.lobbyId;
+  const [webAuth, setWebAuth] = useState<"checking" | "sign-in" | "ready">(
+    "checking",
+  );
+  useEffect(() => {
+    const auth = firebaseAppAuth;
+    if (!webEntry || !auth) return;
+    let live = true;
+    const stop = auth.onAuthStateChanged(async (user) => {
+      if (!live) return;
+      setWebAuth("checking");
+      const token = await user?.getIdTokenResult().catch(() => undefined);
+      if (live && auth.currentUser === user)
+        setWebAuth(
+          token?.signInProvider === "google.com" ||
+            token?.signInProvider === "apple.com"
+            ? "ready"
+            : "sign-in",
+        );
+    });
+    return () => {
+      live = false;
+      stop();
+      setWebAuth("checking");
+    };
+  }, [webEntry]);
 
   useEffect(() => {
     registerLobbyOpener((entry) => {
@@ -704,7 +721,8 @@ export default function MultiplayerRoot() {
               : undefined
           }
           canAuthenticate={canAuthenticate}
-          onAuthorize={authorize}
+          webAuth={webEntry && firebaseAppAuth ? webAuth : undefined}
+          onSignIn={login}
           onJoined={discardInvite}
           onDiscardInvite={discardInvite}
           onHosted={startChoosing}

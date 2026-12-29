@@ -83,7 +83,7 @@ function revoke(token: string) {
   );
 }
 
-// Authentication and renewal are lazy. The lobby owns the user gesture for Google sign-in.
+// Authentication and renewal are lazy. The lobby owns the user gesture for web sign-in.
 export function createCrossplayApi(): CrossplayApi {
   if (process.env.REACT_APP_DESKTOP === "true") {
     const desktop = getDesktop();
@@ -167,7 +167,7 @@ export function createCrossplayApi(): CrossplayApi {
         throw new CrossplayApiError("sign_in_required");
       const next = parseCrossplaySession(
         await crossplayPost(
-          "auth/google",
+          "auth/firebase",
           { token, device },
           {
             token: session?.token,
