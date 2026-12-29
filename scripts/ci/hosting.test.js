@@ -1102,6 +1102,11 @@ test("Score season admission requires successful production publication of this 
   const { openScoreSeasons } = require("../hosting/open-score-seasons");
   const writes = [0, 0];
   const markers = writes.map((_, i) => ({
+    firestore: {
+      collection: () => ({
+        where: () => ({ get: async () => ({ docs: [] }) }),
+      }),
+    },
     async get() {
       return { exists: writes[i] > 0 };
     },
@@ -1152,4 +1157,88 @@ test("Score season admission requires successful production publication of this 
     ),
     /denied/,
   );
+});
+
+test("opening a season carries only completed seeds and resumes before opening", async () => {
+  const { openScoreSeasons } = require("../hosting/open-score-seasons");
+  const seed = {
+    seeded: true,
+    seedBatch: "starter",
+    scenarioId: 116,
+    scoreVersion: 2,
+    uid: "seed-1",
+    difficulty: "CEO",
+    outcome: "completed",
+    score: 37,
+    displayName: "Test Player",
+  };
+  const rows = new Map([
+    ["one", seed],
+    ["two", { ...seed, uid: "seed-2", difficulty: "Intern" }],
+    ["old", { ...seed, scoreVersion: 1 }],
+    ["player", { ...seed, seeded: false }],
+    ["lost", { ...seed, outcome: "failed" }],
+    ["other", { ...seed, scenarioId: 100 }],
+  ]);
+  let open = false;
+  let interrupted = true;
+  let reads = 0;
+  const scores = {
+    where(field, op, value) {
+      assert.deepEqual([field, op, value], ["seeded", "==", true]);
+      return {
+        async get() {
+          reads++;
+          return {
+            docs: Array.from(rows, ([id, data]) => ({
+              id,
+              data: () => data,
+            })).filter((doc) => doc.data().seeded),
+          };
+        },
+      };
+    },
+    doc(id) {
+      return {
+        async create(data) {
+          if (interrupted && data.uid === "seed-2")
+            throw new Error("unavailable");
+          assert.equal(open, false);
+          assert(!rows.has(id));
+          rows.set(id, data);
+        },
+      };
+    },
+  };
+  const marker = {
+    id: "116-v3",
+    firestore: {
+      collection(name) {
+        assert.equal(name, "scores");
+        return scores;
+      },
+    },
+    get: async () => ({ exists: open }),
+    create: async () => {
+      open = true;
+    },
+  };
+  const publish = () =>
+    openScoreSeasons(
+      [marker],
+      () => "live",
+      async () => new Response("live"),
+    );
+  await assert.rejects(publish(), /unavailable/);
+  assert.equal(open, false);
+  assert.equal(rows.size, 7);
+  interrupted = false;
+  await publish();
+  await publish();
+  assert.equal(open, true);
+  assert.equal(reads, 2);
+  assert.deepEqual([...rows.values()].slice(6), [
+    { ...seed, scoreVersion: 3 },
+    { ...rows.get("two"), scoreVersion: 3 },
+  ]);
 });

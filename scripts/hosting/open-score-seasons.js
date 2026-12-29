@@ -3,6 +3,38 @@ const { createRequire } = require("node:module");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const {
+  scoreSeasonReleaseMarker,
+  scoreSeasonReleaseMarkers,
+  scoreVersionForScenario,
+} = require("../../src/helpers/ScoreSeason");
+
+async function carrySeeds(closed) {
+  const scores = closed[0].firestore.collection("scores");
+  const { docs } = await scores.where("seeded", "==", true).get();
+  const opening = new Set(closed.map((marker) => marker.id));
+  const existing = new Set(docs.map((doc) => doc.id));
+  for (const doc of docs) {
+    const row = doc.data();
+    const version = scoreVersionForScenario(row.scenarioId);
+    if (
+      row.outcome !== "completed" ||
+      row.scoreVersion !== version - 1 ||
+      !opening.has(scoreSeasonReleaseMarker(row.scenarioId, version))
+    )
+      continue;
+    // A retry can resume after any individual create. Concurrent publishers
+    // target the same document and neither can replace an existing score.
+    const id = doc.id + "-v" + version;
+    if (existing.has(id)) continue;
+    try {
+      await scores.doc(id).create({ ...row, scoreVersion: version });
+    } catch (error) {
+      if (error.code !== 6) throw error; // ALREADY_EXISTS
+    }
+  }
+}
+
 async function openScoreSeasons(markers, built, read) {
   const closed = [];
   for (const marker of markers)
@@ -15,6 +47,7 @@ async function openScoreSeasons(markers, built, read) {
     if (!live.ok || (await live.text()) !== built(file))
       throw new Error("Production does not serve the expected " + file);
   }
+  await carrySeeds(closed);
   // Never replace an existing release record, including on a concurrent retry.
   for (const marker of closed) {
     try {
@@ -41,9 +74,6 @@ async function main() {
     throw new Error("Expected production Firebase identity");
   const credential = cert(account);
   const app = initializeApp({ credential, projectId: account.project_id });
-  const {
-    scoreSeasonReleaseMarkers,
-  } = require("../../src/helpers/ScoreSeason");
   const markers = scoreSeasonReleaseMarkers().map((id) =>
     getFirestore(app).doc("scoreSeasons/" + id),
   );
@@ -60,7 +90,10 @@ async function main() {
       )
     )
       return;
-    const permission = "datastore.entities.create";
+    const permissions = [
+      "datastore.entities.create",
+      "datastore.entities.list",
+    ];
     const token = await credential.getAccessToken();
     const result = await read(
       "https://cloudresourcemanager.googleapis.com/v1/projects/electrify-game:testIamPermissions",
@@ -70,12 +103,13 @@ async function main() {
           Authorization: "Bearer " + token.access_token,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ permissions: [permission] }),
+        body: JSON.stringify({ permissions }),
       },
     );
-    if (!result.ok || !(await result.json()).permissions?.includes(permission))
+    const granted = result.ok ? (await result.json()).permissions : [];
+    if (!permissions.every((permission) => granted?.includes(permission)))
       throw new Error(
-        "Cannot confirm permission to create score season release markers",
+        "Cannot confirm permissions to read seeds and open score seasons",
       );
     return;
   }
