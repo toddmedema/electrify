@@ -191,6 +191,35 @@ test("a timed-out room stops polling and cannot reopen on a visibility event", a
   }
 });
 
+test("a locked room slows polling but retries failed renewals before expiry", async () => {
+  const request = jest.fn(async (operation: string) => {
+    if (operation === "room/state") throw new CrossplayApiError("unavailable");
+    return {
+      ...reply([host, guest]),
+      authority: { ...authority, locked: true },
+    };
+  });
+  const services = onlineSessionServices(
+    { request: request as CrossplayApi["request"] },
+    () => "Host",
+  );
+  const unsubscribe = services.transport.subscribe(() => undefined);
+  try {
+    await services.transport.request({ kind: "create", rules: "rules" });
+    const polls = () =>
+      request.mock.calls.filter(([op]) => op === "room/state").length;
+    jest.advanceTimersByTime(4900);
+    expect(polls()).toBe(0);
+    jest.advanceTimersByTime(600);
+    expect(polls()).toBe(1);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    jest.advanceTimersByTime(1500);
+    expect(polls()).toBe(2);
+  } finally {
+    unsubscribe();
+  }
+});
+
 test("removing a member closes its relay link before that link is published as connected", async () => {
   const room = hostRoom();
   await room.create();

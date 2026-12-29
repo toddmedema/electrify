@@ -292,6 +292,7 @@ function duplex() {
     }
   }
   Object.assign(globalThis, { RTCPeerConnection: Connection });
+  let reads = 0;
   let created = 0;
   const makeGeneration = () => ({
     generation: "generation-" + ++created,
@@ -325,6 +326,7 @@ function duplex() {
             description?: RTCSessionDescriptionInit;
           };
           if (operation === "signal/read") {
+            reads++;
             if (current.expiresAt <= performance.now()) {
               current = staged ?? makeGeneration();
               staged = undefined;
@@ -401,6 +403,12 @@ function duplex() {
             ...authority,
             selfId: side,
             binding: side + "-device",
+            settledRelays: {
+              [other(side)]:
+                current.offer && current.answer && !staged
+                  ? current.generation
+                  : "",
+            },
           },
           performance.now(),
         ),
@@ -414,6 +422,7 @@ function duplex() {
     hostUpload,
     guestDownload,
     sockets,
+    reads: () => reads,
     generations: () => created,
     staged: () => staged?.generation,
     holdDrained: (hold: boolean) => {
@@ -476,6 +485,21 @@ test("forgetting a peer closes its link without waiting for the next signal poll
     await expect(f.host.peers.send("guest", command(2))).rejects.toThrow(
       /unavailable/,
     );
+  } finally {
+    f.close();
+  }
+});
+
+test("established peers need no separate signaling polls while the room confirms both generations", async () => {
+  const f = duplex();
+  try {
+    await f.advance(5000);
+    const before = f.reads();
+    await f.advance(80_000);
+    expect(f.reads()).toBe(before);
+    await f.guest.send(command(1));
+    await settle();
+    expect(f.host.message.mock.calls[0][1]).toEqual(command(1));
   } finally {
     f.close();
   }
