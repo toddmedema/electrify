@@ -38,6 +38,8 @@ interface RoomReply {
   authority?: RoomAuthority | null;
 }
 
+const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
+const INTERRUPTED = "Connection to the multiplayer service was interrupted.";
 const POLL_MS = 1_500;
 const MAX_AUTHORITY_MS = 4_000;
 const INITIAL_LOBBY: LobbyState = {
@@ -71,7 +73,9 @@ export function onlineSessionServices(
   let latestAction = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
-  let hidden = document.visibilityState === "hidden";
+  let lastInput = Date.now();
+  let suspended = false;
+  let returning = false;
   let hiddenRoster: string[] | undefined;
   let presenceSeq = 0;
   let active = false;
@@ -82,7 +86,7 @@ export function onlineSessionServices(
     Date.now() < authority.wallDeadline
       ? authority
       : undefined;
-  const liveAuthority = () => (hidden ? undefined : relayAuthority());
+  const liveAuthority = () => (suspended ? undefined : relayAuthority());
 
   function publish(state: LobbyState) {
     lobby = state;
@@ -126,7 +130,7 @@ export function onlineSessionServices(
     status: (ids) => {
       // Publish only reports changes, so a roster learned while hidden must be
       // stored and applied when the tab returns.
-      if (hidden) {
+      if (suspended) {
         hiddenRoster = ids;
         return;
       }
@@ -157,12 +161,19 @@ export function onlineSessionServices(
 
   function schedule(delay = POLL_MS) {
     clearTimeout(timer);
-    if (!active || hidden || !roomId) return;
+    if (!active || suspended || !roomId || lobby.idleExpired) return;
     timer = setTimeout(() => {
       if (actions) return schedule();
       const before = version;
       const sequence = lastRequest + 1;
-      void roomRequest("state", { roomId })
+      void roomRequest("state", {
+        roomId,
+        // Older servers accept only the room ID.
+        ...(lobby.allAway !== undefined && {
+          background: document.visibilityState === "hidden",
+          idleMs: Math.max(0, Date.now() - lastInput),
+        }),
+      })
         .catch((error: unknown) => {
           if (
             before !== version ||
@@ -230,7 +241,14 @@ export function onlineSessionServices(
     // A late reply can predate a guest who has since joined and connected.
     if (fresh) retainMembers(result.lobby.members);
     const grant = result.authority;
-    presence = grant?.presence;
+    if (
+      operation === "create" ||
+      operation === "join" ||
+      operation === "reconnect"
+    ) {
+      presence = grant?.presence;
+      lastInput = Date.now();
+    }
     if (
       result.lobby.inviteCode &&
       result.lobby.inviteToken &&
@@ -251,6 +269,11 @@ export function onlineSessionServices(
     }
     const lobbyView = {
       ...result.lobby,
+      restoreOnReturn:
+        operation === "reconnect" &&
+        roomId === lobby.lobbyId &&
+        !!grant?.head &&
+        grant.epoch !== grant.head.epoch,
       savedAt:
         lobby.lobbyId === result.lobby.lobbyId ? lobby.savedAt : undefined,
       sharedAt: grant?.head?.savedAt ?? result.lobby.sharedAt,
@@ -263,6 +286,16 @@ export function onlineSessionServices(
       requiredPlayers: grant?.requiredIds,
       recoveryAvailable: !!grant?.head && grant.head.epoch !== grant?.epoch,
     };
+    if (result.lobby.idleExpired) {
+      clearTimeout(timer);
+      expire();
+      publish({
+        ...lobbyView,
+        connected: [],
+        error: "Nobody played for four hours. Reconnect to continue.",
+      });
+      return lobby;
+    }
     const selfId = result.lobby.selfId;
     const hostId = result.lobby.hostId;
     const granted =
@@ -284,7 +317,11 @@ export function onlineSessionServices(
       clearTimeout(expiry);
       expiry = setTimeout(
         () => {
-          expire("Connection to the multiplayer service was interrupted.");
+          expire(
+            document.visibilityState === "hidden" || suspended || returning
+              ? undefined
+              : INTERRUPTED,
+          );
         },
         Math.max(0, remaining - elapsed),
       );
@@ -311,8 +348,17 @@ export function onlineSessionServices(
       fresh ||
       (grant && authority && grant.epoch !== authority.epoch)
     ) {
+      // A guest who stayed online while the host slept may have missed the
+      // entire presence window. Rejoin once when the host reopens the room.
+      const hostReturned =
+        fresh &&
+        operation === "state" &&
+        selfId !== hostId &&
+        lobby.hostLeaseOpen === false &&
+        grant?.hostLeaseOpen;
       expire();
       publish({ ...lobbyView, connected: [] });
+      if (hostReturned && !suspended) resume();
     } else if (relayAuthority()) {
       publish({ ...lobbyView, connected });
     } else {
@@ -321,9 +367,13 @@ export function onlineSessionServices(
     return lobby;
   }
 
+  function recordInput() {
+    if (document.visibilityState !== "hidden") lastInput = Date.now();
+  }
+
   function suspend() {
-    if (hidden) return;
-    hidden = true;
+    if (suspended) return;
+    suspended = true;
     clearTimeout(timer);
     // The relay stays up until the lease ends. After a long hide, the host
     // must reconnect to open the match again.
@@ -338,33 +388,43 @@ export function onlineSessionServices(
   }
 
   function resume() {
-    const wasHidden = hidden;
-    hidden = document.visibilityState === "hidden";
-    if (wasHidden && !hidden && hiddenRoster) {
+    if (document.visibilityState === "hidden") return;
+    recordInput();
+    const wasSuspended = suspended;
+    suspended = false;
+    if (hiddenRoster) {
       connected = hiddenRoster;
       hiddenRoster = undefined;
       publish({ ...lobby, connected });
     }
-    if (!wasHidden || hidden || !roomId) return;
-    const current = roomId;
-    const token = presence;
-    void (
-      token
-        ? api.request("room/resume", {
-            roomId: current,
-            presence: token,
-            seq: ++presenceSeq,
-          })
-        : Promise.resolve()
-    )
-      .catch(() => undefined)
+    if (!roomId || returning || lobby.idleExpired) return;
+    if (!presence || (!wasSuspended && liveAuthority())) {
+      schedule(0);
+      return;
+    }
+
+    // Browser freezes can outlast a lease. Only this exact presence may
+    // reconnect silently. A different device requires an explicit action.
+    returning = true;
+    const current = version;
+    clearTimeout(timer);
+    void roomRequest("reconnect", {
+      roomId,
+      presence,
+      rules: manifest.multiplayerCompatibilityId,
+    })
+      .catch(() => {
+        if (active && current === version && !liveAuthority())
+          expire(INTERRUPTED);
+      })
       .finally(() => {
-        if (!hidden && roomId === current) schedule(0);
+        returning = false;
+        if (active && current === version) schedule();
       });
   }
 
   function onVisibility() {
-    if (document.visibilityState === "hidden") suspend();
+    if (document.visibilityState === "hidden") schedule(0);
     else resume();
   }
 
@@ -406,7 +466,13 @@ export function onlineSessionServices(
       subscribe(listener) {
         listeners.add(listener);
         active = true;
+        for (const event of INPUT_EVENTS)
+          document.addEventListener(event, recordInput, {
+            passive: true,
+            capture: true,
+          });
         document.addEventListener("visibilitychange", onVisibility);
+        window.addEventListener("online", resume);
         window.addEventListener("pagehide", suspend);
         window.addEventListener("pageshow", resume);
         return () => {
@@ -416,7 +482,10 @@ export function onlineSessionServices(
           version++;
           clearTimeout(timer);
           expire();
+          for (const event of INPUT_EVENTS)
+            document.removeEventListener(event, recordInput, true);
           document.removeEventListener("visibilitychange", onVisibility);
+          window.removeEventListener("online", resume);
           window.removeEventListener("pagehide", suspend);
           window.removeEventListener("pageshow", resume);
         };

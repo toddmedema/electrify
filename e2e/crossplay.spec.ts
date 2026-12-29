@@ -552,7 +552,7 @@ async function setVisibility(page: Page, state: "hidden" | "visible") {
   }, state);
 }
 
-test("a host who leaves the tab for a few seconds keeps the match and its lease", async ({
+test("a host who leaves the tab for 30 seconds keeps the match and its lease", async ({
   page,
   newIsolatedContext,
 }, testInfo) => {
@@ -574,7 +574,8 @@ test("a host who leaves the tab for a few seconds keeps the match and its lease"
 
     const hidden = fixture.operations.length;
     await setVisibility(page, "hidden");
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(30_000);
+    await expect(clock(guest)).toHaveAttribute("data-active-speed", "SLOW");
     await setVisibility(page, "visible");
     // A full lease later, a host who stopped renewing on return would have lost the match.
     await page.waitForTimeout(16_000);
@@ -594,6 +595,91 @@ test("a host who leaves the tab for a few seconds keeps the match and its lease"
       await expect(player.getByRole("dialog")).toHaveCount(0);
       await expect(clock(player)).toBeVisible();
     }
+  } catch (error) {
+    await attachOperations(testInfo, fixture, page);
+    throw error;
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("everyone away pauses the match and a returning host recovers an expired lease", async ({
+  page,
+  newIsolatedContext,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop-chromium",
+    "Hiding a tab does not depend on the layout.",
+  );
+  const fixture = crossplayFixture();
+  await fixture.prepareCheckpoints();
+  const guestContext = await newIsolatedContext({ ...testInfo.project.use });
+  try {
+    const guest = await guestContext.newPage();
+    await Promise.all([
+      fixture.install(page, "web"),
+      fixture.install(guest, "web"),
+    ]);
+    await Promise.all([enter(page), enter(guest)]);
+    await start(page, guest);
+
+    await setVisibility(page, "hidden");
+    await setVisibility(guest, "hidden");
+    for (const player of [page, guest]) {
+      await expect(clock(player)).toHaveAttribute(
+        "data-active-speed",
+        "PAUSED",
+      );
+      await expect(clock(player)).toHaveAttribute(
+        "data-themed-tooltip",
+        /away/i,
+      );
+    }
+    await setVisibility(guest, "visible");
+    const before = fixture.checkpoint();
+    fixture.expireHost();
+    await expect
+      .poll(() =>
+        fixture.operations.some(
+          (o) =>
+            o.page === page &&
+            o.operation === "room/state" &&
+            o.leaseRemainingMs === 0,
+        ),
+      )
+      .toBe(true);
+    // The guest also loses its presence if the host sleeps through a full lease.
+    await page.waitForTimeout(13_000);
+    await setVisibility(page, "visible");
+    await expect
+      .poll(() =>
+        fixture.operations.some(
+          (o) =>
+            o.page === page &&
+            o.operation === "room/reconnect" &&
+            o.status === 200,
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() => {
+        const restored = fixture.checkpoint();
+        return restored && restored.epoch !== before?.epoch
+          ? restored.matchId
+          : undefined;
+      })
+      .toBe(before!.matchId);
+    for (const player of [page, guest]) {
+      await expect(player.getByRole("dialog")).toHaveCount(0);
+      await expect(clock(player)).toHaveAttribute(
+        "data-themed-tooltip",
+        /Your selection: Paused/,
+      );
+      await clock(player)
+        .getByRole("button", { name: "slow speed", exact: true })
+        .click();
+    }
+    await settleSharedClock([page, guest], "SLOW", 20_000);
   } catch (error) {
     await attachOperations(testInfo, fixture, page);
     throw error;
