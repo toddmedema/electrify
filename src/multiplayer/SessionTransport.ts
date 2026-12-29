@@ -24,6 +24,10 @@ export interface LobbyState {
   inviteExpiresAt?: number;
   inviteVersion?: string;
   campaignLocked?: boolean;
+  allAway?: boolean;
+  idleExpired?: boolean;
+  /** The returning host reacquired this room after its old lease elapsed. */
+  restoreOnReturn?: boolean;
   /** Online rooms: false once the host's lease is no longer open. */
   hostLeaseOpen?: boolean;
   requiredPlayers?: string[];

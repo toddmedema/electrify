@@ -147,6 +147,50 @@ test("a hidden host stays connected beyond a minute, but pagehide suspends immed
   }
 });
 
+test("a timed-out room stops polling and cannot reopen on a visibility event", async () => {
+  const visibility = jest
+    .spyOn(document, "visibilityState", "get")
+    .mockReturnValue("visible");
+  const request = jest.fn(async (operation: string) => {
+    const result = reply([host, guest]);
+    return {
+      ...result,
+      lobby: {
+        ...result.lobby,
+        allAway: false,
+        idleExpired: operation === "room/state",
+      },
+    };
+  });
+  const services = onlineSessionServices(
+    { request: request as CrossplayApi["request"] },
+    () => "Host",
+  );
+  let expired!: () => void;
+  const closed = new Promise<void>((resolve) => {
+    expired = resolve;
+  });
+  const unsubscribe = services.transport.subscribe((event) => {
+    if (event.kind === "state" && event.state.idleExpired) expired();
+  });
+  try {
+    await services.transport.request({ kind: "create", rules: "rules" });
+    jest.advanceTimersByTime(1500);
+    await closed;
+    expect(services.authority?.()).toBeUndefined();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+    jest.advanceTimersByTime(60_000);
+    expect(request.mock.calls.map(([operation]) => operation)).toEqual([
+      "room/create",
+      "room/state",
+    ]);
+  } finally {
+    unsubscribe();
+    visibility.mockRestore();
+  }
+});
+
 test("removing a member closes its relay link before that link is published as connected", async () => {
   const room = hostRoom();
   await room.create();

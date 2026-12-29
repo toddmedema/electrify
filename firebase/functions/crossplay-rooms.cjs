@@ -14,6 +14,17 @@ const MEMBERS = 4;
 const LEASE_MS = 12_000;
 const PRESENCE_MS = 12_000;
 const GUARD_MS = 3_000;
+const IDLE_TIMEOUT_MS = 4 * 60 * 60_000;
+
+// Transport heartbeats (including checkpoint verification) aren't player input.
+function idleExpired(room, now) {
+  return room.members.every(
+    (member) =>
+      member.withdrawn ||
+      now - (member.lastInputAt ?? member.seenAt) >= IDLE_TIMEOUT_MS,
+  );
+}
+
 const HEARTBEAT_MS = 4000;
 const INVITE_MS = 15 * 60_000;
 const LOBBY_MS = 30 * 60_000;
@@ -96,6 +107,7 @@ function createRooms({ store, inviteKey, extensions = {} }) {
 
   function isLive(room, now) {
     return (
+      !idleExpired(room, now) &&
       room.leaseUntil > now &&
       room.members.some((member) => member.id === room.hostId && member.active)
     );
@@ -218,10 +230,15 @@ function createRooms({ store, inviteKey, extensions = {} }) {
     invalidInvite(self);
     requireValue(self.binding === actor.binding, 409, "seat_reclaim_required");
     const host = room.members.find((member) => member.id === room.hostId);
+    const expired = idleExpired(room, now);
     const hostLeaseOpen = isLive(room, now);
     return {
       lobby: {
         available: true,
+        allAway: !room.members.some(
+          (member) => member.active && !member.away && !member.background,
+        ),
+        idleExpired: expired,
         lobbyId: id,
         hostId: host?.id,
         selfId: self.id,
@@ -362,11 +379,26 @@ function createRooms({ store, inviteKey, extensions = {} }) {
     return response(id, actor);
   }
 
-  async function state(id, actor) {
+  async function state(id, actor, activity) {
     const loaded = await loadRoom(id);
     requireValue(loaded, 404, "room_unavailable");
     const self = accountSeat(loaded.room, actor.account);
     if (self?.binding === actor.binding && self.active) {
+      if (idleExpired(loaded.room, loaded.now)) {
+        // End the lease before anyone can reopen the save under the old epoch.
+        if (loaded.room.leaseUntil > loaded.now)
+          await edit(id, actor, "bound", (room, seat, now) => {
+            if (
+              seat.binding !== actor.binding ||
+              !idleExpired(room, now) ||
+              room.leaseUntil <= now
+            )
+              return {};
+            room.leaseUntil = now;
+            return { room };
+          });
+        return response(id, actor);
+      }
       const renew = loaded.room.hostId === self.id;
       if (
         loaded.now - self.seenAt >= HEARTBEAT_MS &&
@@ -380,7 +412,12 @@ function createRooms({ store, inviteKey, extensions = {} }) {
               actor,
               renew ? "host" : "active",
               async (room, seat, now) => {
-                if (now - seat.seenAt < HEARTBEAT_MS || seat.away) return {};
+                if (
+                  now - seat.seenAt < HEARTBEAT_MS ||
+                  seat.away ||
+                  idleExpired(room, now)
+                )
+                  return {};
                 let roll = false;
                 if (renew) {
                   await reserve(id, now);
@@ -391,6 +428,13 @@ function createRooms({ store, inviteKey, extensions = {} }) {
                   }
                 }
                 const present = room.members.find(({ id }) => id === seat.id);
+                if (activity) {
+                  present.background = activity.background;
+                  present.lastInputAt = Math.max(
+                    present.lastInputAt ?? present.seenAt,
+                    now - activity.idleMs,
+                  );
+                }
                 present.seenAt = now;
                 return { room, value: roll };
               },
@@ -419,11 +463,22 @@ function createRooms({ store, inviteKey, extensions = {} }) {
   }
 
   async function reconnect(id, actor, body) {
-    keys(body, "roomId", "rules");
+    const automatic = body?.presence !== undefined;
+    keys(body, "roomId", "rules", ...(automatic ? ["presence"] : []));
+    if (automatic) requireValue(ROOM_ID.test(body.presence));
     requireValue(typeof body.rules === "string" && RULES_ID.test(body.rules));
     await edit(id, actor, "member", async (room, self, now) => {
       requireValue(body.rules === room.rules, 409, "incompatible");
       const member = room.members.find(({ id }) => id === self.id);
+      if (automatic)
+        requireValue(
+          member.active &&
+            self.binding === actor.binding &&
+            self.presence === body.presence &&
+            !idleExpired(room, now),
+          409,
+          "seat_reclaim_required",
+        );
       if (
         (room.head?.activeSeatIds ?? room.requiredIds).some((id) =>
           room.members.some((entry) => entry.id === id && entry.withdrawn),
@@ -461,6 +516,8 @@ function createRooms({ store, inviteKey, extensions = {} }) {
       member.binding = actor.binding;
       delete member.away;
       member.presence = randomUUID();
+      delete member.background;
+      member.lastInputAt = now;
       member.seenAt = now;
       member.active = true;
       return { room, guard };
@@ -472,6 +529,15 @@ function createRooms({ store, inviteKey, extensions = {} }) {
     const withOnlyRoom = () => keys(body, "roomId");
     switch (operation) {
       case "room/state":
+        if (body?.background !== undefined) {
+          keys(body, "roomId", "background", "idleMs");
+          requireValue(
+            typeof body.background === "boolean" &&
+              Number.isSafeInteger(body.idleMs) &&
+              body.idleMs >= 0,
+          );
+          return state(id, actor, body);
+        }
         withOnlyRoom();
         return state(id, actor);
       case "room/reconnect":
@@ -603,7 +669,11 @@ function createRooms({ store, inviteKey, extensions = {} }) {
           delete member.away;
           member.seenAt = now;
           member.active = true;
-          if (room.hostId === member.id && room.leaseUntil > now) {
+          if (
+            room.hostId === member.id &&
+            room.leaseUntil > now &&
+            !idleExpired(room, now)
+          ) {
             await reserve(id, now);
             room.leaseUntil = now + LEASE_MS;
             if (!room.locked)

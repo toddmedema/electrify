@@ -175,6 +175,7 @@ export class MultiplayerSession {
   private listeners = new Set<() => void>();
   private worker?: Worker;
   private hostedView = false;
+  private returnEpoch?: string;
   private replica?: Worker;
   private replicaOpening?: Promise<Worker | undefined>;
   private replicaGeneration = 0;
@@ -423,6 +424,19 @@ export class MultiplayerSession {
         this.services.authority?.()?.epoch === authorityEpoch
           ? { confirmedRevision }
           : this.state.checkpointRecovery;
+      if (
+        this.returnEpoch !== authorityEpoch ||
+        lobbyId !== previousLobby.lobbyId
+      )
+        this.returnEpoch = undefined;
+      if (
+        event.state.restoreOnReturn &&
+        previousLobby.authorityEpoch !== authorityEpoch &&
+        this.hostedView &&
+        view &&
+        authorityEpoch !== view.epoch
+      )
+        this.returnEpoch = authorityEpoch;
       const oldClaims = brandingChanged ? undefined : this.state.utilityLogos;
       const memberIds = new Set(members.map(({ id }) => id));
       const remaining = Object.entries(oldClaims ?? {}).filter(([id]) =>
@@ -446,7 +460,25 @@ export class MultiplayerSession {
           utilityLogoRequest: undefined,
         }),
       });
+      if (this.returnEpoch && this.canRecover()) {
+        this.returnEpoch = undefined;
+        // start() reports checkpoint and startup failures to the player.
+        void this.recover().catch(() => undefined);
+      }
       if (this.worker) this.relayAuthority();
+      if (
+        this.worker &&
+        event.state.allAway &&
+        !previousLobby.allAway &&
+        this.authorityIsCurrent()
+      ) {
+        this.post({
+          kind: "blockers",
+          reasons: [],
+          requireReady: true,
+          readyReason: "Everyone is away. Ready up to resume.",
+        });
+      }
       if (this.isHost()) {
         // A friend who just joined lands on the page the host is showing, straight away.
         const joined = event.state.connected.filter(

@@ -88,9 +88,15 @@ const REQUESTS = {
   ],
   "room/create": [{ rules: id, name: text(64) }],
   "room/join": [{ rules: id, invite, name: text(64) }],
-  "room/state": [room],
+  "room/state": [
+    room,
+    {
+      background: flag,
+      idleMs: (value) => Number.isSafeInteger(value) && value >= 0,
+    },
+  ],
   "room/list": [{}],
-  "room/reconnect": [{ ...room, rules: id }],
+  "room/reconnect": [{ ...room, rules: id }, { presence: id }],
   "room/member": [
     { ...room, key: values(["ready", "slot"]), value: text(512) },
   ],

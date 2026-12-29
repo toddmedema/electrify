@@ -575,6 +575,7 @@ test("a host who leaves the tab for 30 seconds keeps the match and its lease", a
     const hidden = fixture.operations.length;
     await setVisibility(page, "hidden");
     await page.waitForTimeout(30_000);
+    await expect(clock(guest)).toHaveAttribute("data-active-speed", "SLOW");
     await setVisibility(page, "visible");
     // A full lease later, a host who stopped renewing on return would have lost the match.
     await page.waitForTimeout(16_000);
@@ -635,6 +636,7 @@ test("everyone away pauses the match and a returning host recovers an expired le
       );
     }
     await setVisibility(guest, "visible");
+    const before = fixture.checkpoint();
     fixture.expireHost();
     await expect
       .poll(() =>
@@ -646,6 +648,8 @@ test("everyone away pauses the match and a returning host recovers an expired le
         ),
       )
       .toBe(true);
+    // The guest also loses its presence if the host sleeps through a full lease.
+    await page.waitForTimeout(13_000);
     await setVisibility(page, "visible");
     await expect
       .poll(() =>
@@ -657,9 +661,23 @@ test("everyone away pauses the match and a returning host recovers an expired le
         ),
       )
       .toBe(true);
+    await expect
+      .poll(() => {
+        const restored = fixture.checkpoint();
+        return restored && restored.epoch !== before?.epoch
+          ? restored.matchId
+          : undefined;
+      })
+      .toBe(before!.matchId);
     for (const player of [page, guest]) {
       await expect(player.getByRole("dialog")).toHaveCount(0);
-      await expect(clock(player)).toBeVisible();
+      await expect(clock(player)).toHaveAttribute(
+        "data-themed-tooltip",
+        /Your selection: Paused/,
+      );
+      await clock(player)
+        .getByRole("button", { name: "slow speed", exact: true })
+        .click();
     }
     await settleSharedClock([page, guest], "SLOW", 20_000);
   } catch (error) {
