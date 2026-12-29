@@ -272,6 +272,40 @@ test("provider proofs have an explicit origin, provider identity, replay gate an
   assert.equal(ctx.steamCalls.length, 1);
 });
 
+test("Firebase web sign-in admits Apple and Google, preserves the existing UID seat and rejects other proofs", async () => {
+  const ctx = setup({ steamEnabled: false });
+  const exchange = (token, options) =>
+    ctx.call("auth/firebase", { token, device: DEVICE }, options);
+  const apple = await exchange("apple.com:host");
+  assert.equal(apple.status, 200);
+  const room = await ctx.create(apple.body.token);
+  const google = await exchange("google.com:guest");
+  assert.equal(google.status, 200);
+  const guest = await ctx.joinPlayer(
+    room,
+    google.body.token,
+    room.lobby.inviteToken,
+  );
+  assert.equal(guest.lobby.members.length, 2);
+  const legacy = await ctx.login("guest", { token: google.body.token });
+  assert.equal(
+    (
+      await ctx.call(
+        "room/state",
+        { roomId: room.lobby.lobbyId },
+        { token: legacy },
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await exchange("apple.com:host", { origin: null })).status,
+    403,
+  );
+  assert.equal((await exchange("password:host")).status, 401);
+  assert.equal((await exchange("anonymous:host")).status, 401);
+});
+
 test("web-only deployment lets Google players host and join without Steam configuration", async () => {
   const ctx = setup({ steamEnabled: false });
   assert.equal((await ctx.call("healthz", {}, { method: "GET" })).status, 200);
