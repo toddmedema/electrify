@@ -58,8 +58,8 @@ up until that lease ends or the epoch changes. A room response older than four
 seconds does not extend the lease. During a match each client checks the
 room about every 5.5 seconds and sooner near expiry. A failed poll returns
 to the 1.5-second lobby cadence. A stable verified channel skips signal reads
-while the room confirms its generation. Setup, recovery and rotation keep
-the faster signaling checks. Hidden tabs keep renewing while the browser
+while the room confirms its generation. Setup, recovery, rotation and a
+missing required player keep the faster signaling checks. Hidden tabs keep renewing while the browser
 allows them to run. Everyone away pauses play, and four hours without player
 activity ends the lease. On return, a device can reclaim its own presence
 and the host can restore the confirmed checkpoint. A lost

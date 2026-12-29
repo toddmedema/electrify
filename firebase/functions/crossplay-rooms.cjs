@@ -82,8 +82,10 @@ function acceptPresenceSeq(member, seq) {
 function settledRelays(room, self, now, permitted) {
   const relays = {};
   for (const peer of room.members) {
+    // A missing required player stays unsettled, so signaling keeps looking.
     if (
-      !peer.active ||
+      peer.withdrawn ||
+      (!peer.active && !room.requiredIds.includes(peer.id)) ||
       peer.id === self.id ||
       (self.id !== room.hostId && peer.id !== room.hostId)
     )
@@ -212,6 +214,11 @@ function createRooms({
       return secret;
   }
 
+  // Callers have already committed or rolled back the room. A slot left
+  // reserved lapses with its lease, so it must not change their result.
+  const release = (...args) =>
+    store.releaseRoom(...args).catch(() => undefined);
+
   async function edit(id, actor, initialGuard, mutate, initial) {
     for (let attempt = 0; attempt < 4; attempt++) {
       const loaded = attempt === 0 && initial ? initial : await loadRoom(id);
@@ -258,14 +265,14 @@ function createRooms({
         await store.writeRoom(snapshot, result.room, actor, writeGuard, setup)
       ) {
         if (setup && writeGuard.type !== "acquire")
-          await store.releaseRoom(setup.room.id, setup.room.epoch);
-        if (result.release) await store.releaseRoom(id, room.epoch);
+          await release(setup.room.id, setup.room.epoch);
+        if (result.release) await release(id, room.epoch);
         return result.value;
       }
       // A false result means neither room changed. Don't undo a reservation
       // on a transport error: the commit may already have succeeded.
       if (setup && writeGuard.type === "acquire")
-        await store.releaseRoom(id, result.room.epoch, setup.restore);
+        await release(id, result.room.epoch, setup.restore);
     }
     throw new CrossplayError(409, "authority_changed");
   }
@@ -596,35 +603,39 @@ function createRooms({
       if (replaceLobby) {
         requireValue(room.head, 409, "room_unavailable");
         const loaded = await loadRoom(replaceLobby);
-        requireValue(loaded, 404, "room_unavailable");
-        const lobby = loaded.room;
-        const owner = accountSeat(lobby, actor.account);
-        requireValue(owner, 403, "forbidden");
-        requireValue(
-          owner.binding === actor.binding && lobby.hostId === owner.id,
-          409,
-          "authority_changed",
-        );
-        requireValue(
-          !lobby.locked && !lobby.head && lobby.members.length === 1,
-          409,
-          "lobby_occupied",
-        );
-        setup = {
-          snapshot: loaded.snapshot,
-          room: {
-            ...lobby,
-            leaseUntil: Math.min(lobby.leaseUntil, loaded.now),
-            expiresAt: loaded.now,
-            members: [{ ...owner, active: false }],
-          },
-          guard: {
-            type: "bound",
-            seatId: owner.id,
-            peerId: "",
-            deadline: loaded.now + GUARD_MS,
-          },
-        };
+        // A retry after a lost reply finds the campaign open and the lobby
+        // closed. If the campaign still needs acquiring, the player left.
+        requireValue(loaded || !acquire, 404, "room_unavailable");
+        if (loaded) {
+          const lobby = loaded.room;
+          const owner = accountSeat(lobby, actor.account);
+          requireValue(owner, 403, "forbidden");
+          requireValue(
+            owner.binding === actor.binding && lobby.hostId === owner.id,
+            409,
+            "authority_changed",
+          );
+          requireValue(
+            !lobby.locked && !lobby.head && lobby.members.length === 1,
+            409,
+            "lobby_occupied",
+          );
+          setup = {
+            snapshot: loaded.snapshot,
+            room: {
+              ...lobby,
+              leaseUntil: Math.min(lobby.leaseUntil, loaded.now),
+              expiresAt: loaded.now,
+              members: [{ ...owner, active: false }],
+            },
+            guard: {
+              type: "bound",
+              seatId: owner.id,
+              peerId: "",
+              deadline: loaded.now + GUARD_MS,
+            },
+          };
+        }
       }
       let guard = "member";
       if (acquire) {
