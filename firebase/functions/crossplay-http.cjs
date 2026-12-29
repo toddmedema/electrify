@@ -104,6 +104,11 @@ function createCrossplay({
       });
   }
 
+  function stopped() {
+    meter?.runtimeRead();
+    return isStopped();
+  }
+
   async function handle(request, response) {
     response.set("Cache-Control", "no-store");
     response.set("Referrer-Policy", "no-referrer");
@@ -130,7 +135,7 @@ function createCrossplay({
       }
       if (request.method === "GET" && operation === "healthz") {
         requireValue(
-          !(await isStopped()) && (await healthy()),
+          !(await stopped()) && (await healthy()),
           503,
           "unavailable",
         );
@@ -159,8 +164,7 @@ function createCrossplay({
         413,
         "payload_too_large",
       );
-      meter?.runtimeRead();
-      requireValue(!(await isStopped()), 503, "unavailable");
+      requireValue(!(await stopped()), 503, "unavailable");
       const exchange =
         operation === "auth/google" ||
         operation === "auth/firebase" ||
@@ -207,7 +211,7 @@ function createCrossplay({
               : await rooms.handle(operation, actor, requestBody, limit);
           if (bulk && operation !== "save/publish") {
             requireValue(
-              !response.destroyed && !(await isStopped()),
+              !response.destroyed && !(await stopped()),
               503,
               "unavailable",
             );

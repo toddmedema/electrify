@@ -144,13 +144,16 @@ function createRooms({
     );
   }
 
-  async function reserve(id, now, account, epoch, previousEpoch, replacing) {
+  async function reserve(id, now, account, epoch, previousEpoch, setup) {
     requireValue(
       await store.reserveRoom(id, now + LEASE_MS + GUARD_MS, now, {
         account,
         epoch,
         previousEpoch,
-        replacing,
+        replacing: setup?.room,
+        onTransfer: (previous) => {
+          setup.restore = previous;
+        },
       }),
       429,
       "room_capacity",
@@ -250,10 +253,19 @@ function createRooms({
         deadline: Math.min(now + GUARD_MS, result.deadline ?? Infinity),
         ...(guard.inviteHash && { inviteHash: guard.inviteHash }),
       };
-      if (await store.writeRoom(snapshot, result.room, actor, writeGuard)) {
+      const setup = result.setup;
+      if (
+        await store.writeRoom(snapshot, result.room, actor, writeGuard, setup)
+      ) {
+        if (setup && writeGuard.type !== "acquire")
+          await store.releaseRoom(setup.room.id, setup.room.epoch);
         if (result.release) await store.releaseRoom(id, room.epoch);
         return result.value;
       }
+      // A false result means neither room changed. Don't undo a reservation
+      // on a transport error: the commit may already have succeeded.
+      if (setup && writeGuard.type === "acquire")
+        await store.releaseRoom(id, result.room.epoch, setup.restore);
     }
     throw new CrossplayError(409, "authority_changed");
   }
@@ -537,7 +549,7 @@ function createRooms({
   async function reconnect(id, actor, body) {
     const nextEpoch = randomUUID();
     const automatic = body?.presence !== undefined;
-    let replaceLobby = body?.replaceLobby;
+    const replaceLobby = body?.replaceLobby;
     keys(
       body,
       "roomId",
@@ -577,42 +589,46 @@ function createRooms({
       ) {
         throw new CrossplayError(409, "host_lease_held");
       }
-      // Validate the destination first. A guest joining the setup between
-      // selection and commit changes its version, so edit retries and refuses.
-      let replacing;
+      // Revalidate both versions on every retry. No setup is closed until
+      // the destination and setup writes commit together.
       const acquire = room.leaseUntil <= now && room.hostId === self.id;
+      let setup;
       if (replaceLobby) {
         requireValue(room.head, 409, "room_unavailable");
-        replacing = await edit(
-          replaceLobby,
-          actor,
-          "bound",
-          (setup, owner, at) => {
-            requireValue(
-              owner.binding === actor.binding && setup.hostId === owner.id,
-              409,
-              "authority_changed",
-            );
-            requireValue(
-              !setup.locked && !setup.head && setup.members.length === 1,
-              409,
-              "lobby_occupied",
-            );
-            setup.leaseUntil = at;
-            setup.expiresAt = at;
-            setup.members[0].active = false;
-            return {
-              room: setup,
-              release: !acquire,
-              value: { id: setup.id, epoch: setup.epoch },
-            };
-          },
+        const loaded = await loadRoom(replaceLobby);
+        requireValue(loaded, 404, "room_unavailable");
+        const lobby = loaded.room;
+        const owner = accountSeat(lobby, actor.account);
+        requireValue(owner, 403, "forbidden");
+        requireValue(
+          owner.binding === actor.binding && lobby.hostId === owner.id,
+          409,
+          "authority_changed",
         );
-        replaceLobby = undefined;
+        requireValue(
+          !lobby.locked && !lobby.head && lobby.members.length === 1,
+          409,
+          "lobby_occupied",
+        );
+        setup = {
+          snapshot: loaded.snapshot,
+          room: {
+            ...lobby,
+            leaseUntil: Math.min(lobby.leaseUntil, loaded.now),
+            expiresAt: loaded.now,
+            members: [{ ...owner, active: false }],
+          },
+          guard: {
+            type: "bound",
+            seatId: owner.id,
+            peerId: "",
+            deadline: loaded.now + GUARD_MS,
+          },
+        };
       }
       let guard = "member";
       if (acquire) {
-        await reserve(id, now, actor.account, nextEpoch, room.epoch, replacing);
+        await reserve(id, now, actor.account, nextEpoch, room.epoch, setup);
         room.leaseUntil = now + LEASE_MS;
         room.epoch = nextEpoch;
         room.restoreHead = room.head;
@@ -637,7 +653,7 @@ function createRooms({
       member.lastInputAt = now;
       member.seenAt = now;
       member.active = true;
-      return { room, guard };
+      return { room, guard, setup };
     });
     return response(id, actor);
   }

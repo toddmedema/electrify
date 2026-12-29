@@ -104,6 +104,46 @@ function createStore({
     room: snapshot.exists ? snapshot.data().room : null,
     now: toMillis(snapshot.readTime),
   });
+  const database = `projects/${projectId}/databases/(default)`;
+  function roomWrite(snapshot, room, actor, guard) {
+    const record = {
+      room,
+      roomExpiry: Timestamp.fromMillis(room.expiresAt),
+      leaseExpiry: Timestamp.fromMillis(room.leaseUntil),
+      inviteHashes: room.invite
+        ? [room.invite.codeHash, room.invite.linkHash]
+        : [],
+      accounts: room.members.map(({ account }) => account),
+      savedAt: room.head?.savedAt ?? 0,
+      savedAccounts: room.head
+        ? room.members
+            .filter(({ withdrawn }) => !withdrawn)
+            .map(({ account }) => account)
+        : [],
+      bindings: Object.fromEntries(
+        room.members.map(({ id, account, binding, active, seenAt }) => [
+          id,
+          { account, binding, active, seenAt: Timestamp.fromMillis(seenAt) },
+        ]),
+      ),
+      writeGuard: {
+        ...guard,
+        account: actor.account,
+        binding: actor.binding,
+        tokenHash: actor.tokenHash,
+        deadline: Timestamp.fromMillis(guard.deadline),
+      },
+    };
+    return {
+      update: {
+        name: `${database}/documents/${COLLECTION}/${room.id}`,
+        fields: firestoreFields(record),
+      },
+      currentDocument: snapshot?.exists
+        ? { updateTime: version(snapshot) }
+        : { exists: false },
+    };
+  }
   return {
     async consume(quotas) {
       const refs = quotas.map(({ id }) => db.collection("coopLimits").doc(id));
@@ -230,36 +270,7 @@ function createStore({
         .get();
       return result.docs.map(roomData);
     },
-    async writeRoom(snapshot, room, actor, guard) {
-      const record = {
-        room,
-        roomExpiry: Timestamp.fromMillis(room.expiresAt),
-        leaseExpiry: Timestamp.fromMillis(room.leaseUntil),
-        inviteHashes: room.invite
-          ? [room.invite.codeHash, room.invite.linkHash]
-          : [],
-        accounts: room.members.map(({ account }) => account),
-        savedAt: room.head?.savedAt ?? 0,
-        savedAccounts: room.head
-          ? room.members
-              .filter(({ withdrawn }) => !withdrawn)
-              .map(({ account }) => account)
-          : [],
-        bindings: Object.fromEntries(
-          room.members.map(({ id, account, binding, active, seenAt }) => [
-            id,
-            { account, binding, active, seenAt: Timestamp.fromMillis(seenAt) },
-          ]),
-        ),
-        writeGuard: {
-          ...guard,
-          account: actor.account,
-          binding: actor.binding,
-          tokenHash: actor.tokenHash,
-          deadline: Timestamp.fromMillis(guard.deadline),
-        },
-      };
-      const database = `projects/${projectId}/databases/(default)`;
+    async writeRoom(snapshot, room, actor, guard, setup) {
       const response = await fetchImpl(
         `https://firestore.googleapis.com/v1/${database}/documents:commit`,
         {
@@ -270,15 +281,10 @@ function createStore({
           },
           body: JSON.stringify({
             writes: [
-              {
-                update: {
-                  name: `${database}/documents/${COLLECTION}/${room.id}`,
-                  fields: firestoreFields(record),
-                },
-                currentDocument: snapshot?.exists
-                  ? { updateTime: version(snapshot) }
-                  : { exists: false },
-              },
+              roomWrite(snapshot, room, actor, guard),
+              ...(setup
+                ? [roomWrite(setup.snapshot, setup.room, actor, setup.guard)]
+                : []),
             ],
           }),
           signal: AbortSignal.timeout(5000),

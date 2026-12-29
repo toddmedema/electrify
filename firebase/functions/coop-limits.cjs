@@ -25,13 +25,15 @@ function roomCapacity(db, relayRestricted) {
       id,
       expiresAt,
       now,
-      { account, epoch, previousEpoch, replacing },
+      { account, epoch, previousEpoch, replacing, onTransfer },
+      usage,
     ) {
-      return db.runTransaction(async (tx) => {
+      const result = await db.runTransaction(async (tx) => {
+        if (usage) usage.reads = 1;
         const prior = (await tx.get(activeRooms)).data();
         const next = {};
         const hosts = {};
-        let transferred = false;
+        let transferred;
         for (const [key, until] of Object.entries(prior?.rooms ?? {})) {
           if (until <= now) continue;
           next[key] = until;
@@ -39,21 +41,21 @@ function roomCapacity(db, relayRestricted) {
           if (!host) {
             // Older deployments store just a numeric deadline. Resolve the
             // owner once, and keep counting any still-pending create.
+            if (usage) usage.reads++;
             const room = (await tx.get(rooms.doc(key))).data()?.room;
             const owner = room?.members.find(
               (member) => member.id === room.hostId,
             );
             if (owner) host = { account: owner.account, epoch: room.epoch };
           }
-          // A committed close of an empty setup may hand its existing slot
-          // directly to the selected save, without an admission race.
+          // Hold the empty setup’s slot for the paired room commit.
           if (
             key === replacing?.id &&
             host?.account === account &&
             host.epoch === replacing.epoch
           ) {
             delete next[key];
-            transferred = true;
+            transferred = { id: key, epoch: host.epoch, until };
             continue;
           }
           if (host) hosts[key] = host;
@@ -72,6 +74,7 @@ function roomCapacity(db, relayRestricted) {
         } else if (!transferred) {
           if (previousEpoch === epoch)
             throw new CrossplayError(409, "authority_changed");
+          if (usage) usage.reads++;
           const settings = (
             await tx.get(db.doc("coopSettings/runtime"))
           ).data();
@@ -83,13 +86,25 @@ function roomCapacity(db, relayRestricted) {
         next[id] = Math.max(next[id] ?? 0, expiresAt);
         hosts[id] = { account, epoch };
         tx.set(activeRooms, { rooms: next, hosts });
-        return true;
+        return transferred ?? true;
       });
+      // Only pass back a reservation from the committed transaction attempt.
+      if (result && result !== true) onTransfer?.(result);
+      return !!result;
     },
-    async releaseRoom(id, epoch) {
+    async releaseRoom(id, epoch, restore) {
       await db.runTransaction(async (tx) => {
         const prior = (await tx.get(activeRooms)).data();
         if (prior?.hosts?.[id]?.epoch !== epoch) return;
+        // Only a definitively refused paired commit can return its slot.
+        // A later acquisition has a different epoch and must not be displaced.
+        if (restore && !prior.hosts[restore.id]) {
+          prior.rooms[restore.id] = restore.until;
+          prior.hosts[restore.id] = {
+            account: prior.hosts[id].account,
+            epoch: restore.epoch,
+          };
+        }
         delete prior.rooms[id];
         delete prior.hosts[id];
         tx.set(activeRooms, prior);

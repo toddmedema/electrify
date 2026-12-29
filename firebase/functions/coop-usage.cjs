@@ -38,16 +38,15 @@ function createUsage(store, emit, clock) {
     accounts: (ids) => [ids.length, 0],
     getRoom: () => [1, 0],
     consume: (quotas) => [quotas.length, quotas.length],
-    writeRoom: (_snapshot, room, actor, guard) => [
+    writeRoom: (_snapshot, room, actor, guard, setup) => [
       // Runtime switch, actor and (when distinct) host checked in rules.
       guard.seatId === room.hostId ? 2 : 3,
-      1,
+      setup ? 2 : 1,
     ],
-    reserveRoom: () => [1, 1],
     releaseRoom: () => [1, 1],
     reserveInviteCode: () => [1, 1],
     findInvite: () => [2, 0],
-    issue: () => [1, 1],
+    issue: (_account, issue) => [1, issue.ticketDigest ? 2 : 1],
     revoke: () => [1, 1],
     consumeTicket: () => [0, 1],
   };
@@ -60,6 +59,24 @@ function createUsage(store, emit, clock) {
       return store[key](...args);
     };
   });
+  if (store.listRooms)
+    measured.listRooms = async (account) => {
+      const rooms = await store.listRooms(account);
+      totals.reads += Math.max(1, rooms.length);
+      return rooms;
+    };
+  if (store.reserveRoom)
+    measured.reserveRoom = async (...args) => {
+      // Count one logical transaction, even when the SDK reruns its callback.
+      const usage = { reads: 0 };
+      try {
+        const admitted = await store.reserveRoom(...args, usage);
+        if (admitted) totals.writes++;
+        return admitted;
+      } finally {
+        totals.reads += usage.reads;
+      }
+    };
   return {
     store: measured,
     renewed(ms, players) {

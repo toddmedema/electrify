@@ -57,7 +57,7 @@ if (require.main === module) {
   const extra = process.argv[2];
   const report = costReport(
     JSON.parse(data),
-    extra === "--http-only" ? extra : Number(extra),
+    extra === "--http-only" || !extra?.trim() ? extra : Number(extra),
   );
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
   if (report.overBudget) process.exitCode = 1;

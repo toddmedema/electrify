@@ -127,15 +127,23 @@ function setup({
             room.members.some((member) => member.account === account),
           )
           .map((room) => current(room.id)),
-      writeRoom: async (version, room, actor, guard) => {
+      writeRoom: async (version, room, actor, guard, setup) => {
         if (guard.type === "acquire") await beforeAcquire?.();
         const account = accounts.get(actor.account);
         if (account?.tokenHash !== actor.tokenHash || account.revoked)
           return false;
-        if (documents.get(room.id) !== (version ?? undefined)) return false;
-        if (!leaseWriteAllowed(documents.get(room.id), room, guard, now))
-          return false;
-        documents.set(room.id, structuredClone(room));
+        const writes = [{ snapshot: version, room, guard }];
+        if (setup) writes.push(setup);
+        for (const { snapshot, room, guard } of writes) {
+          const previous = documents.get(room.id);
+          if (
+            previous !== (snapshot ?? undefined) ||
+            !leaseWriteAllowed(previous, room, guard, now)
+          )
+            return false;
+        }
+        for (const { room } of writes)
+          documents.set(room.id, structuredClone(room));
         return true;
       },
     },
