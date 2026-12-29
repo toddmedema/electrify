@@ -25,8 +25,9 @@ test("25 hosts fit by default, and lowering the cap preserves existing leases", 
   assert.equal(await f.admit("full"), false);
   f.settings.maxLiveRooms = 1;
   assert.equal(await f.admit("0", "0", 5000, "0", "0"), true);
-  assert.equal(await f.admit("other", "other", 15000), false);
-  assert.equal(await f.admit("other", "other", 20000), true);
+  // The renewed room keeps its slot to the end of its hold.
+  assert.equal(await f.admit("other", "other", 64_999), false);
+  assert.equal(await f.admit("other", "other", 65_000), true);
 });
 
 test("unrestricted relays and invalid settings never expand beyond two live rooms", async () => {
@@ -87,4 +88,39 @@ test("numeric reservations from the previous deployment retain their owners", as
   await assert.rejects(f.admit("new", "host"), { code: "host_room_active" });
   assert.equal(await f.admit("other"), true);
   assert.equal(await f.admit("legacy", "host", 5000, "old", "old"), true);
+});
+
+test("heartbeats write the shared record only when a slot's hold runs short", async () => {
+  const f = fixture();
+  const record = () => f.docs.get("coopLimits/active-rooms");
+  await f.admit("a", "host");
+  let written = 0;
+  let last = record();
+  for (let now = 5_500; now <= 121_000; now += 5_500) {
+    assert.equal(await f.admit("a", "host", now, "a", "a"), true);
+    if (record() !== last) written++;
+    last = record();
+    // The slot always outlives the renewed lease and its write guard.
+    assert.ok(last.rooms.a >= now + 15_000);
+  }
+  assert.equal(written, 3);
+});
+
+test("a vanished host's slot is held for a minute after its last written renewal", async () => {
+  const f = fixture();
+  await f.admit("a", "host");
+  await f.admit("a", "host", 5_500, "a", "a");
+  await assert.rejects(f.admit("b", "host", 65_499), {
+    code: "host_room_active",
+  });
+  assert.equal(await f.admit("b", "host", 65_500), true);
+});
+
+test("a reacquisition that never commits doesn't inherit the heartbeat's long hold", async () => {
+  const f = fixture();
+  await f.admit("a", "host");
+  await f.admit("a", "host", 5_500, "a", "a");
+  // The room write never lands, so the next attempt still sees epoch "a".
+  await f.admit("a", "host", 20_000, "lost", "a");
+  assert.equal(await f.admit("a", "host", 35_000, "retry", "a"), true);
 });

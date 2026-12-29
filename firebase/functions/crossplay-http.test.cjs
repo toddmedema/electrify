@@ -1162,8 +1162,9 @@ test("four-player steady polling fits the room-hour budget without logging room 
   }
   const batch = usage.at(-1);
   assert.equal(batch.roomPolls, 44);
-  assert.equal(batch.reads, 484);
-  assert.equal(batch.writes, 99);
+  assert.equal(batch.reads, 485);
+  // 44 request quotas, 44 presence writes and one extension of the room's slot.
+  assert.equal(batch.writes, 89);
   assert.equal(batch.roomMs, 60500);
   assert.equal(batch.playerMs, 4 * batch.roomMs);
   assert.equal(batch.signalPolls, 0);

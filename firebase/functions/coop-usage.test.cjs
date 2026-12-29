@@ -42,10 +42,11 @@ test("admission usage distinguishes settings reads, renewals, transfers, denials
   const docs = new Map([["coopSettings/runtime", { maxLiveRooms: 1 }]]);
   const store = capacityStore(docs);
   const reads = [];
-  async function check(id, options, allowed = true) {
+  const writes = [];
+  async function check(id, options, allowed = true, expiresAt = 15000) {
     const batch = await measure(store, async (measured) =>
       assert.equal(
-        await measured.reserveRoom(id, 15000, 0, {
+        await measured.reserveRoom(id, expiresAt, 0, {
           account: id,
           epoch: id,
           ...options,
@@ -54,9 +55,12 @@ test("admission usage distinguishes settings reads, renewals, transfers, denials
       ),
     );
     reads.push(batch.reads);
+    writes.push(batch.writes);
   }
   await check("a");
+  // Covered by the existing hold, then past it.
   await check("a", { previousEpoch: "a" });
+  await check("a", { previousEpoch: "a" }, true, 20000);
   await check("b", {}, false);
   await check("c", { account: "a", replacing: { id: "a", epoch: "a" } });
   docs.set("coopLimits/active-rooms", { rooms: { legacy: 15000 } });
@@ -68,7 +72,8 @@ test("admission usage distinguishes settings reads, renewals, transfers, denials
     },
   });
   await check("legacy", { previousEpoch: "legacy" });
-  assert.deepEqual(reads, [2, 1, 2, 1, 2]);
+  assert.deepEqual(reads, [2, 1, 2, 2, 1, 3]);
+  assert.deepEqual(writes, [1, 0, 1, 0, 1, 1]);
 });
 
 test("cost CLI rejects blank amounts and accepts explicit zero or HTTP only", async () => {
