@@ -100,3 +100,53 @@ test("production co-op fails readiness with missing or malformed TURN credential
     });
   }
 });
+
+test("campaign acquisition and setup closure share one commit with independent version guards", async () => {
+  const filename = join(__dirname, "crossplay-store.cjs");
+  const storeModule = { exports: {} };
+  compileFunction(readFileSync(filename, "utf8"), ["require", "module"], {
+    filename,
+  })(
+    (id) =>
+      id === "firebase-admin/firestore"
+        ? require("firebase/firestore")
+        : require(id),
+    storeModule,
+  );
+  const commits = [];
+  const store = storeModule.exports.createStore({
+    db: { collection: () => ({ doc: () => ({}) }) },
+    projectId: "fixture",
+    writerToken: async () => "test",
+    fetchImpl: async (_url, { body }) => {
+      commits.push(JSON.parse(body).writes);
+      return { ok: true };
+    },
+  });
+  const write = (id, type, seconds) => ({
+    snapshot: { exists: true, updateTime: { seconds, nanoseconds: 0 } },
+    room: { id, expiresAt: 3000, leaseUntil: 2000, members: [] },
+    guard: { type, deadline: 4000 },
+  });
+  const campaign = write("campaign", "acquire", 1);
+  const setup = write("setup", "bound", 2);
+  await store.writeRoom(
+    campaign.snapshot,
+    campaign.room,
+    { account: "host", binding: "session", tokenHash: "hash" },
+    campaign.guard,
+    setup,
+  );
+  assert.equal(commits.length, 1);
+  assert.deepEqual(
+    commits[0].map(({ update, currentDocument }) => [
+      update.name.split("/").at(-1),
+      update.fields.writeGuard.mapValue.fields.type.stringValue,
+      currentDocument.updateTime,
+    ]),
+    [
+      ["campaign", "acquire", "1970-01-01T00:00:01.000000000Z"],
+      ["setup", "bound", "1970-01-01T00:00:02.000000000Z"],
+    ],
+  );
+});
