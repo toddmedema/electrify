@@ -60,7 +60,14 @@ function isPublicRelayAddress(address) {
 }
 
 function createRelayPolicy(config) {
-  if (typeof config !== "string" || !config.trim()) return null;
+  // The same one-line value is written into the functions environment by deployment.
+  if (
+    typeof config !== "string" ||
+    !config.trim() ||
+    config.length > 4096 ||
+    /[^a-f0-9 .:,/]/i.test(config)
+  )
+    return null;
   const ips = new BlockList();
   for (const range of config.trim().split(/[\s,]+/)) {
     const [address, mask, extra] = range.split("/");
@@ -69,11 +76,11 @@ function createRelayPolicy(config) {
     const prefix =
       version === 4
         ? bits >= 16 && bits <= 32
-        : version === 6 && bits >= 8 && bits <= 128;
+        : version === 6 && bits >= 32 && bits <= 128;
     if (
       extra !== undefined ||
       !isPublicRelayAddress(address) ||
-      !Number.isInteger(bits) ||
+      !/^[1-9]\d{0,2}$/.test(mask) ||
       !prefix
     ) {
       return null;
