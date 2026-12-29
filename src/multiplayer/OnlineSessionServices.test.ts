@@ -90,6 +90,7 @@ function hostRoom() {
   );
   const unsubscribe = services.transport.subscribe(() => undefined);
   return {
+    request,
     transport: services.transport,
     unsubscribe,
     async create() {
@@ -107,6 +108,37 @@ function hostRoom() {
     },
   };
 }
+
+test("a tab switch defers suspension, but pagehide suspends immediately", async () => {
+  const visibility = jest
+    .spyOn(document, "visibilityState", "get")
+    .mockReturnValue("visible");
+  const room = hostRoom();
+  const show = (state: DocumentVisibilityState) => {
+    visibility.mockReturnValue(state);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  try {
+    await room.create();
+    const suspensions = () =>
+      room.request.mock.calls.filter(
+        ([operation]) => operation === "room/suspend",
+      );
+    show("hidden");
+    expect(suspensions()).toHaveLength(0);
+    show("visible");
+    jest.advanceTimersByTime(60_000);
+    expect(suspensions()).toHaveLength(0);
+    show("hidden");
+    window.dispatchEvent(new Event("pagehide"));
+    expect(suspensions()).toHaveLength(1);
+    jest.advanceTimersByTime(60_000);
+    expect(suspensions()).toHaveLength(1);
+  } finally {
+    room.unsubscribe();
+    visibility.mockRestore();
+  }
+});
 
 test("removing a member closes its relay link before that link is published as connected", async () => {
   const room = hostRoom();
