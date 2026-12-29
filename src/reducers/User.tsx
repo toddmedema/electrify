@@ -283,7 +283,7 @@ export const submitHighscore = createAsyncThunk<
     difficulty: submission.difficulty,
     date: Date.now(),
   });
-  if (desktop) {
+  if (process.env.REACT_APP_DESKTOP === "true" && desktop) {
     const { submitDesktopScore } = await import("../DesktopScores");
     await submitDesktopScore(submission);
     invalidateLeaderboards();
