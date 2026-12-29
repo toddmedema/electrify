@@ -290,9 +290,14 @@ test("an incoming Steam link opens a join prompt without exposing its token", as
 
 test("a signed-out invite waits for Google sign-in and retries the same link after cancellation", async () => {
   globals.firebaseAppAuth!.confirmSignedOut();
+  let cancel!: (success: boolean) => void;
   const login = jest
     .spyOn(globals, "login")
-    .mockResolvedValueOnce(false)
+    .mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        cancel = resolve;
+      }),
+    )
     .mockResolvedValueOnce(true);
   window.history.replaceState(null, "", `/#invite=${invitation}`);
   const { session } = renderRoot();
@@ -300,11 +305,14 @@ test("a signed-out invite waits for Google sign-in and retries the same link aft
     name: "Sign in with Google to join",
   });
   expect(login).not.toHaveBeenCalled();
+  await waitFor(() => expect(prompt).toHaveFocus());
   await userEvent.click(prompt);
   expect(login).toHaveBeenCalledWith({ provider: "google" });
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Sign in with Google",
-  );
+  expect(prompt).toBeDisabled();
+  prompt.blur();
+  await act(async () => cancel(false));
+  await waitFor(() => expect(prompt).toHaveFocus());
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
   expect(session.join).not.toHaveBeenCalled();
   expect(
     screen.queryByRole("button", { name: "Enter another code" }),
