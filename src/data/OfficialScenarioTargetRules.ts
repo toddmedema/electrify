@@ -545,9 +545,21 @@ export const NUCLEAR_TRIP_RULES: OfficialScenarioRuleDefinition = {
       {
         id: "contingency-review",
         title: "Backup-power review",
+        preview:
+          "You’ll need to meet peak demand without your largest reactor.",
         message:
-          "Your largest reactor may shut down between July 2026 and January 2027.",
+          "Check whether your other plants and imports can meet peak demand without the 500 MW Grand Nuclear Unit.",
         startMonth: 2,
+        visibility: "forecast",
+      },
+      {
+        id: "reliability-warning",
+        title: "Reliability warning",
+        preview:
+          "Your reactor could shut down for good. Line up power for nights with little wind.",
+        message:
+          "The reactor could shut down as early as July 2026. Make sure you can cover demand overnight when the wind dies down.",
+        startMonth: 25,
         visibility: "forecast",
       },
       {
@@ -581,12 +593,14 @@ export const NUCLEAR_TRIP_RULES: OfficialScenarioRuleDefinition = {
   presentation: {
     "contingency-review": {
       nativeReview: "nuclearContingency",
-      hidePreview: true,
-      messageByDifficulty: copyByDifficulty(
-        HURRICANE_BALANCE,
-        () =>
-          "Your largest reactor may shut down between July 2026 and January 2027.",
-      ),
+      source: {
+        kind: "WORLD_EVENT",
+        concept: "danger",
+        importance: "NOTABLE",
+        actionTarget: FLEET_TARGET,
+      },
+    },
+    "reliability-warning": {
       source: {
         kind: "WORLD_EVENT",
         concept: "danger",
