@@ -339,6 +339,26 @@ test("leaving a numeric reservation lets the same host create immediately", asyn
   assert.equal((await create()).status, 200);
 });
 
+test("leaving after the room lease expires releases the host reservation", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const create = () =>
+    ctx.call("room/create", { name: "Host", rules: RULES }, { token });
+  const roomId = (await create()).body.lobby.lobbyId;
+  const { leaseUntil } = ctx.documents.get(roomId);
+  ctx.advance(12_001);
+  assert.equal((await create()).body.error, "host_room_active");
+
+  const left = await ctx.call("room/leave", { roomId }, { token });
+  assert.equal(
+    left.status,
+    200,
+    "The host can leave after its room lease expires",
+  );
+  assert.equal(ctx.documents.get(roomId).leaseUntil, leaseUntil);
+  assert.equal((await create()).status, 200);
+});
+
 test("Firebase web sign-in admits Apple and Google, preserves the existing UID seat and rejects other proofs", async () => {
   const ctx = setup({ steamEnabled: false });
   const exchange = (token, options) =>
