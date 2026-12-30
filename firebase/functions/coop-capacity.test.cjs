@@ -90,6 +90,25 @@ test("numeric reservations from the previous deployment retain their owners", as
   assert.equal(await f.admit("legacy", "host", 5000, "old", "old"), true);
 });
 
+test("numeric release requires the same closed room epoch", async () => {
+  const f = fixture();
+  const key = "coopLimits/active-rooms";
+  f.docs.set(key, { rooms: { lobby: 15000 } });
+  assert.equal(await f.release("lobby", "old"), false);
+  const room = {
+    id: "lobby",
+    epoch: "new",
+    leaseUntil: Number.MAX_SAFE_INTEGER,
+  };
+  f.docs.set("coopRooms/lobby", { room });
+  assert.equal(await f.release("lobby", "new"), false);
+  room.leaseUntil = 0;
+  assert.equal(await f.release("lobby", "old"), false);
+  assert.deepEqual(f.docs.get(key), { rooms: { lobby: 15000 } });
+  assert.equal(await f.release("lobby", "new"), true);
+  assert.deepEqual(f.docs.get(key).rooms, {});
+});
+
 test("heartbeats write the shared record only when a slot's hold runs short", async () => {
   const f = fixture();
   const record = () => f.docs.get("coopLimits/active-rooms");

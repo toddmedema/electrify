@@ -325,6 +325,20 @@ test("simultaneous creates admit one host room and leaving releases it immediate
   assert.equal((await create()).status, 200);
 });
 
+test("leaving a numeric reservation lets the same host create immediately", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const create = () =>
+    ctx.call("room/create", { name: "Host", rules: RULES }, { token });
+  const roomId = (await create()).body.lobby.lobbyId;
+  delete ctx.limits.get("coopLimits/active-rooms").hosts;
+  assert.equal(
+    (await ctx.call("room/leave", { roomId }, { token })).status,
+    200,
+  );
+  assert.equal((await create()).status, 200);
+});
+
 test("Firebase web sign-in admits Apple and Google, preserves the existing UID seat and rejects other proofs", async () => {
   const ctx = setup({ steamEnabled: false });
   const exchange = (token, options) =>
