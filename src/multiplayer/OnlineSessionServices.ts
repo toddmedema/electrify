@@ -74,7 +74,7 @@ export function onlineSessionServices(
   let version = 0;
   let applied = 0;
   let lastRequest = 0;
-  let actions = 0;
+  let pollBarriers = 0;
   let latestAction = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -185,7 +185,7 @@ export function onlineSessionServices(
           )
         : POLL_MS;
     const scheduled = setTimeout(() => {
-      if (actions) return schedule(POLL_MS);
+      if (pollBarriers) return schedule(POLL_MS);
       const before = version;
       const sequence = lastRequest + 1;
       let wait: number | undefined;
@@ -262,10 +262,17 @@ export function onlineSessionServices(
     const monotonic = performance.now();
     const wall = Date.now();
     const action = operation !== "state";
-    if (action) {
-      latestAction = sequence;
-      actions++;
-    }
+    // A locked host must keep renewing while an in-room roster update
+    // is pending. Room and authority transitions still serialize with polls.
+    const blocksPoll =
+      action &&
+      !(
+        lobby.campaignLocked &&
+        lobby.hostId === lobby.selfId &&
+        (operation === "remove" || operation === "member")
+      );
+    if (action) latestAction = sequence;
+    if (blocksPoll) pollBarriers++;
     let result: RoomReply;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -288,7 +295,7 @@ export function onlineSessionServices(
       } else result = await request;
     } finally {
       clearTimeout(timeout);
-      if (action) actions--;
+      if (blocksPoll) pollBarriers--;
     }
     if (
       !active ||
@@ -605,7 +612,7 @@ export function onlineSessionServices(
           const restartVersion = version;
           const action = ++lastRequest;
           latestAction = action;
-          actions++;
+          pollBarriers++;
           try {
             await api.request("room/leave", { roomId: campaign });
             if (
@@ -624,7 +631,7 @@ export function onlineSessionServices(
               true,
             )) as Reply;
           } finally {
-            actions--;
+            pollBarriers--;
             if (restartVersion === version) schedule();
           }
         }

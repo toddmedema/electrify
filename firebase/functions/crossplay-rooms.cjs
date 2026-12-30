@@ -153,6 +153,7 @@ function createRooms({
         epoch,
         previousEpoch,
         replacing: setup?.room,
+        transferDeadline: now + GUARD_MS,
         onTransfer: (previous) => {
           setup.restore = previous;
         },

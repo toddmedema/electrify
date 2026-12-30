@@ -22,6 +22,17 @@ function maxLiveRooms(settings, relayRestricted) {
 function roomCapacity(db, relayRestricted) {
   const activeRooms = db.collection("coopLimits").doc("active-rooms");
   const rooms = db.collection("coopRooms");
+  const liveOwner = (room, epoch, account, now) =>
+    room?.epoch === epoch &&
+    room.expiresAt > now &&
+    room.leaseUntil > now &&
+    room.members.some(
+      (member) =>
+        member.id === room.hostId &&
+        member.account === account &&
+        member.active &&
+        !member.withdrawn,
+    );
   return {
     // Claim the slot and host together, before the rules-guarded room write.
     // A failed or ambiguous write can hold its slot only until the lease + guard.
@@ -29,7 +40,14 @@ function roomCapacity(db, relayRestricted) {
       id,
       expiresAt,
       now,
-      { account, epoch, previousEpoch, replacing, onTransfer },
+      {
+        account,
+        epoch,
+        previousEpoch,
+        replacing,
+        transferDeadline,
+        onTransfer,
+      },
       usage,
     ) {
       const renewal = previousEpoch === epoch;
@@ -55,6 +73,7 @@ function roomCapacity(db, relayRestricted) {
         const next = {};
         const hosts = {};
         let transferred;
+        let recovered = false;
         for (const [key, until] of Object.entries(prior?.rooms ?? {})) {
           if (until <= now) continue;
           next[key] = until;
@@ -79,6 +98,32 @@ function roomCapacity(db, relayRestricted) {
             transferred = { id: key, epoch: host.epoch, until };
             continue;
           }
+          // The heartbeat can recover a transferred slot only once the
+          // paired commit can no longer succeed. Read both rooms in the
+          // capacity transaction so recovery cannot race their updates.
+          const transfer = host?.transfer;
+          if (
+            renewal &&
+            host?.account === account &&
+            transfer?.id === id &&
+            transfer.epoch === epoch &&
+            transfer.deadline <= now
+          ) {
+            if (usage) usage.reads += 2;
+            const campaign = (await tx.get(rooms.doc(key))).data()?.room;
+            const snapshot = await tx.get(rooms.doc(id));
+            const setup = snapshot.data()?.room;
+            const readTime = snapshot.readTime.toMillis();
+            if (
+              campaign?.epoch === transfer.previousEpoch &&
+              campaign.leaseUntil <= readTime &&
+              liveOwner(setup, epoch, account, readTime)
+            ) {
+              delete next[key];
+              recovered = true;
+              continue;
+            }
+          }
           if (host) hosts[key] = host;
           else if (previousEpoch !== epoch) return false;
           if (key !== id && host?.account === account)
@@ -92,7 +137,7 @@ function roomCapacity(db, relayRestricted) {
             (host.epoch !== epoch && host.epoch !== previousEpoch)
           )
             throw new CrossplayError(409, "authority_changed");
-        } else if (!transferred) {
+        } else if (!transferred && !recovered) {
           if (previousEpoch === epoch)
             throw new CrossplayError(409, "authority_changed");
           if (usage) usage.reads++;
@@ -109,7 +154,19 @@ function roomCapacity(db, relayRestricted) {
         next[id] = renewal
           ? Math.max(next[id] ?? 0, expiresAt + RENEWAL_HOLD_MS)
           : expiresAt;
-        hosts[id] = { account, epoch };
+        hosts[id] = {
+          account,
+          epoch,
+          ...(transferred &&
+            Number.isFinite(transferDeadline) && {
+              transfer: {
+                id: transferred.id,
+                epoch: transferred.epoch,
+                previousEpoch,
+                deadline: transferDeadline,
+              },
+            }),
+        };
         tx.set(activeRooms, { rooms: next, hosts });
         return transferred ?? true;
       });
@@ -152,16 +209,7 @@ function roomCapacity(db, relayRestricted) {
           if (
             restore.until > now &&
             room?.id === restore.id &&
-            room.epoch === restore.epoch &&
-            room.expiresAt > now &&
-            room.leaseUntil > now &&
-            room.members.some(
-              (member) =>
-                member.id === room.hostId &&
-                member.account === account &&
-                member.active &&
-                !member.withdrawn,
-            )
+            liveOwner(room, restore.epoch, account, now)
           ) {
             prior.rooms[restore.id] = restore.until;
             prior.hosts[restore.id] = { account, epoch: restore.epoch };
