@@ -369,7 +369,7 @@ test.each([
       expect(aborted).toBeDefined();
       expect(polls).toHaveLength(hosting ? 3 : 2);
       expect(polls[polls.length - 1]).toBe(Number(aborted) + 1500);
-      if (!delay || hosting) expect(polls[0]).toBe(5500);
+      expect(polls[0]).toBe(lease === 8000 ? 4000 : 5500);
       finish?.();
       await tick();
       expect(peers.close).not.toHaveBeenCalled();
@@ -397,10 +397,12 @@ test.each(["wall jump", "stale reply", "wall rollback"])(
         await creating;
       } else {
         await room.create();
-        expect(peers.update).toHaveBeenCalledTimes(1);
         jest.setSystemTime(Date.now() - 12000);
         jest.advanceTimersByTime(12000);
       }
+      expect(peers.update).toHaveBeenCalledTimes(
+        mode === "wall rollback" ? 1 : 0,
+      );
       await expect(
         room.transport.request({
           kind: "send",
@@ -414,6 +416,45 @@ test.each(["wall jump", "stale reply", "wall rollback"])(
     }
   },
 );
+
+test("a host restart defers scheduled reads until reconnect and honors subsequent revocation", async () => {
+  let release!: () => void;
+  const operations: string[] = [];
+  const request = async (operation: string) => {
+    operations.push(operation);
+    if (operation === "room/leave")
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    if (operation === "room/state")
+      throw new CrossplayApiError("seat_reclaim_required");
+    return {
+      ...reply([host, guest]),
+      authority: { ...authority, locked: true },
+    };
+  };
+  const services = onlineSessionServices(
+    { request: request as CrossplayApi["request"] },
+    () => "Host",
+  );
+  const unsubscribe = services.transport.subscribe(() => undefined);
+  try {
+    await services.transport.request({ kind: "create", rules: "rules" });
+    const restart = services.transport.request({ kind: "restart-host" });
+    jest.advanceTimersByTime(6000);
+    expect(operations).toEqual(["room/create", "room/leave"]);
+    release();
+    await restart;
+    expect(services.authority?.()?.epoch).toBe(authority.epoch);
+    jest.advanceTimersByTime(5250);
+    expect(operations).toEqual(["room/create", "room/leave", "room/reconnect"]);
+    await tick();
+    expect(operations).toContain("room/state");
+    expect(services.authority?.()).toBeUndefined();
+  } finally {
+    unsubscribe();
+  }
+});
 
 test("removing a member closes its relay link before that link is published as connected", async () => {
   const room = hostRoom();
