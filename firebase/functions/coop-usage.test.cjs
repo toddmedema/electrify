@@ -192,3 +192,30 @@ test("release restores only a live setup reservation and meters actual reads and
     assert.deepEqual([batch.reads, batch.writes], [reads, writes], scenario);
   }
 });
+test("overlapping requests share one rounded busy period across a reporting boundary", () => {
+  for (const finish of [60000, 60001, 60002]) {
+    let now = 0;
+    const batches = [];
+    const meter = createUsage(
+      {},
+      (batch) => batches.push(batch),
+      () => now,
+    );
+    now = 1;
+    meter.begin("room/state");
+    meter.begin("room/state");
+    now = 60000;
+    meter.end(200);
+    now = finish;
+    meter.end(200);
+    now = 120000;
+    meter.begin("room/state");
+    meter.end(200);
+    // The first window already counted through 60001. The last request
+    // starts a separate period even though it ends in the same tick.
+    assert.deepEqual(
+      batches.map((batch) => batch.busyMs),
+      [60000, finish > 60001 ? 200 : 100],
+    );
+  }
+});

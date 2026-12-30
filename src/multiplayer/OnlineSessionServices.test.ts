@@ -1,3 +1,5 @@
+import { TextEncoder } from "util";
+import { crossplayPost } from "./CrossplayHttp";
 import {
   CrossplayApiError,
   type CrossplayApi,
@@ -58,6 +60,11 @@ let peers: {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  // Jest substitutes a function, which corrupts numeric authority deadlines.
+  Object.defineProperty(performance, "timeOrigin", {
+    value: 0,
+    configurable: true,
+  });
   links = [];
   peers = {
     update: jest.fn(),
@@ -225,12 +232,6 @@ test("a locked room slows polling but retries failed renewals before expiry", as
 });
 
 test("a hung match poll is abandoned in time to renew the lease", async () => {
-  // Jest's fake clock makes timeOrigin a function, which would turn the lease
-  // deadlines into strings.
-  Object.defineProperty(performance, "timeOrigin", {
-    value: 0,
-    configurable: true,
-  });
   let polls = 0;
   const request = jest.fn(
     async (
@@ -270,6 +271,149 @@ test("a hung match poll is abandoned in time to renew the lease", async () => {
     unsubscribe();
   }
 });
+
+async function tick() {
+  jest.advanceTimersByTime(250);
+  for (let i = 0; i < 16; i++) await Promise.resolve();
+}
+
+test.each([
+  { label: "fresh join", delay: 0, lease: 12000 },
+  { label: "slow join", delay: 2500, lease: 12000 },
+  { label: "partial guest grant", delay: 2500, lease: 8000 },
+  { label: "slow host renewal", delay: 2500, lease: 12000, hosting: true },
+  { label: "late IPC success", delay: 2500, lease: 12000, late: "success" },
+  { label: "late IPC rejection", delay: 2500, lease: 12000, late: "rejection" },
+])(
+  "$label preserves the original relay through a stalled poll and retry",
+  async ({ delay, lease, hosting, late }) => {
+    const other = hosting ? guest.id : host.id;
+    const initial = hosting ? 5500 : 0;
+    const expiry = initial + lease;
+    const polls: number[] = [];
+    let aborted: number | undefined;
+    let finish: (() => void) | undefined;
+    const value = reply([host, guest]);
+    const request = async (
+      operation: string,
+      body: unknown,
+      options?: CrossplayRequestOptions,
+    ) => {
+      const state = operation === "room/state";
+      if (state) polls.push(performance.now());
+      const grant = hosting ? state && polls.length === 1 : !state;
+      if (grant && delay)
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      if (state && polls.length === (hosting ? 2 : 1)) {
+        if (late) {
+          options?.signal?.addEventListener("abort", () => {
+            aborted = performance.now();
+          });
+          return new Promise((resolve, reject) => {
+            finish = () =>
+              late === "success"
+                ? resolve(reply([host]))
+                : reject(new CrossplayApiError("unauthenticated"));
+          });
+        }
+        return crossplayPost(operation, body, {
+          signal: options?.signal,
+          fetcher: (_url, init) =>
+            new Promise<Response>((_, reject) => {
+              init?.signal?.addEventListener("abort", () => {
+                aborted = performance.now();
+                reject(new Error("aborted"));
+              });
+            }),
+        });
+      }
+      if (state && !grant)
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      // The host has renewed by the time the guest retries.
+      return {
+        lobby: { ...value.lobby, selfId: hosting ? host.id : guest.id },
+        authority: {
+          ...authority,
+          binding: hosting ? "host-device" : "guest-device",
+          locked: true,
+          leaseRemainingMs: grant ? lease : 12000,
+        },
+      };
+    };
+    const services = onlineSessionServices(
+      { request: request as CrossplayApi["request"] },
+      () => "Player",
+    );
+    const unsubscribe = services.transport.subscribe(() => undefined);
+    const encoder = globalThis.TextEncoder;
+    Object.assign(globalThis, { TextEncoder });
+    try {
+      const opening = services.transport.request(
+        hosting
+          ? { kind: "create", rules: "rules" }
+          : { kind: "join", lobbyId: "invite", rules: "rules" },
+      );
+      if (!hosting) while (performance.now() < delay) await tick();
+      await opening;
+      links = [other];
+      peers.close.mockClear();
+      let renewed = Infinity;
+      while (performance.now() < expiry) {
+        await tick();
+        expect(services.authority?.()?.epoch).toBe(authority.epoch);
+        expect(links).toEqual([other]);
+        if (peers.update.mock.calls.length === (hosting ? 3 : 2))
+          renewed = Math.min(renewed, performance.now());
+      }
+      expect(renewed).toBeLessThan(expiry);
+      expect(aborted).toBeDefined();
+      expect(polls).toHaveLength(hosting ? 3 : 2);
+      expect(polls[polls.length - 1]).toBe(Number(aborted) + 1500);
+      if (!delay || hosting) expect(polls[0]).toBe(5500);
+      finish?.();
+      await tick();
+      expect(peers.close).not.toHaveBeenCalled();
+      expect(peers.update).toHaveBeenCalledTimes(hosting ? 3 : 2);
+      expect(links).toEqual([other]);
+    } finally {
+      Object.assign(globalThis, { TextEncoder: encoder });
+      unsubscribe();
+    }
+  },
+);
+
+test.each(["wall jump", "stale reply", "wall rollback"])(
+  "%s cannot extend authority",
+  async (mode) => {
+    const room = hostRoom();
+    try {
+      if (mode === "wall jump") {
+        const creating = room.create();
+        jest.setSystemTime(Date.now() + 4000);
+        await creating;
+      } else if (mode === "stale reply") {
+        const creating = room.create();
+        jest.advanceTimersByTime(4000);
+        await creating;
+      } else {
+        await room.create();
+        expect(peers.update).toHaveBeenCalledTimes(1);
+        jest.setSystemTime(Date.now() - 12000);
+        jest.advanceTimersByTime(12000);
+      }
+      await expect(
+        room.transport.request({
+          kind: "send",
+          to: "guest",
+          payload: { kind: "browse", browse: {} as never },
+        }),
+      ).rejects.toBeInstanceOf(PeerDisconnectedError);
+      expect(peers.send).not.toHaveBeenCalled();
+    } finally {
+      room.unsubscribe();
+    }
+  },
+);
 
 test("removing a member closes its relay link before that link is published as connected", async () => {
   const room = hostRoom();
