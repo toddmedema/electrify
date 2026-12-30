@@ -651,6 +651,44 @@ test.each(["wall jump", "stale reply", "wall rollback"])(
   },
 );
 
+test("a slow locked room removal preserves the host lease and remaining relay", async () => {
+  const remaining = { id: "remaining", name: "Remaining guest" };
+  const request = async (operation: string) => {
+    if (operation === "room/remove")
+      await new Promise<void>((resolve) => setTimeout(resolve, 7500));
+    else if (operation === "room/state")
+      await new Promise<void>((resolve) => setTimeout(resolve, 3100));
+    return {
+      ...reply(
+        operation === "room/create"
+          ? [host, guest, remaining]
+          : [host, remaining],
+      ),
+      authority: { ...authority, locked: true },
+    };
+  };
+  const services = onlineSessionServices(
+    { request: request as CrossplayApi["request"] },
+    () => "Host",
+  );
+  const unsubscribe = services.transport.subscribe(() => undefined);
+  try {
+    await services.transport.request({ kind: "create", rules: "rules" });
+    links = [guest.id, remaining.id];
+    while (performance.now() < 5000) await tick();
+    const removal = services.transport.request({
+      kind: "remove",
+      seatId: guest.id,
+    });
+    while (performance.now() < 12500) await tick();
+    await removal;
+    expect(services.authority?.()?.epoch).toBe(authority.epoch);
+    expect(links).toEqual([remaining.id]);
+  } finally {
+    unsubscribe();
+  }
+});
+
 test("a host restart defers scheduled reads until reconnect and honors subsequent revocation", async () => {
   let release!: () => void;
   const operations: string[] = [];

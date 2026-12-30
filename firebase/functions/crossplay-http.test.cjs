@@ -1341,7 +1341,14 @@ for (const phase of ["beforeAcquire", "afterAcquire"]) {
           throw new Error("lost connection");
         },
       });
-      const { roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+      const {
+        token,
+        guest,
+        roomId,
+        lobby: invitation,
+        replaceLobby,
+        reconnect,
+      } = await pendingSwitch(ctx);
       const campaign = ctx.documents.get(roomId);
       const lobby = ctx.documents.get(replaceLobby);
       const rejected = await reconnect();
@@ -1360,6 +1367,28 @@ for (const phase of ["beforeAcquire", "afterAcquire"]) {
         ctx.documents.get(replaceLobby) !== lobby,
         phase === "afterAcquire",
       );
+
+      ctx.advance(5000);
+      const heartbeat = () =>
+        ctx.call("room/state", { roomId: replaceLobby }, { token });
+      const polled = await heartbeat();
+      if (phase === "beforeAcquire") {
+        assert.equal(
+          polled.status,
+          200,
+          "setup heartbeat renews after a lost switch",
+        );
+        assert.equal(polled.body.authority.leaseRemainingMs, 12000);
+        assert.equal(polled.body.lobby.inviteCode, invitation.lobby.inviteCode);
+        ctx.advance(7100);
+        await ctx.joinPlayer(invitation, guest);
+      } else {
+        assert.equal(polled.status, 404);
+        assert.deepEqual(
+          Object.keys(ctx.limits.get("coopLimits/active-rooms").rooms),
+          [roomId],
+        );
+      }
     },
   );
 }
