@@ -43,8 +43,9 @@ const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
 const INTERRUPTED = "Connection to the multiplayer service was interrupted.";
 const POLL_MS = 1_500;
 const MATCH_POLL_MS = 5_500;
-const MATCH_TIMEOUT_MS = 3_000;
 const MAX_AUTHORITY_MS = 4_000;
+const RECOVERY_MS = 1_000;
+const MATCH_BACKOFF_START_MS = MAX_AUTHORITY_MS - RECOVERY_MS;
 const INITIAL_LOBBY: LobbyState = {
   available: true,
   members: [],
@@ -168,32 +169,58 @@ export function onlineSessionServices(
   function schedule(delay?: number) {
     clearTimeout(timer);
     if (!active || suspended || !roomId || lobby.idleExpired) return;
-    // The grant runs from dispatch, not receipt. Reserve one stalled
-    // request, backoff and a two-second retry on a full match lease.
+    // The grant runs from dispatch, not receipt. On a full match lease
+    // reserve two seconds for recovery after a stall and its backoff.
     const left = remainingMs();
     const interval =
       lobby.campaignLocked && left > 0
         ? Math.min(
             MATCH_POLL_MS,
             Math.max(250, left - POLL_MS),
-            Math.max(POLL_MS, left - MATCH_TIMEOUT_MS - POLL_MS - 2000),
+            Math.max(
+              POLL_MS,
+              left - MATCH_BACKOFF_START_MS - POLL_MS - 2 * RECOVERY_MS,
+            ),
           )
         : POLL_MS;
     const scheduled = setTimeout(() => {
       if (actions) return schedule(POLL_MS);
-      let retry = false;
       const before = version;
       const sequence = lastRequest + 1;
-      void roomRequest("state", {
-        roomId,
-        // Older servers accept only the room ID.
-        ...(lobby.allAway !== undefined && {
-          background: document.visibilityState === "hidden",
-          idleMs: Math.max(0, Date.now() - lastInput),
-        }),
-      })
+      let wait: number | undefined;
+      let retryAt = Infinity;
+      if (lobby.campaignLocked) {
+        const remaining = remainingMs();
+        // Count the last second of a slow read toward backoff. A success
+        // never queues a retry. Keep at least a second for each attempt
+        // or give this last attempt the entire remaining lease.
+        if (remaining >= POLL_MS + 2 * RECOVERY_MS) {
+          const backoffStart = Math.min(
+            MATCH_BACKOFF_START_MS,
+            remaining - POLL_MS - RECOVERY_MS,
+          );
+          wait = backoffStart + RECOVERY_MS;
+          retryAt = performance.now() + backoffStart + POLL_MS;
+        } else {
+          wait = remaining > 0 ? remaining : MAX_AUTHORITY_MS;
+        }
+      }
+      let retry: number | undefined;
+      void roomRequest(
+        "state",
+        {
+          roomId,
+          // Older servers accept only the room ID.
+          ...(lobby.allAway !== undefined && {
+            background: document.visibilityState === "hidden",
+            idleMs: Math.max(0, Date.now() - lastInput),
+          }),
+        },
+        false,
+        wait,
+      )
         .catch((error: unknown) => {
-          retry = true;
+          retry = Math.max(0, Math.min(POLL_MS, retryAt - performance.now()));
           if (
             before !== version ||
             sequence < applied ||
@@ -222,8 +249,7 @@ export function onlineSessionServices(
           }
         })
         .finally(() => {
-          if (timer === scheduled && before === version)
-            schedule(retry ? POLL_MS : undefined);
+          if (timer === scheduled && before === version) schedule(retry);
         });
     }, delay ?? interval);
     timer = scheduled;
@@ -233,6 +259,7 @@ export function onlineSessionServices(
     operation: string,
     body: object,
     userAction = false,
+    wait?: number,
   ) {
     const current = version;
     const sequence = ++lastRequest;
@@ -246,20 +273,13 @@ export function onlineSessionServices(
     let result: RoomReply;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const controller =
-        !action && lobby.campaignLocked ? new AbortController() : undefined;
+      const controller = wait !== undefined ? new AbortController() : undefined;
       const request = api.request<RoomReply>(`room/${operation}`, body, {
         userAction,
         signal: controller?.signal,
       });
       if (controller) {
-        // Recheck at dispatch after timer drift. Preserve backoff and a
-        // second for recovery where possible, even when IPC ignores abort.
-        const left = remainingMs();
-        const wait =
-          left > 0
-            ? Math.min(MATCH_TIMEOUT_MS, Math.max(750, left - POLL_MS - 1000))
-            : MATCH_TIMEOUT_MS;
+        // Bound local waiting even when the underlying IPC ignores abort.
         result = await Promise.race([
           request,
           new Promise<never>((_, reject) => {
