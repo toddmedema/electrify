@@ -88,7 +88,7 @@ for (const profile of [false, true]) {
       assert.deepEqual(
         {
           ...optimized,
-          module: { ...optimized.module, rules: rules.slice(0, -4) },
+          module: { ...optimized.module, rules: rules.slice(0, -5) },
           optimization: original.optimization,
         },
         original,
