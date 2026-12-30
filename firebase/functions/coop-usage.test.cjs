@@ -219,3 +219,61 @@ test("overlapping requests share one rounded busy period across a reporting boun
     );
   }
 });
+
+test("pending writes settle in the current window, including uncertain commits", async () => {
+  for (const result of [true, false, new Error("lost reply")]) {
+    const pending = Promise.withResolvers();
+    const batches = [];
+    let now = 0;
+    const meter = createUsage(
+      { consume: () => pending.promise },
+      (data) => batches.push(data),
+      () => now,
+    );
+    meter.begin("slow");
+    const outcome = meter.store.consume([{}, {}]);
+    meter.begin("fast");
+    now = 60000;
+    meter.end();
+    if (result instanceof Error) {
+      pending.reject(result);
+      await assert.rejects(outcome, (error) => error === result);
+    } else {
+      pending.resolve(result);
+      assert.equal(await outcome, result);
+    }
+    now = 120000;
+    meter.end();
+    assert.deepEqual(
+      batches.map(({ reads, writes }) => [reads, writes]),
+      [
+        [2, 0],
+        [0, result === false ? 0 : 2],
+      ],
+    );
+  }
+});
+
+test("metering preserves synchronous results, void success and error identity", async () => {
+  const error = new Error("unknown commit");
+  const batch = await measure(
+    {
+      account: () => 42,
+      revoke: () => {},
+      consumeTicket: () => false,
+      consume: () => {
+        throw error;
+      },
+    },
+    (store) => {
+      assert.equal(store.account(), 42);
+      assert.equal(store.revoke(), undefined);
+      assert.equal(store.consumeTicket(), false);
+      assert.throws(
+        () => store.consume([{}]),
+        (caught) => caught === error,
+      );
+    },
+  );
+  assert.equal(batch.writes, 2);
+});

@@ -282,6 +282,18 @@ test.each([
   { label: "one-second recovery", delay: 0, lease: 12000, recovery: 1000 },
   { label: "slow join", delay: 2500, lease: 12000 },
   { label: "partial guest grant", delay: 2500, lease: 8000 },
+  {
+    label: "partial guest late IPC success",
+    delay: 2500,
+    lease: 8000,
+    late: "success",
+  },
+  {
+    label: "partial guest late IPC rejection",
+    delay: 2500,
+    lease: 8000,
+    late: "rejection",
+  },
   { label: "slow host renewal", delay: 2500, lease: 12000, hosting: true },
   { label: "late IPC success", delay: 2500, lease: 12000, late: "success" },
   { label: "late IPC rejection", delay: 2500, lease: 12000, late: "rejection" },
@@ -372,19 +384,132 @@ test.each([
       // The failure backoff starts at the soft timeout. The read remains
       // eligible for its final second, but must finish before the retry.
       const stalled = polls[hosting ? 1 : 0];
-      expect(aborted).toBe(stalled + (lease === 8000 ? 2500 : 4000));
-      expect(polls[polls.length - 1]).toBe(
-        stalled + (lease === 8000 ? 1500 : 3000) + 1500,
-      );
+      expect(aborted).toBe(stalled + 4000);
+      expect(polls[polls.length - 1]).toBe(stalled + 4500);
       expect(polls[polls.length - 1]).toBeGreaterThan(Number(aborted));
-      expect(polls[0]).toBe(lease === 8000 ? 4000 : 5500);
+      expect(polls[0]).toBe(lease === 8000 ? 2500 : 5500);
+      const deadline = services.authority?.()?.monotonicDeadline;
+      const timers = jest.getTimerCount();
       finish?.();
       await tick();
+      expect(services.authority?.()?.monotonicDeadline).toBe(deadline);
+      expect(jest.getTimerCount()).toBe(timers);
       expect(peers.close).not.toHaveBeenCalled();
       expect(peers.update).toHaveBeenCalledTimes(hosting ? 3 : 2);
       expect(links).toEqual([other]);
     } finally {
       Object.assign(globalThis, { TextEncoder: encoder });
+      unsubscribe();
+    }
+  },
+);
+
+test.each([3100, 3900])(
+  "partial guest grants survive steady %i ms reads and recover normal cadence",
+  async (latency) => {
+    const polls: number[] = [];
+    const request = async (operation: string) => {
+      const state = operation === "room/state";
+      if (state) polls.push(performance.now());
+      await new Promise((resolve) =>
+        setTimeout(resolve, state ? latency : 2500),
+      );
+      return {
+        lobby: { ...reply([host, guest]).lobby, selfId: guest.id },
+        authority: {
+          ...authority,
+          locked: true,
+          binding: "guest-device",
+          leaseRemainingMs: polls.length < 3 ? 8000 : 12000,
+        },
+      };
+    };
+    const services = onlineSessionServices(
+      { request: request as CrossplayApi["request"] },
+      () => "Guest",
+    );
+    const unsubscribe = services.transport.subscribe(() => undefined);
+    try {
+      const joining = services.transport.request({
+        kind: "join",
+        lobbyId: "invite",
+        rules: "rules",
+      });
+      while (performance.now() < 2500) await tick();
+      await joining;
+      links = [host.id];
+      peers.close.mockClear();
+      while (performance.now() < 24000) {
+        jest.advanceTimersByTime(100);
+        for (let i = 0; i < 16; i++) await Promise.resolve();
+        expect(links).toEqual([host.id]);
+        expect(services.authority?.()?.epoch).toBe(authority.epoch);
+      }
+      expect(peers.close).not.toHaveBeenCalled();
+      expect(peers.update.mock.calls.length).toBeGreaterThanOrEqual(5);
+      // When another poll is already due Jest runs a zero timer on the next tick.
+      expect(polls).toEqual([
+        2500,
+        2500 + latency,
+        2500 + 2 * latency,
+        8000 + 2 * latency,
+        13500 + 2 * latency,
+      ]);
+    } finally {
+      unsubscribe();
+    }
+  },
+);
+
+test.each(["retry at expiry", "unchanged deadline"])(
+  "%s does not extend a partial guest grant",
+  async (mode) => {
+    const polls: number[] = [];
+    const request = async (operation: string) => {
+      const state = operation === "room/state";
+      if (state) polls.push(performance.now());
+      if (state && mode === "retry at expiry" && polls.length === 1)
+        return new Promise(() => {});
+      const remaining =
+        mode === "unchanged deadline"
+          ? 8000 - performance.now()
+          : state
+            ? 12000
+            : 8000;
+      await new Promise((resolve) => setTimeout(resolve, state ? 1000 : 2500));
+      return {
+        lobby: { ...reply([host, guest]).lobby, selfId: guest.id },
+        authority: {
+          ...authority,
+          locked: true,
+          binding: "guest-device",
+          leaseRemainingMs: remaining,
+        },
+      };
+    };
+    const services = onlineSessionServices(
+      { request: request as CrossplayApi["request"] },
+      () => "Guest",
+    );
+    const unsubscribe = services.transport.subscribe(() => undefined);
+    try {
+      const joining = services.transport.request({
+        kind: "join",
+        lobbyId: "invite",
+        rules: "rules",
+      });
+      while (performance.now() < 2500) await tick();
+      await joining;
+      links = [host.id];
+      peers.close.mockClear();
+      while (performance.now() < 8000) await tick();
+      expect(services.authority?.()).toBeUndefined();
+      expect(links).toEqual([]);
+      expect(peers.close).toHaveBeenCalled();
+      expect(polls).toEqual(
+        mode === "retry at expiry" ? [2500, 7000] : [2500, 4000, 5500, 7000],
+      );
+    } finally {
       unsubscribe();
     }
   },
