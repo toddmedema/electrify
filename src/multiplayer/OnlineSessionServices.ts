@@ -179,14 +179,26 @@ export function onlineSessionServices(
       let retry = false;
       const before = version;
       const sequence = lastRequest + 1;
-      void roomRequest("state", {
-        roomId,
-        // Older servers accept only the room ID.
-        ...(lobby.allAway !== undefined && {
-          background: document.visibilityState === "hidden",
-          idleMs: Math.max(0, Date.now() - lastInput),
-        }),
-      })
+      // A hung match poll must leave time to retry within the lease. A reply
+      // this slow couldn't extend it anyway.
+      const hung =
+        lobby.campaignLocked && liveAuthority()
+          ? new AbortController()
+          : undefined;
+      const abandon = hung && setTimeout(() => hung.abort(), MAX_AUTHORITY_MS);
+      void roomRequest(
+        "state",
+        {
+          roomId,
+          // Older servers accept only the room ID.
+          ...(lobby.allAway !== undefined && {
+            background: document.visibilityState === "hidden",
+            idleMs: Math.max(0, Date.now() - lastInput),
+          }),
+        },
+        false,
+        hung?.signal,
+      )
         .catch((error: unknown) => {
           retry = true;
           if (
@@ -216,7 +228,10 @@ export function onlineSessionServices(
             );
           }
         })
-        .finally(() => schedule(retry ? POLL_MS : undefined));
+        .finally(() => {
+          clearTimeout(abandon);
+          schedule(retry ? POLL_MS : undefined);
+        });
     }, delay ?? interval);
   }
 
@@ -224,6 +239,7 @@ export function onlineSessionServices(
     operation: string,
     body: object,
     userAction = false,
+    signal?: AbortSignal,
   ) {
     const current = version;
     const sequence = ++lastRequest;
@@ -238,6 +254,7 @@ export function onlineSessionServices(
     try {
       result = await api.request<RoomReply>(`room/${operation}`, body, {
         userAction,
+        signal,
       });
     } finally {
       if (action) actions--;

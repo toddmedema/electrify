@@ -57,7 +57,8 @@ Firestore stores the roster, lease, epoch, and checkpoint manifests. The
 up until that lease ends or the epoch changes. A room response older than four
 seconds does not extend the lease. During a match each client checks the
 room about every 5.5 seconds and sooner near expiry. A failed poll returns
-to the 1.5-second lobby cadence. A stable verified channel skips signal reads
+to the 1.5-second lobby cadence, and a match poll that hangs is abandoned after
+four seconds so the retry can still renew the lease. A stable verified channel skips signal reads
 while the room confirms its generation. Setup, recovery, rotation and a
 missing required player keep the faster signaling checks. Hidden tabs keep renewing while the browser
 allows them to run. Everyone away pauses play, and four hours without player
