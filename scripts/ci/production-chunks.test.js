@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
+const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 const webpack = require("webpack");
 
@@ -130,7 +131,7 @@ test("production preserves the SVG for each supported icon weight and drops unus
     path.dirname(require.resolve("@phosphor-icons/react")),
     "defs/Pause.es.js",
   );
-  const { default: original } = await import(entry);
+  const { default: original } = await import(pathToFileURL(entry).href);
   const { renderToStaticMarkup } = require("react-dom/server");
   const output = await fs.mkdtemp(path.join(os.tmpdir(), "electrify-icons-"));
   try {
