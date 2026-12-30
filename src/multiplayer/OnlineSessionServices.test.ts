@@ -279,6 +279,7 @@ async function tick() {
 
 test.each([
   { label: "fresh join", delay: 0, lease: 12000 },
+  { label: "one-second recovery", delay: 0, lease: 12000, recovery: 1000 },
   { label: "slow join", delay: 2500, lease: 12000 },
   { label: "partial guest grant", delay: 2500, lease: 8000 },
   { label: "slow host renewal", delay: 2500, lease: 12000, hosting: true },
@@ -286,7 +287,7 @@ test.each([
   { label: "late IPC rejection", delay: 2500, lease: 12000, late: "rejection" },
 ])(
   "$label preserves the original relay through a stalled poll and retry",
-  async ({ delay, lease, hosting, late }) => {
+  async ({ delay, lease, hosting, late, recovery = 500 }) => {
     const other = hosting ? guest.id : host.id;
     const initial = hosting ? 5500 : 0;
     const expiry = initial + lease;
@@ -328,7 +329,7 @@ test.each([
         });
       }
       if (state && !grant)
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, recovery));
       // The host has renewed by the time the guest retries.
       return {
         lobby: { ...value.lobby, selfId: hosting ? host.id : guest.id },
@@ -377,6 +378,55 @@ test.each([
       expect(links).toEqual([other]);
     } finally {
       Object.assign(globalThis, { TextEncoder: encoder });
+      unsubscribe();
+    }
+  },
+);
+
+test.each([3100, 3900])(
+  "steady %i ms host reads renew repeatedly without closing the relay",
+  async (latency) => {
+    const polls: number[] = [];
+    const request = async (
+      operation: string,
+      _body: unknown,
+      options?: CrossplayRequestOptions,
+    ) => {
+      if (operation === "room/state") {
+        polls.push(performance.now());
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, latency);
+          options?.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(new CrossplayApiError("cancelled"));
+          });
+        });
+      }
+      return {
+        ...reply([host, guest]),
+        authority: { ...authority, locked: true },
+      };
+    };
+    const services = onlineSessionServices(
+      { request: request as CrossplayApi["request"] },
+      () => "Host",
+    );
+    const unsubscribe = services.transport.subscribe(() => undefined);
+    try {
+      await services.transport.request({ kind: "create", rules: "rules" });
+      links = [guest.id];
+      peers.close.mockClear();
+      while (performance.now() < 30000) {
+        jest.advanceTimersByTime(100);
+        for (let i = 0; i < 16; i++) await Promise.resolve();
+        expect(services.authority?.()?.epoch).toBe(authority.epoch);
+        expect(links).toEqual([guest.id]);
+      }
+      expect(peers.close).not.toHaveBeenCalled();
+      expect(peers.update.mock.calls.length).toBeGreaterThanOrEqual(5);
+      expect(polls[0]).toBe(5500);
+      expect(polls.length).toBeLessThanOrEqual(5);
+    } finally {
       unsubscribe();
     }
   },
