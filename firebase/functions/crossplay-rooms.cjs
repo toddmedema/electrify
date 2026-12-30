@@ -887,7 +887,8 @@ function createRooms({
               if (withdraw) member.withdrawn = true;
             }
             if (room.hostId === member.id && operation !== "room/suspend") {
-              room.leaseUntil = now;
+              // Preserve an expired deadline so this lifecycle write cannot extend the lease.
+              room.leaseUntil = Math.min(room.leaseUntil, now);
               if (!room.locked) room.expiresAt = now;
               return { room, release: true };
             }
