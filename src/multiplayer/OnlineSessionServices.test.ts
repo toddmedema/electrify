@@ -369,7 +369,14 @@ test.each([
       expect(renewed).toBeLessThan(expiry);
       expect(aborted).toBeDefined();
       expect(polls).toHaveLength(hosting ? 3 : 2);
-      expect(polls[polls.length - 1]).toBe(Number(aborted) + 1500);
+      // The failure backoff starts at the soft timeout. The read remains
+      // eligible for its final second, but must finish before the retry.
+      const stalled = polls[hosting ? 1 : 0];
+      expect(aborted).toBe(stalled + (lease === 8000 ? 2500 : 4000));
+      expect(polls[polls.length - 1]).toBe(
+        stalled + (lease === 8000 ? 1500 : 3000) + 1500,
+      );
+      expect(polls[polls.length - 1]).toBeGreaterThan(Number(aborted));
       expect(polls[0]).toBe(lease === 8000 ? 4000 : 5500);
       finish?.();
       await tick();
@@ -425,7 +432,51 @@ test.each([3100, 3900])(
       expect(peers.close).not.toHaveBeenCalled();
       expect(peers.update.mock.calls.length).toBeGreaterThanOrEqual(5);
       expect(polls[0]).toBe(5500);
-      expect(polls.length).toBeLessThanOrEqual(5);
+      expect(polls).toEqual([5500, 11000, 16500, 22000, 27500]);
+    } finally {
+      unsubscribe();
+    }
+  },
+);
+
+test.each(["at freshness deadline", "after leave and rejoin"])(
+  "a locked read finishing %s cannot replace the live epoch",
+  async (mode) => {
+    let release!: () => void;
+    const request = async (operation: string) => {
+      if (operation === "room/state")
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      return {
+        ...reply([host, guest]),
+        authority: {
+          ...authority,
+          locked: true,
+          epoch: operation === "room/state" ? "obsolete" : authority.epoch,
+        },
+      };
+    };
+    const services = onlineSessionServices(
+      { request: request as CrossplayApi["request"] },
+      () => "Host",
+    );
+    const unsubscribe = services.transport.subscribe(() => undefined);
+    try {
+      await services.transport.request({ kind: "create", rules: "rules" });
+      jest.advanceTimersByTime(5500);
+      if (mode === "after leave and rejoin") {
+        await services.transport.request({ kind: "leave" });
+        await services.transport.request({ kind: "create", rules: "rules" });
+        jest.advanceTimersByTime(3900);
+      } else jest.advanceTimersByTime(4000);
+      peers.update.mockClear();
+      peers.close.mockClear();
+      release();
+      for (let i = 0; i < 16; i++) await Promise.resolve();
+      expect(services.authority?.()?.epoch).toBe(authority.epoch);
+      expect(peers.update).not.toHaveBeenCalled();
+      expect(peers.close).not.toHaveBeenCalled();
     } finally {
       unsubscribe();
     }
