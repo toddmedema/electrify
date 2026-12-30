@@ -139,6 +139,7 @@ test("metered transactions retain reads but charge only accepted writes", async 
         store.issue(
           "host",
           {
+            deviceHash: "device",
             startedAt: 1,
             expiresAt: 1000,
             binding: "binding",

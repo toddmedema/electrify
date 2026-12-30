@@ -564,49 +564,57 @@ test.each([3100, 3900])(
   },
 );
 
-test.each(["at freshness deadline", "after leave and rejoin"])(
-  "a locked read finishing %s cannot replace the live epoch",
-  async (mode) => {
-    let release!: () => void;
-    const request = async (operation: string) => {
-      if (operation === "room/state")
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
-      return {
-        ...reply([host, guest]),
-        authority: {
-          ...authority,
-          locked: true,
-          epoch: operation === "room/state" ? "obsolete" : authority.epoch,
-        },
-      };
+test.each([
+  "at freshness deadline",
+  "after leave and rejoin",
+  "with rejection after leave and rejoin",
+])("a locked read finishing %s cannot replace the live epoch", async (mode) => {
+  let release!: () => void;
+  const request = async (operation: string) => {
+    if (operation === "room/state")
+      await new Promise<void>((resolve, reject) => {
+        release = mode.startsWith("with rejection")
+          ? () => reject(new CrossplayApiError("unauthenticated"))
+          : resolve;
+      });
+    return {
+      ...reply([host, guest]),
+      authority: {
+        ...authority,
+        locked: true,
+        leaseRemainingMs: 24000,
+        epoch: operation === "room/state" ? "obsolete" : authority.epoch,
+      },
     };
-    const services = onlineSessionServices(
-      { request: request as CrossplayApi["request"] },
-      () => "Host",
-    );
-    const unsubscribe = services.transport.subscribe(() => undefined);
-    try {
+  };
+  const services = onlineSessionServices(
+    { request: request as CrossplayApi["request"] },
+    () => "Host",
+  );
+  const unsubscribe = services.transport.subscribe(() => undefined);
+  try {
+    await services.transport.request({ kind: "create", rules: "rules" });
+    expect(services.authority?.()?.monotonicDeadline).toBe(12000);
+    jest.advanceTimersByTime(5500);
+    if (mode !== "at freshness deadline") {
+      await services.transport.request({ kind: "leave" });
       await services.transport.request({ kind: "create", rules: "rules" });
-      jest.advanceTimersByTime(5500);
-      if (mode === "after leave and rejoin") {
-        await services.transport.request({ kind: "leave" });
-        await services.transport.request({ kind: "create", rules: "rules" });
-        jest.advanceTimersByTime(3900);
-      } else jest.advanceTimersByTime(4000);
-      peers.update.mockClear();
-      peers.close.mockClear();
-      release();
-      for (let i = 0; i < 16; i++) await Promise.resolve();
-      expect(services.authority?.()?.epoch).toBe(authority.epoch);
-      expect(peers.update).not.toHaveBeenCalled();
-      expect(peers.close).not.toHaveBeenCalled();
-    } finally {
-      unsubscribe();
-    }
-  },
-);
+      jest.advanceTimersByTime(3900);
+    } else jest.advanceTimersByTime(4000);
+    peers.update.mockClear();
+    peers.close.mockClear();
+    links = [guest.id];
+    release();
+    for (let i = 0; i < 16; i++) await Promise.resolve();
+    expect(services.authority?.()?.epoch).toBe(authority.epoch);
+    expect(links).toEqual([guest.id]);
+    expect(jest.getTimerCount()).toBe(2); // live lease expiry and next poll
+    expect(peers.update).not.toHaveBeenCalled();
+    expect(peers.close).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe();
+  }
+});
 
 test.each(["wall jump", "stale reply", "wall rollback"])(
   "%s cannot extend authority",
