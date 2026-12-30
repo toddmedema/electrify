@@ -59,6 +59,7 @@ export function onlineSessionServices(
   let lobby: LobbyState = INITIAL_LOBBY;
   let roomId: string | undefined;
   let authority: AuthorityWindow | undefined;
+  let grantDurationMs = 0;
   let presence: string | undefined;
   let connected: string[] = [];
   let roster = new Set<string>();
@@ -169,17 +170,17 @@ export function onlineSessionServices(
   function schedule(delay?: number) {
     clearTimeout(timer);
     if (!active || suspended || !roomId || lobby.idleExpired) return;
-    // The grant runs from dispatch, not receipt. On a full match lease
-    // reserve two seconds for recovery after a stall and its backoff.
+    // Measure cadence from dispatch. On a partial grant poll early enough
+    // for a fresh reply and, when possible, a stalled read plus recovery.
     const left = remainingMs();
+    const elapsed = grantDurationMs - left;
     const interval =
       lobby.campaignLocked && left > 0
-        ? Math.min(
-            MATCH_POLL_MS,
-            Math.max(250, left - POLL_MS),
-            Math.max(
-              POLL_MS,
-              left - MATCH_BACKOFF_START_MS - POLL_MS - 2 * RECOVERY_MS,
+        ? Math.max(
+            0,
+            Math.min(
+              MATCH_POLL_MS - elapsed,
+              Math.max(POLL_MS - elapsed, left - MAX_AUTHORITY_MS - POLL_MS),
             ),
           )
         : POLL_MS;
@@ -191,19 +192,14 @@ export function onlineSessionServices(
       let retryAt = Infinity;
       if (lobby.campaignLocked) {
         const remaining = remainingMs();
-        // Count the last second of a slow read toward backoff. A success
-        // never queues a retry. Keep at least a second for each attempt
-        // or give this last attempt the entire remaining lease.
-        if (remaining >= POLL_MS + 2 * RECOVERY_MS) {
-          const backoffStart = Math.min(
-            MATCH_BACKOFF_START_MS,
-            remaining - POLL_MS - RECOVERY_MS,
-          );
-          wait = backoffStart + RECOVERY_MS;
-          retryAt = performance.now() + backoffStart + POLL_MS;
-        } else {
-          wait = remaining > 0 ? remaining : MAX_AUTHORITY_MS;
-        }
+        // Backoff starts during the last second of a slow read, but
+        // never preempts an eligible reply or overlaps the live attempt.
+        wait =
+          remaining > 0
+            ? Math.min(remaining, MAX_AUTHORITY_MS)
+            : MAX_AUTHORITY_MS;
+        if (remaining > MAX_AUTHORITY_MS)
+          retryAt = performance.now() + MATCH_BACKOFF_START_MS + POLL_MS;
       }
       let retry: number | undefined;
       void roomRequest(
@@ -375,6 +371,7 @@ export function onlineSessionServices(
     if (granted && grant && roomId && selfId && hostId) {
       if (authority && authority.epoch !== grant.epoch) expire();
       const remaining = Math.min(12_000, grant.leaseRemainingMs);
+      grantDurationMs = remaining;
       authority = {
         epoch: grant.epoch,
         monotonicDeadline: performance.timeOrigin + monotonic + remaining,

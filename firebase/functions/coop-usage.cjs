@@ -55,8 +55,26 @@ function createUsage(store, emit, clock) {
     measured[key] = (...args) => {
       const [reads, writes] = cost(...args);
       totals.reads += reads;
-      totals.writes += writes;
-      return store[key](...args);
+      if (!writes) return store[key](...args);
+      // Charge the window in which the transaction settles. Explicit
+      // denials did not write, but a lost reply can hide a commit.
+      const settled = (result) => {
+        if (result !== false && result !== null) totals.writes += writes;
+        return result;
+      };
+      const uncertain = (error) => {
+        totals.writes += writes;
+        throw error;
+      };
+      let result;
+      try {
+        result = store[key](...args);
+      } catch (error) {
+        return uncertain(error);
+      }
+      return typeof result?.then === "function"
+        ? result.then(settled, uncertain)
+        : settled(result);
     };
   });
   if (store.listRooms)
