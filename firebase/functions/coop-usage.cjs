@@ -32,7 +32,7 @@ function createUsage(store, emit, clock) {
   let since = clock();
   let running = 0;
   let started;
-  let billed;
+  let billedMs;
   const measured = { ...store };
   const costs = {
     account: () => [1, 0],
@@ -93,7 +93,7 @@ function createUsage(store, emit, clock) {
     begin(operation) {
       if (running === 0) {
         started = clock();
-        billed = false;
+        billedMs = 0;
       }
       running++;
       totals.requests++;
@@ -112,11 +112,13 @@ function createUsage(store, emit, clock) {
       // busy periods across reporting windows without counting overlaps.
       running--;
       if (running === 0 || now - since >= 60_000) {
-        // However short, a busy period bills at least one 100 ms quantum.
-        totals.busyMs +=
-          Math.ceil(Math.max(billed ? 0 : 1, now - started) / 100) * 100;
-        started = now;
-        billed = true;
+        // Round the whole busy period once. A split can fall inside a
+        // quantum already counted in the previous reporting window.
+        const cost = Math.max(100, Math.ceil((now - started) / 100) * 100);
+        if (cost > billedMs) {
+          totals.busyMs += cost - billedMs;
+          billedMs = cost;
+        }
       }
       if (now - since < 60_000) return;
       const batch = totals;

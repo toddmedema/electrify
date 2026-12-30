@@ -43,6 +43,7 @@ const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
 const INTERRUPTED = "Connection to the multiplayer service was interrupted.";
 const POLL_MS = 1_500;
 const MATCH_POLL_MS = 5_500;
+const MATCH_TIMEOUT_MS = 3_000;
 const MAX_AUTHORITY_MS = 4_000;
 const INITIAL_LOBBY: LobbyState = {
   available: true,
@@ -82,12 +83,15 @@ export function onlineSessionServices(
   let presenceSeq = 0;
   let active = false;
   const listeners = new Set<(event: SessionEvent) => void>();
-  const relayAuthority = () =>
-    authority &&
-    performance.timeOrigin + performance.now() < authority.monotonicDeadline &&
-    Date.now() < authority.wallDeadline
-      ? authority
-      : undefined;
+  const remainingMs = () =>
+    authority
+      ? Math.min(
+          authority.wallDeadline - Date.now(),
+          authority.monotonicDeadline -
+            (performance.timeOrigin + performance.now()),
+        )
+      : 0;
+  const relayAuthority = () => (remainingMs() > 0 ? authority : undefined);
   const liveAuthority = () => (suspended ? undefined : relayAuthority());
 
   function publish(state: LobbyState) {
@@ -164,41 +168,30 @@ export function onlineSessionServices(
   function schedule(delay?: number) {
     clearTimeout(timer);
     if (!active || suspended || !roomId || lobby.idleExpired) return;
-    // A guest may have only part of the host lease left. Leave time for
-    // renewal and keep the faster lobby cadence after any failed poll.
-    const live = liveAuthority();
+    // The grant runs from dispatch, not receipt. Reserve one stalled
+    // request, backoff and a two-second retry on a full match lease.
+    const left = remainingMs();
     const interval =
-      lobby.campaignLocked && live
+      lobby.campaignLocked && left > 0
         ? Math.min(
             MATCH_POLL_MS,
-            Math.max(250, live.wallDeadline - Date.now() - POLL_MS),
+            Math.max(250, left - POLL_MS),
+            Math.max(POLL_MS, left - MATCH_TIMEOUT_MS - POLL_MS - 2000),
           )
         : POLL_MS;
-    timer = setTimeout(() => {
+    const scheduled = setTimeout(() => {
       if (actions) return schedule(POLL_MS);
       let retry = false;
       const before = version;
       const sequence = lastRequest + 1;
-      // A hung match poll must leave time to retry within the lease. A reply
-      // this slow couldn't extend it anyway.
-      const hung =
-        lobby.campaignLocked && liveAuthority()
-          ? new AbortController()
-          : undefined;
-      const abandon = hung && setTimeout(() => hung.abort(), MAX_AUTHORITY_MS);
-      void roomRequest(
-        "state",
-        {
-          roomId,
-          // Older servers accept only the room ID.
-          ...(lobby.allAway !== undefined && {
-            background: document.visibilityState === "hidden",
-            idleMs: Math.max(0, Date.now() - lastInput),
-          }),
-        },
-        false,
-        hung?.signal,
-      )
+      void roomRequest("state", {
+        roomId,
+        // Older servers accept only the room ID.
+        ...(lobby.allAway !== undefined && {
+          background: document.visibilityState === "hidden",
+          idleMs: Math.max(0, Date.now() - lastInput),
+        }),
+      })
         .catch((error: unknown) => {
           retry = true;
           if (
@@ -229,17 +222,17 @@ export function onlineSessionServices(
           }
         })
         .finally(() => {
-          clearTimeout(abandon);
-          schedule(retry ? POLL_MS : undefined);
+          if (timer === scheduled && before === version)
+            schedule(retry ? POLL_MS : undefined);
         });
     }, delay ?? interval);
+    timer = scheduled;
   }
 
   async function roomRequest(
     operation: string,
     body: object,
     userAction = false,
-    signal?: AbortSignal,
   ) {
     const current = version;
     const sequence = ++lastRequest;
@@ -251,12 +244,34 @@ export function onlineSessionServices(
       actions++;
     }
     let result: RoomReply;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      result = await api.request<RoomReply>(`room/${operation}`, body, {
+      const controller =
+        !action && lobby.campaignLocked ? new AbortController() : undefined;
+      const request = api.request<RoomReply>(`room/${operation}`, body, {
         userAction,
-        signal,
+        signal: controller?.signal,
       });
+      if (controller) {
+        // Recheck at dispatch after timer drift. Preserve backoff and a
+        // second for recovery where possible, even when IPC ignores abort.
+        const left = remainingMs();
+        const wait =
+          left > 0
+            ? Math.min(MATCH_TIMEOUT_MS, Math.max(750, left - POLL_MS - 1000))
+            : MATCH_TIMEOUT_MS;
+        result = await Promise.race([
+          request,
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => {
+              controller.abort();
+              reject(new CrossplayApiError("cancelled"));
+            }, wait);
+          }),
+        ]);
+      } else result = await request;
     } finally {
+      clearTimeout(timeout);
       if (action) actions--;
     }
     if (
@@ -268,7 +283,8 @@ export function onlineSessionServices(
       return lobby;
     applied = sequence;
     roomId = result.lobby.lobbyId;
-    const fresh = performance.now() - monotonic < MAX_AUTHORITY_MS;
+    const elapsed = Math.max(performance.now() - monotonic, Date.now() - wall);
+    const fresh = elapsed < MAX_AUTHORITY_MS;
     // A late reply can predate a guest who has since joined and connected.
     if (fresh) retainMembers(result.lobby.members);
     const grant = result.authority;
@@ -335,11 +351,10 @@ export function onlineSessionServices(
       roomId &&
       selfId &&
       hostId &&
-      grant.leaseRemainingMs > 0;
+      grant.leaseRemainingMs > elapsed;
     if (granted && grant && roomId && selfId && hostId) {
       if (authority && authority.epoch !== grant.epoch) expire();
       const remaining = Math.min(12_000, grant.leaseRemainingMs);
-      const elapsed = performance.now() - monotonic;
       authority = {
         epoch: grant.epoch,
         monotonicDeadline: performance.timeOrigin + monotonic + remaining,
@@ -553,6 +568,7 @@ export function onlineSessionServices(
             Array.from((displayName() ?? "").replace(/\p{Cc}/gu, "").trim())
               .slice(0, 20)
               .join("") || "Player";
+          const joining = version;
           return (await roomRequest(
             input.kind,
             {
@@ -561,7 +577,9 @@ export function onlineSessionServices(
               ...(input.kind === "join" && { invite: input.lobbyId }),
             },
             true,
-          ).finally(() => schedule())) as Reply;
+          ).finally(() => {
+            if (version === joining) schedule();
+          })) as Reply;
         }
         if (input.kind === "restart-host") {
           if (!roomId || !presence || lobby.hostId !== lobby.selfId)
@@ -570,23 +588,30 @@ export function onlineSessionServices(
           const restartVersion = version;
           const action = ++lastRequest;
           latestAction = action;
-          await api.request("room/leave", { roomId: campaign });
-          if (
-            !active ||
-            restartVersion !== version ||
-            latestAction !== action ||
-            roomId !== campaign
-          )
-            return lobby as Reply;
-          return (await roomRequest(
-            "reconnect",
-            {
-              roomId: campaign,
-              rules: manifest.multiplayerCompatibilityId,
-            },
-            true,
-          )) as Reply;
+          actions++;
+          try {
+            await api.request("room/leave", { roomId: campaign });
+            if (
+              !active ||
+              restartVersion !== version ||
+              latestAction !== action ||
+              roomId !== campaign
+            )
+              return lobby as Reply;
+            return (await roomRequest(
+              "reconnect",
+              {
+                roomId: campaign,
+                rules: manifest.multiplayerCompatibilityId,
+              },
+              true,
+            )) as Reply;
+          } finally {
+            actions--;
+            if (restartVersion === version) schedule();
+          }
         }
+        const current = version;
         const { kind, ...body } = input;
         return (await roomRequest(
           kind,
@@ -605,7 +630,11 @@ export function onlineSessionServices(
           },
           kind === "reconnect",
         ).finally(() => {
-          if (kind === "reconnect") schedule();
+          if (
+            version === current &&
+            (kind === "reconnect" || lobby.campaignLocked)
+          )
+            schedule();
         })) as Reply;
       },
     },
