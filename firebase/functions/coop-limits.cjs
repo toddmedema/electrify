@@ -121,7 +121,22 @@ function roomCapacity(db, relayRestricted) {
       return db.runTransaction(async (tx) => {
         if (usage) usage.reads = 1;
         const prior = (await tx.get(activeRooms)).data();
-        if (prior?.hosts?.[id]?.epoch !== epoch) return false;
+        const host = prior?.hosts?.[id];
+        if (host === undefined) {
+          // A numeric slot has no epoch. Only release it after observing the
+          // matching room's ended lease in the same transaction.
+          if (restore || !Number.isFinite(prior?.rooms?.[id])) return false;
+          if (usage) usage.reads++;
+          const snapshot = await tx.get(rooms.doc(id));
+          const room = snapshot.data()?.room;
+          if (
+            room?.id !== id ||
+            room.epoch !== epoch ||
+            !Number.isFinite(room.leaseUntil) ||
+            room.leaseUntil > snapshot.readTime.toMillis()
+          )
+            return false;
+        } else if (host?.epoch !== epoch) return false;
         // A leave may have committed while the setup slot was on loan.
         // Recheck the live lease without displacing a newer reservation.
         if (
@@ -153,7 +168,7 @@ function roomCapacity(db, relayRestricted) {
           }
         }
         delete prior.rooms[id];
-        delete prior.hosts[id];
+        delete prior.hosts?.[id];
         tx.set(activeRooms, prior);
         return true;
       });
