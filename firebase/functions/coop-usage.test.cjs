@@ -27,6 +27,31 @@ test("room list usage counts the returned documents", async () => {
   assert.equal(batch.reads, 3);
 });
 
+test("each busy period bills at least one quantum, once across a window split", () => {
+  const batches = [];
+  let now = 0;
+  const meter = createUsage(
+    {},
+    (data) => batches.push(data.busyMs),
+    () => now,
+  );
+  // Two requests that start and finish within one clock tick.
+  for (now of [0, 10]) {
+    meter.begin("test");
+    meter.end();
+  }
+  now = 59_000;
+  meter.begin("test");
+  meter.begin("test");
+  now = 60_000;
+  meter.end(); // Splits the window while the other request runs.
+  meter.end(); // No second minimum for the same busy period.
+  meter.begin("test");
+  now = 120_000;
+  meter.end();
+  assert.deepEqual(batches, [1200, 60_000]);
+});
+
 test("session issue counts the consumed Steam ticket update only for Steam", async () => {
   const writes = [];
   for (const issue of [{}, { ticketDigest: "ticket" }]) {

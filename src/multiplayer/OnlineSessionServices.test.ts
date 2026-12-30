@@ -1,4 +1,8 @@
-import { CrossplayApiError, type CrossplayApi } from "./CrossplayApi";
+import {
+  CrossplayApiError,
+  type CrossplayApi,
+  type CrossplayRequestOptions,
+} from "./CrossplayApi";
 import { onlineSessionServices } from "./OnlineSessionServices";
 import { PeerDisconnectedError } from "./SessionTransport";
 import type { LobbyMember } from "./SessionTransport";
@@ -215,6 +219,53 @@ test("a locked room slows polling but retries failed renewals before expiry", as
     for (let i = 0; i < 8; i++) await Promise.resolve();
     jest.advanceTimersByTime(1500);
     expect(polls()).toBe(2);
+  } finally {
+    unsubscribe();
+  }
+});
+
+test("a hung match poll is abandoned in time to renew the lease", async () => {
+  // Jest's fake clock makes timeOrigin a function, which would turn the lease
+  // deadlines into strings.
+  Object.defineProperty(performance, "timeOrigin", {
+    value: 0,
+    configurable: true,
+  });
+  let polls = 0;
+  const request = jest.fn(
+    async (
+      operation: string,
+      _body: unknown,
+      options?: CrossplayRequestOptions,
+    ) => {
+      if (operation === "room/state" && ++polls === 1)
+        await new Promise((_resolve, reject) =>
+          options?.signal?.addEventListener("abort", () =>
+            reject(new CrossplayApiError("cancelled")),
+          ),
+        );
+      return {
+        ...reply([host, guest]),
+        authority: { ...authority, locked: true },
+      };
+    },
+  );
+  const services = onlineSessionServices(
+    { request: request as CrossplayApi["request"] },
+    () => "Host",
+  );
+  const unsubscribe = services.transport.subscribe(() => undefined);
+  try {
+    await services.transport.request({ kind: "create", rules: "rules" });
+    const closed = peers.close.mock.calls.length;
+    // The first poll hangs at 5.5s. The lease from creation ends at 12s.
+    for (const ms of [5500, 4000, 1500, 1500]) {
+      jest.advanceTimersByTime(ms);
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    }
+    expect(polls).toBe(2);
+    expect(services.authority?.()).toBeDefined();
+    expect(peers.close).toHaveBeenCalledTimes(closed);
   } finally {
     unsubscribe();
   }
