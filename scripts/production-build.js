@@ -26,6 +26,10 @@ function productionCompression(
       rules: [
         ...config.module.rules,
         {
+          test: /[\\/]@phosphor-icons[\\/]react[\\/]dist[\\/]defs[\\/].+\.es\.js$/,
+          loader: require.resolve("./icon-weight-loader"),
+        },
+        {
           test: /[\\/]src[\\/]data[\\/]Starting(?:FacilityAgeStates|RenewableAges)\.json$/,
           type: "javascript/auto",
           loader: require.resolve("./fleet-age-loader"),

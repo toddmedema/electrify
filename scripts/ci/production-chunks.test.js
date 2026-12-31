@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
+const { pathToFileURL } = require("node:url");
 const vm = require("node:vm");
 const webpack = require("webpack");
 
@@ -124,3 +125,50 @@ test(
     }
   },
 );
+
+test("production preserves the SVG for each supported icon weight and drops unused paths", async () => {
+  const entry = path.join(
+    path.dirname(require.resolve("@phosphor-icons/react")),
+    "defs/Pause.es.js",
+  );
+  const { default: original } = await import(pathToFileURL(entry).href);
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const output = await fs.mkdtemp(path.join(os.tmpdir(), "electrify-icons-"));
+  try {
+    const { module } = productionCompression(createConfig("production"));
+    const stats = await new Promise((resolve, reject) => {
+      webpack(
+        {
+          mode: "production",
+          target: "node",
+          entry,
+          module,
+          externals: { react: "commonjs " + require.resolve("react") },
+          output: {
+            path: output,
+            filename: "icon.cjs",
+            library: { type: "commonjs2" },
+          },
+        },
+        (error, result) => (error ? reject(error) : resolve(result)),
+      );
+    });
+    assert.equal(stats.hasErrors(), false, stats.toString("errors-only"));
+    const { default: weights } = require(path.join(output, "icon.cjs"));
+    assert.deepEqual([...weights.keys()].sort(), [
+      "bold",
+      "fill",
+      "light",
+      "regular",
+    ]);
+    for (const [weight, glyph] of weights) {
+      assert.equal(
+        renderToStaticMarkup(glyph),
+        renderToStaticMarkup(original.get(weight)),
+        weight,
+      );
+    }
+  } finally {
+    await fs.rm(output, { recursive: true, force: true });
+  }
+});

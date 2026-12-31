@@ -1,10 +1,13 @@
 import { forwardRef } from "react";
 import SvgIcon, { type SvgIconProps } from "@mui/material/SvgIcon";
-import type { Icon, IconWeight } from "@phosphor-icons/react/dist/lib/types";
+import type { Icon } from "@phosphor-icons/react/dist/lib/types";
+import type iconWeights from "./IconWeights";
+
+export type AppIconWeight = (typeof iconWeights)[number];
 
 type AppIconProps = SvgIconProps & {
   glyph: Icon;
-  weight?: IconWeight;
+  weight?: AppIconWeight;
 };
 
 // Keep the app's icon sizes, theme colors and accessible titles on the same SVG.
