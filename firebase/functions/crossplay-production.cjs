@@ -32,7 +32,6 @@ function registerCrossplay(adminApp) {
     if (!checkpointBucket) throw new CrossplayError(503, "unavailable");
 
     const writerToken = createWriter({ auth, apiKey: secrets.writer.value() });
-    const store = createStore({ db, projectId, writerToken });
 
     const { createTurnSignaling } = require("./coop-signaling.cjs");
     const { createRelayPolicy } = require("./coop-signaling-sdp.cjs");
@@ -40,6 +39,12 @@ function registerCrossplay(adminApp) {
     const relayPolicy = relayCidrs ? createRelayPolicy(relayCidrs) : null;
     if (relayCidrs && !relayPolicy)
       throw new CrossplayError(503, "unavailable");
+    const store = createStore({
+      db,
+      projectId,
+      writerToken,
+      relayRestricted: !!relayPolicy,
+    });
     const signaling = createTurnSignaling({
       db,
       keyId: secrets.turnId.value(),
@@ -86,6 +91,8 @@ function registerCrossplay(adminApp) {
         save: transfer,
         transfer,
       },
+      permitted: signaling.permitted,
+      usage: (event) => logger.info("Co-op usage", event),
       audit: (event) => logger.info("Co-op control request", event),
     });
     const cleanup = db.doc("coopOperations/checkpointReaper");

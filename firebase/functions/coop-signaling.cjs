@@ -1,14 +1,17 @@
 const { createHash, randomUUID } = require("node:crypto");
 const { CrossplayError } = require("./crossplay-errors.cjs");
+const { MAX_LIVE_ROOMS, maxLiveRooms } = require("./coop-limits.cjs");
 const { validateDescription } = require("./coop-signaling-sdp.cjs");
 
 const TURN_API = "https://rtc.live.cloudflare.com/v1/turn/keys";
 const UDP = "turn:turn.cloudflare.com:3478";
 const TLS = "turns:turn.cloudflare.com:443";
-const MAX_GRANTS = 120;
-// Split capacity between two live rooms, then between three host/guest pairs.
-const MAX_ROOM_GRANTS = MAX_GRANTS / 2;
-const MAX_PAIR_GRANTS = MAX_ROOM_GRANTS / 3;
+const MAX_PAIR_GRANTS = 20;
+const MAX_ROOM_GRANTS = MAX_PAIR_GRANTS * 3;
+// A full host normally holds about 27 rotating credentials including drain.
+// Carry the ceiling across sequential rooms and repeated changes of seat.
+const MAX_ACCOUNT_GRANTS = 40;
+const REAP_BATCH = 100;
 const GENERATION_MS = 140_000;
 const ALLOCATION_DRAIN_MS = 600_000;
 // Prepare during the last 56 seconds so the successor is up 36 seconds before the
@@ -129,9 +132,23 @@ function createTurnSignaling({
     IDENTIFIER.test(keyId) &&
     typeof keyToken === "string" &&
     CREDENTIAL.test(keyToken);
+  // A runtime reduction stops new rooms, while existing rooms can still rotate.
+  const grantLimit = maxLiveRooms(undefined, !!relayPolicy) * MAX_ROOM_GRANTS;
   const grants = db.collection("coopTurnGrants");
   const operation = db.doc("coopOperations/turn");
   const runtime = db.doc("coopSettings/runtime");
+
+  // Descriptions can outlive a deployment that tightens the destination policy.
+  function permitted(pair) {
+    return (
+      !!pair &&
+      (!relayPolicy ||
+        ((!pair.offer ||
+          validateDescription(pair.offer, "offer", relayPolicy)) &&
+          (!pair.answer ||
+            validateDescription(pair.answer, "answer", relayPolicy))))
+    );
+  }
 
   async function provider(path, status, body) {
     if (!configured) throw new CrossplayError(503, "turn-unavailable");
@@ -187,6 +204,8 @@ function createTurnSignaling({
   async function issue(context, pair, to) {
     if (!configured) throw new CrossplayError(503, "turn-unavailable");
     const { roomId, seatId } = context;
+    const issuedTo = member(context.room, seatId)?.account;
+    if (!issuedTo) throw aborted();
     const ref = grants.doc(credentialId(roomId, pair.generation, seatId));
     const now = clock();
     const ttl = Math.floor((pair.expiresAt - now) / 1_000);
@@ -201,25 +220,28 @@ function createTurnSignaling({
         throw new CrossplayError(503, "turn-unavailable");
       if (existing.exists) return { existing: existing.data() };
       const count = control.data()?.count ?? 0;
-      if (!Number.isSafeInteger(count) || count < 0 || count >= MAX_GRANTS)
+      if (!Number.isSafeInteger(count) || count < 0 || count >= grantLimit)
         throw new CrossplayError(429, "turn-capacity");
-      const roomGrants = await transaction.get(
-        grants.where("roomId", "==", roomId),
-      );
-      // Old seats retain their drain reservations even after the room admits new players.
-      if (roomGrants.docs.length >= MAX_ROOM_GRANTS)
-        throw new CrossplayError(429, "turn-capacity");
-      const pairCount = roomGrants.docs.filter((snapshot) => {
-        const grant = snapshot.data();
-        return (
-          (grant.seatId === seatId && grant.to === to) ||
-          (grant.seatId === to && grant.to === seatId)
-        );
-      }).length;
-      if (pairCount >= MAX_PAIR_GRANTS)
+      // Every pair is identified by a globally unique guest seat. Both
+      // directions count, including credentials issued before this deployment.
+      const reservations = async (field, value) =>
+        (await transaction.get(grants.where(field, "==", value).count())).data()
+          .count;
+      const [roomCount, accountCount, sent, received] = await Promise.all([
+        reservations("roomId", roomId),
+        reservations("issuedTo", issuedTo),
+        reservations("seatId", pair.guestId),
+        reservations("to", pair.guestId),
+      ]);
+      if (
+        roomCount >= MAX_ROOM_GRANTS ||
+        accountCount >= MAX_ACCOUNT_GRANTS ||
+        sent + received >= MAX_PAIR_GRANTS
+      )
         throw new CrossplayError(429, "turn-capacity");
       transaction.set(operation, { count: count + 1 }, { merge: true });
       transaction.create(ref, {
+        issuedTo,
         roomId,
         seatId,
         to,
@@ -316,6 +338,11 @@ function createTurnSignaling({
         const old = room.signals ?? {};
         const next = Object.fromEntries(
           Object.values(old).flatMap((pair) => {
+            if (
+              !permitted(pair) ||
+              (pair.successor && !permitted(pair.successor))
+            )
+              return [];
             const current = currentPair(projected, pair, now);
             return current ? [[current.guestId, current]] : [];
           }),
@@ -345,7 +372,7 @@ function createTurnSignaling({
     const result = await context.updateRoom(
       (room, now, projected) => {
         const pair = activeSignalPair(projected, seatId, to, generation, now);
-        if (!pair) throw aborted();
+        if (!permitted(pair)) throw aborted();
         if (name === "signal/turn") return { value: pair };
         const current = currentPair(
           projected,
@@ -464,48 +491,68 @@ function createTurnSignaling({
   async function reap({ all = false } = {}) {
     const settings = await runtime.get();
     const stop = all || settings.data()?.stopped === true;
-    const snapshots = await grants.limit(MAX_GRANTS).get();
+    // Scan the full ceiling even after rolling back to limited admission.
+    const snapshots = await grants
+      .limit(MAX_LIVE_ROOMS * MAX_ROOM_GRANTS)
+      .get();
+    const now = clock();
+    const expired = snapshots.docs.filter(
+      (snapshot) => snapshot.data().removeAfter <= now,
+    );
+    const pending = snapshots.docs.filter((snapshot) => {
+      const grant = snapshot.data();
+      return grant.removeAfter > now && grant.ice && !grant.revoked;
+    });
+    // If the provider stalls, prioritize credentials that could still be used
+    // to start a new allocation over older allocations already draining.
+    pending.sort((a, b) => b.data().expiresAt - a.data().expiresAt);
+    // A synchronized drain must not run thousands of competing transactions
+    // against the global counter. Recheck each batch in case another run won.
+    for (let index = 0; index < expired.length; index += REAP_BATCH) {
+      const refs = expired
+        .slice(index, index + REAP_BATCH)
+        .map((snapshot) => snapshot.ref);
+      await db.runTransaction(async (transaction) => {
+        const [count, ...batch] = await transaction.getAll(operation, ...refs);
+        let released = 0;
+        for (const grant of batch) {
+          if (!grant.exists || grant.data().removeAfter > now) continue;
+          transaction.delete(grant.ref);
+          released++;
+        }
+        if (released)
+          transaction.set(
+            operation,
+            { count: Math.max(0, (count.data()?.count ?? 0) - released) },
+            { merge: true },
+          );
+      });
+    }
     const rooms = new Map();
     let failures = 0;
-    for (let index = 0; index < snapshots.docs.length; index += 8) {
+    for (let index = 0; index < pending.length; index += 8) {
+      // Leave time for the scheduler to report a retry before its 120s cutoff.
+      if (clock() - now >= 100_000)
+        throw new Error("TURN grant cleanup needs retry");
       const results = await Promise.allSettled(
-        snapshots.docs.slice(index, index + 8).map(async (snapshot) => {
+        pending.slice(index, index + 8).map(async (snapshot) => {
           const grant = snapshot.data();
-          const now = clock();
-          if (grant.removeAfter > now) {
-            if (!stop && !rooms.has(grant.roomId))
-              rooms.set(grant.roomId, loadRoom(grant.roomId));
-            const room = stop ? undefined : await rooms.get(grant.roomId);
-            if (
-              (stop ||
-                !room ||
-                !activeSignalPair(
-                  room,
-                  grant.seatId,
-                  grant.to,
-                  grant.generation,
-                  now,
-                )) &&
-              grant.ice &&
-              !grant.revoked
-            ) {
-              await revoke(snapshot);
-            }
-            return;
-          }
-          await db.runTransaction(async (transaction) => {
-            const [latest, count] = await transaction.getAll(
-              snapshot.ref,
-              operation,
-            );
-            if (!latest.exists || latest.data().removeAfter > clock()) return;
-            transaction.delete(snapshot.ref);
-            transaction.set(
-              operation,
-              { count: Math.max(0, (count.data()?.count ?? 0) - 1) },
-              { merge: true },
-            );
-          });
+          if (!stop && !rooms.has(grant.roomId))
+            rooms.set(grant.roomId, loadRoom(grant.roomId));
+          const room = stop ? undefined : await rooms.get(grant.roomId);
+          if (
+            !room ||
+            !permitted(
+              activeSignalPair(
+                room,
+                grant.seatId,
+                grant.to,
+                grant.generation,
+                clock(),
+              ),
+            )
+          )
+            await revoke(snapshot);
         }),
       );
       failures += results.filter(
@@ -515,7 +562,7 @@ function createTurnSignaling({
     if (failures) throw new Error("TURN grant cleanup needs retry");
   }
 
-  return { handle, reap, configured };
+  return { handle, reap, configured, permitted };
 }
 
 module.exports = { activeSignalPair, createTurnSignaling };

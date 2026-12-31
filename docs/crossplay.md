@@ -55,11 +55,15 @@ room cannot add a different account.
 Firestore stores the roster, lease, epoch, and checkpoint manifests. The
 12-second lease renews using a write-time expiry guard. A verified relay stays
 up until that lease ends or the epoch changes. A room response older than four
-seconds does not extend the lease. Hiding the tab stops renewal without
-closing the relay. A host who returns before the lease ends renews it with a
-host-guarded write, because the rules let only that guard extend a lease; a
-presence write that tried would be refused and leave the host marked away, so
-renewal would stay off and the lease would lapse soon after they return. A lost
+seconds does not extend the lease. During a match each client checks the
+room about every 5.5 seconds and sooner near expiry. A failed poll returns
+to the 1.5-second lobby cadence, and a match poll that hangs is abandoned after
+four seconds so the retry can still renew the lease. A stable verified channel skips signal reads
+while the room confirms its generation. Setup, recovery, rotation and a
+missing required player keep the faster signaling checks. Hidden tabs keep renewing while the browser
+allows them to run. Everyone away pauses play, and four hours without player
+activity ends the lease. On return, a device can reclaim its own presence
+and the host can restore the confirmed checkpoint. A lost
 peer connection clears the descriptions and reuses
 that generation's TURN credential while more than 20 seconds remain. Replacing
 a live credential still waits for the rotation cooldown. An active host and
@@ -80,6 +84,81 @@ host can use recovery after exhausting ordinary uploads. Each room has six
 attempts per 60-second window plus two reserved for recovery. Host handoffs
 share that room budget for the rest of its window. Attempts that reach payload
 validation consume the budget even if validation fails.
+
+## Capacity and relay controls
+
+One signed-in account can host one live room. Saved campaigns don't reserve
+slots. A host can switch to a saved campaign from an empty setup lobby.
+The service checks the campaign and guest roster before closing the lobby. The server reserves the account and room together in a transaction on
+`coopLimits/active-rooms`. Leaving releases the slot. An interrupted create
+can hold it for up to 15 seconds.
+
+Every room shares that document, so heartbeats don't write it each time. One
+renewal in about nine extends the slot 45 seconds past the lease, and the rest
+only read it. At 25 rooms that's about one heartbeat write every two seconds.
+The cost is a slower release: a host who disappears without leaving can keep
+the room slot, and can't host another room, for up to a minute. Reconnecting
+to the same room still works once its 12-second lease ends.
+
+Set the integer field `maxLiveRooms` on the Firestore document
+`coopSettings/runtime` to change global admission without redeploying. Merge
+the field so you preserve `stopped`. The supported range is 1–25 and the default
+is 25. Invalid values fall back to two. Reducing the field prevents new
+admissions above the limit and allows current leases to renew.
+
+**Without verified relay allocation ranges the service caps admission at two
+rooms.** To enable a larger rollout, get the peer allocation CIDRs from the
+TURN provider. The [TURN listener addresses](https://developers.cloudflare.com/realtime/turn/faq/)
+used for client firewalls do not establish the peer ranges. Put the verified
+ranges in the production Actions variable `COOP_TURN_RELAY_CIDRS` as a
+single line separated by commas or spaces. The deployment checks the syntax
+and public prefixes (IPv4 /16 or narrower, IPv6 /32 or narrower). It cannot
+verify ownership. Test both UDP and TLS and verify the [relay probe](multiplayer-network.md#turn-qualification-for-cross-play)
+before increasing admission. Start with a low explicit limit and watch for
+lease conflicts, capacity refusals and renewal failures as you raise it.
+
+Admission and credential counts bound what the service issues. Credentials
+can authorize multiple allocations and Cloudflare applies [limits to each
+allocation](https://developers.cloudflare.com/realtime/turn/#limits). Confirm
+provider spending controls and measure residual traffic after revocation.
+Setting `coopSettings/runtime.stopped` stops new requests and triggers
+revocation on the next cleanup pass. It cannot immediately stop all traffic.
+
+## Monitor cost per room-hour
+
+The HTTPS service logs numeric `coopUsageV1` batches approximately once a
+minute per active instance. The counters include requests, room and signal
+polls, credential and save requests, 429 responses, estimated document reads
+and writes, and busy time with concurrent requests counted together. Only
+successful host renewals contribute elapsed room time. Player time weights
+that interval by the active roster. No player IDs, invites, descriptions or
+credentials are logged. An instance can stop before its last batch flushes.
+
+Read a representative window across all instances. The report sums costs and
+room time before dividing and exits nonzero at or above $0.05 per room-hour,
+or if the window contains no renewed room time.
+
+```sh
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="coopv2" AND jsonPayload.metric="coopUsageV1"' \
+  --project=electrify-game --freshness=24h --format=json | node scripts/testing/coop-cost.js --http-only
+```
+
+The estimate uses [North America multi-region Firestore pricing](https://firebase.google.com/docs/firestore/billing-example)
+and [request-based Cloud Run pricing](https://cloud.google.com/run/pricing)
+for one CPU and 512 MiB in Iowa, before free tiers. It counts logical store
+operations and typical rule reads. It omits internal transaction retries,
+direct extension queries such as grant counts, background cleanup, cold
+starts, storage, logging and bandwidth. Reconcile with Google billing and
+[Cloudflare egress](https://developers.cloudflare.com/realtime/pricing/).
+Replace `--http-only` with additional USD for the same window to include costs outside the estimate. Never add charges
+already counted in the estimate.
+
+The four-player HTTP fixture models stable polling at 5.5-second intervals.
+For 44 requests over 60.5 seconds it estimates 485 reads and 89 writes.
+With 100 ms of billed time per request and no overlapping calls that's
+$0.0345 per room-hour. At 300 ms it is $0.0477 and at 500 ms it is $0.0610.
+This isolates polling. Measure full sessions including credential rotations,
+saves and reconnects before treating the target as met in production.
 
 ## Web-only production rollout
 
@@ -154,8 +233,9 @@ when qualifying the combined web and Steam release.
   to usage measurements. If approval relies on shutdown,
   obtain the cutoff and billing behavior for already allocated relays and
   demonstrate a maximum time and outbound byte count after the stop. The
-  service admits two live rooms and tracks up to 120 grants, with at most
-  60 per room and 20 per host/guest pair. Reservations remain counted for a
+  service tracks up to 1,500 grants with restricted destinations and 120
+  otherwise. The limits are 60 per room, 40 per issuing account and 20 per
+  host/guest pair. Reservations remain counted for a
   ten-minute drain after credential expiry. One grant can authorize multiple allocations, so
   use provider enforcement or a measured cutoff to establish the aggregate
   exposure. [Credential operations](https://developers.cloudflare.com/realtime/turn/generate-credentials/)

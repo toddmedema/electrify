@@ -44,6 +44,11 @@ type Room = {
   head?: Checkpoint;
   signals?: Partial<Record<string, Signal>>;
 };
+type RoomWrite = {
+  snapshot: Room | null;
+  room: Room;
+  guard: { deadline: number; type: string };
+};
 type Account = {
   tokenHash: string;
   binding: string;
@@ -639,6 +644,7 @@ export function crossplayFixture() {
   const rooms = new Map<string, Room>();
   const accounts = new Map<string, Account>();
   const { createCoopScores } = require("../firebase/functions/coop-scores.cjs");
+  const { capacityStore } = require("../scripts/testing/coop-capacity-store");
   const { scoreStore } = require("../scripts/testing/coop-score-store");
   const webProofs = new Map<
     string,
@@ -867,7 +873,7 @@ export function crossplayFixture() {
         if (previous?.tokenHash === tokenHash)
           accounts.set(id, { ...previous, revoked: true });
       },
-      reserveRoom: async () => true,
+      ...capacityStore(new Map(), true, { rooms }),
       reserveInviteCode: async (
         digest: string,
         id: string,
@@ -902,16 +908,24 @@ export function crossplayFixture() {
         version: Room | null,
         room: Room,
         actor: Account & { account: string },
-        guard: { deadline: number; type: string },
+        guard: RoomWrite["guard"],
+        setup?: RoomWrite,
       ) => {
-        if (
-          guard.deadline <= Date.now() ||
-          accounts.get(actor.account)?.tokenHash !== actor.tokenHash ||
-          rooms.get(room.id) !== (version ?? undefined) ||
-          !leaseWriteAllowed(rooms.get(room.id), room, guard, Date.now())
-        )
+        if (accounts.get(actor.account)?.tokenHash !== actor.tokenHash)
           return false;
-        rooms.set(room.id, structuredClone(room));
+        const writes: RoomWrite[] = [{ snapshot: version, room, guard }];
+        if (setup) writes.push(setup);
+        for (const { snapshot, room, guard } of writes) {
+          const previous = rooms.get(room.id);
+          if (
+            guard.deadline <= Date.now() ||
+            previous !== (snapshot ?? undefined) ||
+            !leaseWriteAllowed(previous, room, guard, Date.now())
+          )
+            return false;
+        }
+        for (const { room } of writes)
+          rooms.set(room.id, structuredClone(room));
         return true;
       },
     },

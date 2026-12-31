@@ -73,7 +73,8 @@ export function loadLeaderboard(
     scope === "player" || native ? uid : undefined,
   ]);
   return cached(key, async () => {
-    if (native) {
+    // Keep the build flag at the import so webpack omits the Steam chunk on web.
+    if (process.env.REACT_APP_DESKTOP === "true" && native) {
       const { desktopScores } = await import("./DesktopScores");
       return desktopScores(
         scenarioId,
@@ -118,7 +119,7 @@ export function loadLeaderboardRank(
       score,
     ]),
     async () => {
-      if (source() === "desktop") {
+      if (process.env.REACT_APP_DESKTOP === "true" && source() === "desktop") {
         const { desktopScoreRank } = await import("./DesktopScores");
         return desktopScoreRank(scenarioId, difficulty, score);
       }

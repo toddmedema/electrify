@@ -1650,7 +1650,26 @@ test(
     expect(await campaign.fixture.checkpoint()).toEqual(confirmed);
     campaign.fixture.restoreAuthority(guest);
 
+    const hostExitStart = campaign.fixture.operations.length;
     await leaveMatch(host);
+    const assertion = "The host can leave after its room lease expires";
+    await test.step(assertion, async () => {
+      await expect
+        .poll(() =>
+          campaign.fixture.operations
+            .slice(hostExitStart)
+            .filter(
+              ({ page, operation }) =>
+                page === host && operation === "room/leave",
+            )
+            .map(({ status }) => status),
+        )
+        .toEqual([200]);
+      await info.attach(`repair-proof:${assertion}`, {
+        body: "The expired room accepted the host's leave request.",
+        contentType: "text/plain",
+      });
+    });
     await campaign.resume(host);
     for (const [index, page] of campaign.players.entries()) {
       await expect(grid(page)).toBeVisible();

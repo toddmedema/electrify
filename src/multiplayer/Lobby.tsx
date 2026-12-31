@@ -76,7 +76,8 @@ export default function Lobby({
   const [entryAttempt, setEntryAttempt] = useState<"host" | "join">();
   const entryVersion = useRef(0);
   const [authorizing, setAuthorizing] = useState(false);
-  const desktop = getDesktop();
+  const desktop =
+    process.env.REACT_APP_DESKTOP === "true" ? getDesktop() : undefined;
   const steam = desktop?.steamEdition === true;
   const controllerConnected = useConnectedController();
   const checkRelease =

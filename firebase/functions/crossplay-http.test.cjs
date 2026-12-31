@@ -1,3 +1,4 @@
+const { capacityStore } = require("../../scripts/testing/coop-capacity-store");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createCrossplay } = require("./crossplay-http.cjs");
@@ -8,7 +9,16 @@ const ORIGIN = "https://electrifygame.com";
 const RULES = `coop-2-${"a".repeat(64)}`;
 const DEVICE = "d".repeat(43);
 
-function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
+function setup({
+  usage,
+  beforeAcquire,
+  afterAcquire,
+  beforeRelease,
+  steamEnabled = true,
+  collisions = 0,
+  turn = false,
+  relayPolicy,
+} = {}) {
   let now = 10_000;
   const signaling = turn
     ? createTurnSignaling({
@@ -16,6 +26,7 @@ function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
           collection: () => ({ doc: () => ({}) }),
           doc: () => ({}),
         },
+        relayPolicy,
         keyId: "key",
         keyToken: "test-token",
         loadRoom: async () => null,
@@ -24,6 +35,7 @@ function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
     : null;
   let stopped = false;
   let inviteFailures = 0;
+  const limits = new Map();
   const documents = new Map();
   const quotas = [];
   const inviteCodes = new Map();
@@ -31,12 +43,18 @@ function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
   const tickets = new Set();
   const steamCalls = [];
   const audits = [];
+  const capacity = capacityStore(limits, true, {
+    rooms: documents,
+    clock: () => now,
+  });
   const current = (id) => ({
     room: documents.has(id) ? structuredClone(documents.get(id)) : null,
     snapshot: documents.get(id),
     now,
   });
   const service = createCrossplay({
+    usage,
+    permitted: signaling?.permitted,
     origins: [ORIGIN],
     quotaKey: "fixture-does-not-leave-unit-tests",
     clock: () => now,
@@ -83,7 +101,11 @@ function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
         const data = accounts.get(id);
         if (data?.tokenHash === tokenHash) data.revoked = true;
       },
-      reserveRoom: async () => true,
+      ...capacity,
+      releaseRoom: async (...args) => {
+        await beforeRelease?.();
+        return capacity.releaseRoom(...args);
+      },
       reserveInviteCode: async (digest, id, expiresAt) => {
         if (inviteFailures > 0) {
           inviteFailures--;
@@ -116,14 +138,25 @@ function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
             room.members.some((member) => member.account === account),
           )
           .map((room) => current(room.id)),
-      writeRoom: async (version, room, actor, guard) => {
+      writeRoom: async (version, room, actor, guard, setup) => {
+        if (guard.type === "acquire") await beforeAcquire?.();
         const account = accounts.get(actor.account);
         if (account?.tokenHash !== actor.tokenHash || account.revoked)
           return false;
-        if (documents.get(room.id) !== (version ?? undefined)) return false;
-        if (!leaseWriteAllowed(documents.get(room.id), room, guard, now))
-          return false;
-        documents.set(room.id, structuredClone(room));
+        const writes = [{ snapshot: version, room, guard }];
+        if (setup) writes.push(setup);
+        for (const { snapshot, room, guard } of writes) {
+          const previous = documents.get(room.id);
+          if (
+            guard.deadline <= now ||
+            previous !== (snapshot ?? undefined) ||
+            !leaseWriteAllowed(previous, room, guard, now)
+          )
+            return false;
+        }
+        for (const { room } of writes)
+          documents.set(room.id, structuredClone(room));
+        if (guard.type === "acquire") await afterAcquire?.();
         return true;
       },
     },
@@ -236,6 +269,7 @@ function setup({ steamEnabled = true, collisions = 0, turn = false } = {}) {
       inviteFailures = count;
     },
     documents,
+    limits,
     quotas,
   };
 }
@@ -270,6 +304,59 @@ test("provider proofs have an explicit origin, provider identity, replay gate an
     401,
   );
   assert.equal(ctx.steamCalls.length, 1);
+});
+
+test("simultaneous creates admit one host room and leaving releases it immediately", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const create = () =>
+    ctx.call("room/create", { name: "Host", rules: RULES }, { token });
+  const results = await Promise.all([create(), create()]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(
+    results.find((r) => r.status === 409).body.error,
+    "host_room_active",
+  );
+  const roomId = results.find((r) => r.status === 200).body.lobby.lobbyId;
+  assert.equal(
+    (await ctx.call("room/leave", { roomId }, { token })).status,
+    200,
+  );
+  assert.equal((await create()).status, 200);
+});
+
+test("leaving a numeric reservation lets the same host create immediately", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const create = () =>
+    ctx.call("room/create", { name: "Host", rules: RULES }, { token });
+  const roomId = (await create()).body.lobby.lobbyId;
+  delete ctx.limits.get("coopLimits/active-rooms").hosts;
+  assert.equal(
+    (await ctx.call("room/leave", { roomId }, { token })).status,
+    200,
+  );
+  assert.equal((await create()).status, 200);
+});
+
+test("leaving after the room lease expires releases the host reservation", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const create = () =>
+    ctx.call("room/create", { name: "Host", rules: RULES }, { token });
+  const roomId = (await create()).body.lobby.lobbyId;
+  const { leaseUntil } = ctx.documents.get(roomId);
+  ctx.advance(12_001);
+  assert.equal((await create()).body.error, "host_room_active");
+
+  const left = await ctx.call("room/leave", { roomId }, { token });
+  assert.equal(
+    left.status,
+    200,
+    "The host can leave after its room lease expires",
+  );
+  assert.equal(ctx.documents.get(roomId).leaseUntil, leaseUntil);
+  assert.equal((await create()).status, 200);
 });
 
 test("Firebase web sign-in admits Apple and Google, preserves the existing UID seat and rejects other proofs", async () => {
@@ -1066,4 +1153,351 @@ test("guests see the team placement only for the current saved match", async () 
   });
   ctx.documents.get(roomId).head.matchId = "next";
   assert.equal((await poll()).teamPlacement, undefined);
+});
+
+test("four-player steady polling fits the room-hour budget without logging room data", async () => {
+  const usage = [];
+  const ctx = setup({ usage: (event) => usage.push(event) });
+  const host = await ctx.login("host");
+  const room = await ctx.create(host);
+  const roomId = room.lobby.lobbyId;
+  const tokens = [host];
+  for (let i = 0; i < 3; i++) {
+    const token = await ctx.login("guest-" + i);
+    await ctx.joinPlayer(room, token);
+    tokens.push(token);
+  }
+  const ids = ctx.documents.get(roomId).members.map((member) => member.id);
+  assert.equal(
+    (
+      await ctx.call(
+        "room/lock",
+        { roomId, ids, requiredIds: ids },
+        { token: host },
+      )
+    ).status,
+    200,
+  );
+  for (let i = 0; i < 22; i++) {
+    ctx.advance(5500);
+    for (const token of tokens) {
+      const { status, body } = await ctx.call(
+        "room/state",
+        { roomId, background: false, idleMs: 0 },
+        { token },
+      );
+      assert.equal(status, 200);
+      assert.ok(body.authority.leaseRemainingMs > 0);
+      assert.deepEqual(
+        Object.keys(body.authority.settledRelays),
+        token === host ? ids.slice(1) : [ids[0]],
+      );
+    }
+  }
+  const batch = usage.at(-1);
+  assert.equal(batch.roomPolls, 44);
+  assert.equal(batch.reads, 485);
+  // 44 request quotas, 44 presence writes and one extension of the room's slot.
+  assert.equal(batch.writes, 89);
+  assert.equal(batch.roomMs, 60500);
+  assert.equal(batch.playerMs, 4 * batch.roomMs);
+  assert.equal(batch.signalPolls, 0);
+  assert.ok(!JSON.stringify(usage).includes(roomId));
+  assert.ok(
+    Object.entries(batch).every(
+      ([key, value]) => key === "metric" || Number.isFinite(value),
+    ),
+  );
+  const { estimateUsd, TARGET_USD } = require("./coop-usage.cjs");
+  const rate = (busyMs) =>
+    (estimateUsd({ ...batch, busyMs }) * 3600000) / batch.roomMs;
+  // No concurrency discount or free tier. Synthetic service times, not a bill.
+  assert.ok(rate(100 * batch.requests) < TARGET_USD);
+  assert.ok(rate(500 * batch.requests) > TARGET_USD);
+  const { costReport } = require("../../scripts/testing/coop-cost");
+  const samples = [
+    {
+      jsonPayload: {
+        ...batch,
+        estimatedUsd: estimateUsd({ ...batch, busyMs: 100 * batch.requests }),
+      },
+    },
+  ];
+  assert.throws(() => costReport(samples), /additional USD/);
+  assert.equal(costReport(samples, "--http-only").overBudget, false);
+  assert.equal(costReport(samples, 0.01).overBudget, true);
+  assert.throws(() => costReport([], "--http-only"), /No renewed room time/);
+});
+
+test("room polls do not confirm cached descriptions rejected by the current policy", async () => {
+  const ctx = setup({ turn: true, relayPolicy: () => false });
+  const token = await ctx.login("host");
+  const room = await ctx.create(token);
+  const guest = await ctx.joinPlayer(room, await ctx.login("guest"));
+  const roomId = room.lobby.lobbyId;
+  const peer = guest.lobby.selfId;
+  await ctx.call("signal/read", { roomId }, { token });
+  const stored = ctx.documents.get(roomId);
+  stored.locked = true;
+  Object.assign(stored.signals[peer], {
+    offer: { type: "offer", sdp: "stale" },
+    answer: { type: "answer", sdp: "stale" },
+  });
+  const result = await ctx.call("room/state", { roomId }, { token });
+  assert.equal(result.body.authority.settledRelays[peer], "");
+});
+
+test("a rejected campaign or an occupied setup never closes the original lobby", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const saved = await ctx.create(token);
+  const roomId = saved.lobby.lobbyId;
+  const stored = ctx.documents.get(roomId);
+  stored.locked = true;
+  stored.head = { epoch: stored.epoch, matchId: "saved", savedAt: 10000 };
+  await ctx.call("room/leave", { roomId }, { token });
+  const lobby = await ctx.create(token);
+  const replaceLobby = lobby.lobby.lobbyId;
+  const load = (rules) =>
+    ctx.call("room/reconnect", { roomId, rules, replaceLobby }, { token });
+  assert.equal(
+    (await load("coop-2-" + "b".repeat(64))).body.error,
+    "incompatible",
+  );
+  const guest = await ctx.login("guest");
+  await ctx.joinPlayer(lobby, guest);
+  assert.equal((await load(RULES)).body.error, "lobby_occupied");
+  assert.equal(
+    (await ctx.call("room/state", { roomId: replaceLobby }, { token })).body
+      .authority.hostLeaseOpen,
+    true,
+  );
+  await ctx.call("room/leave", { roomId: replaceLobby }, { token: guest });
+  assert.equal((await load(RULES)).status, 200);
+  assert.equal(
+    (await ctx.call("room/state", { roomId: replaceLobby }, { token })).status,
+    404,
+  );
+});
+
+async function pendingSwitch(ctx) {
+  const token = await ctx.login("host");
+  const guest = await ctx.login("guest");
+  const saved = await ctx.create(token);
+  const roomId = saved.lobby.lobbyId;
+  const joined = await ctx.joinPlayer(saved, guest);
+  const ids = joined.lobby.members.map(({ id }) => id);
+  assert.equal(
+    (await ctx.call("room/lock", { roomId, ids, requiredIds: ids }, { token }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await ctx.call("save/publish", { roomId }, { token })).status,
+    200,
+  );
+  await ctx.call("room/leave", { roomId }, { token });
+  const lobby = await ctx.create(token);
+  const replaceLobby = lobby.lobby.lobbyId;
+  return {
+    token,
+    guest,
+    roomId,
+    lobby,
+    replaceLobby,
+    reconnect: () =>
+      ctx.call(
+        "room/reconnect",
+        { roomId, rules: RULES, replaceLobby },
+        { token },
+      ),
+  };
+}
+
+test("leaving the setup during acquisition frees the host for immediate creation", async () => {
+  let leave;
+  const ctx = setup({
+    beforeAcquire: async () => {
+      leave = await ctx.call("room/leave", { roomId: replaceLobby }, { token });
+    },
+  });
+  const { token, roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+  const saved = structuredClone(ctx.documents.get(roomId));
+  const rejected = await reconnect();
+  assert.equal(leave.status, 200);
+  assert.equal(rejected.body.error, "room_unavailable");
+  assert.deepEqual(ctx.documents.get(roomId), saved);
+  await ctx.create(token);
+});
+
+for (const phase of ["beforeAcquire", "afterAcquire"]) {
+  test(
+    "ambiguous paired commit holds capacity without retry: " + phase,
+    async () => {
+      let attempts = 0;
+      const ctx = setup({
+        [phase]: () => {
+          attempts++;
+          throw new Error("lost connection");
+        },
+      });
+      const {
+        token,
+        guest,
+        roomId,
+        lobby: invitation,
+        replaceLobby,
+        reconnect,
+      } = await pendingSwitch(ctx);
+      const campaign = ctx.documents.get(roomId);
+      const lobby = ctx.documents.get(replaceLobby);
+      const rejected = await reconnect();
+      assert.equal(rejected.status, 503);
+      assert.equal(rejected.body.error, "unavailable");
+      assert.equal(attempts, 1);
+      assert.deepEqual(
+        Object.keys(ctx.limits.get("coopLimits/active-rooms").rooms),
+        [roomId],
+      );
+      assert.equal(
+        ctx.documents.get(roomId) !== campaign,
+        phase === "afterAcquire",
+      );
+      assert.equal(
+        ctx.documents.get(replaceLobby) !== lobby,
+        phase === "afterAcquire",
+      );
+
+      ctx.advance(5000);
+      const heartbeat = () =>
+        ctx.call("room/state", { roomId: replaceLobby }, { token });
+      const polled = await heartbeat();
+      if (phase === "beforeAcquire") {
+        assert.equal(
+          polled.status,
+          200,
+          "setup heartbeat renews after a lost switch",
+        );
+        assert.equal(polled.body.authority.leaseRemainingMs, 12000);
+        assert.equal(polled.body.lobby.inviteCode, invitation.lobby.inviteCode);
+        ctx.advance(7100);
+        await ctx.joinPlayer(invitation, guest);
+      } else {
+        assert.equal(polled.status, 404);
+        assert.deepEqual(
+          Object.keys(ctx.limits.get("coopLimits/active-rooms").rooms),
+          [roomId],
+        );
+      }
+    },
+  );
+}
+
+for (const expired of [false, true]) {
+  test(
+    "a saved guest withdrawing during acquisition " +
+      (expired
+        ? "frees the host when the setup lease expires"
+        : "leaves the setup lobby renewable"),
+    async () => {
+      let withdrawal;
+      const ctx = setup({
+        beforeAcquire: async () => {
+          withdrawal = await ctx.call(
+            "room/withdraw",
+            { roomId },
+            { token: guest },
+          );
+          if (expired) ctx.advance(12000);
+        },
+      });
+      const { token, guest, roomId, lobby, replaceLobby, reconnect } =
+        await pendingSwitch(ctx);
+      const rejected = await reconnect();
+      assert.equal(withdrawal.status, 200);
+      assert.equal(rejected.body.error, "roster_unavailable");
+      if (expired) {
+        await ctx.create(token);
+        return;
+      }
+      ctx.advance(5000);
+      const poll = await ctx.call(
+        "room/state",
+        { roomId: replaceLobby },
+        { token },
+      );
+      assert.equal(poll.status, 200);
+      assert.equal(poll.body.authority.leaseRemainingMs, 12000);
+      assert.equal(poll.body.lobby.inviteCode, lobby.lobby.inviteCode);
+      await ctx.joinPlayer(lobby, guest);
+    },
+  );
+}
+
+test("retrying a campaign switch whose reply was lost still opens the campaign", async () => {
+  const ctx = setup();
+  const { token, roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+  assert.equal((await reconnect()).status, 200);
+  // The client never saw that reply, so it asks to replace the same lobby again.
+  const retry = await reconnect();
+  assert.equal(retry.body.error, undefined);
+  assert.equal(retry.body.lobby.lobbyId, roomId);
+  assert.equal(
+    (await ctx.call("room/state", { roomId: replaceLobby }, { token })).status,
+    404,
+  );
+});
+
+test("a failed slot release does not report a saved change as failed", async () => {
+  let failing = false;
+  const ctx = setup({
+    beforeRelease: () => {
+      if (failing) throw new Error("contention");
+    },
+  });
+  const { token, roomId, replaceLobby, reconnect } = await pendingSwitch(ctx);
+  failing = true;
+  assert.equal((await reconnect()).status, 200);
+  assert.equal(
+    (await ctx.call("room/leave", { roomId }, { token })).status,
+    200,
+  );
+  assert.equal(ctx.documents.get(replaceLobby).expiresAt <= 10_000, true);
+});
+
+test("room polls keep a missing required player unsettled so signaling stays fast", async () => {
+  const ctx = setup();
+  const token = await ctx.login("host");
+  const room = await ctx.create(token);
+  const guest = await ctx.login("guest");
+  const joined = await ctx.joinPlayer(room, guest);
+  const roomId = room.lobby.lobbyId;
+  const peer = joined.lobby.selfId;
+  const ids = joined.lobby.members.map(({ id }) => id);
+  await ctx.call("room/lock", { roomId, ids, requiredIds: ids }, { token });
+  await ctx.call("room/leave", { roomId }, { token: guest });
+  const relays = async () =>
+    (await ctx.call("room/state", { roomId }, { token })).body.authority
+      .settledRelays;
+  assert.deepEqual(await relays(), { [peer]: "" });
+  await ctx.call("room/withdraw", { roomId }, { token: guest });
+  assert.deepEqual(await relays(), {});
+});
+
+test("usage counts health checks and both checks around a bulk read", async () => {
+  const batches = [];
+  const ctx = setup({ usage: (batch) => batches.push(batch) });
+  ctx.advance(60000);
+  assert.equal((await ctx.call("healthz", {}, { method: "GET" })).status, 200);
+  const token = await ctx.login("host");
+  const roomId = (await ctx.create(token)).lobby.lobbyId;
+  ctx.advance(60000);
+  await ctx.call("healthz", {}, { method: "GET" });
+  ctx.advance(60000);
+  assert.equal(
+    (await ctx.call("save/read", { roomId }, { token })).status,
+    200,
+  );
+  // A bulk read also checks the account twice, two quotas, the room and one member.
+  assert.deepEqual([batches[0].reads, batches.at(-1).reads], [1, 8]);
 });

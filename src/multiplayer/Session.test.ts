@@ -3138,3 +3138,14 @@ test("guest logo preference changes only after confirmation even without a mount
     expect(readLogoPreference()).toBe(error ? previous : (logo ?? undefined));
   }
 });
+
+test("a rejected online save never sends a separate leave for the current lobby", async () => {
+  const f = fixture(true, false, { onlineCampaigns: true });
+  await f.session.initialize();
+  f.failReconnect();
+  await expect(
+    f.session.prepareResume(campaign.id, campaign.name),
+  ).rejects.toThrow();
+  expect(f.requests.filter(({ kind }) => kind === "leave")).toHaveLength(0);
+  f.session.dispose();
+});

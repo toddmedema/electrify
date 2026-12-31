@@ -59,7 +59,8 @@ const CouchRoot =
 
 /** Session lifetime follows the app; entering the normal game can unmount the main menu. */
 export default function MultiplayerRoot() {
-  const desktop = getDesktop();
+  const desktop =
+    process.env.REACT_APP_DESKTOP === "true" ? getDesktop() : undefined;
   const canPlayLocally =
     desktop?.steamEdition === true && !!desktop.couchRequest;
   const [initialInvite] = useState(() =>

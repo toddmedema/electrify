@@ -2,6 +2,7 @@ const { createHmac } = require("node:crypto");
 const { isIP } = require("node:net");
 const { CrossplayError, requireValue } = require("./crossplay-errors.cjs");
 const { createIdentity, keys } = require("./crossplay-identity.cjs");
+const { createUsage } = require("./coop-usage.cjs");
 const { createRooms } = require("./crossplay-rooms.cjs");
 
 const OPERATIONS = /^[a-z]+\/[a-z]+(?:-[a-z]+)*$/;
@@ -41,9 +42,13 @@ function createCrossplay({
   isStopped = async () => false,
   healthy = async () => true,
   audit = () => undefined,
+  usage,
+  permitted,
   clock = Date.now,
 }) {
   requireValue(quotaKey?.length >= 24, 503, "unavailable");
+  const meter = usage && createUsage(store, usage, clock);
+  if (meter) store = meter.store;
   const identity = createIdentity({
     store,
     verifyFirebase,
@@ -53,6 +58,8 @@ function createCrossplay({
   const rooms = createRooms({
     store,
     inviteKey: quotaKey,
+    renewed: meter?.renewed,
+    permitted,
     extensions,
   });
 
@@ -97,12 +104,19 @@ function createCrossplay({
       });
   }
 
+  function stopped() {
+    meter?.runtimeRead();
+    return isStopped();
+  }
+
   async function handle(request, response) {
     response.set("Cache-Control", "no-store");
     response.set("Referrer-Policy", "no-referrer");
     response.set("X-Content-Type-Options", "nosniff");
     const operation = operationName(request.path);
     const origin = request.get("origin");
+    meter?.begin(operation);
+    let failed;
     try {
       if (origin) {
         requireValue(origins.includes(origin), 403, "forbidden");
@@ -121,7 +135,7 @@ function createCrossplay({
       }
       if (request.method === "GET" && operation === "healthz") {
         requireValue(
-          !(await isStopped()) && (await healthy()),
+          !(await stopped()) && (await healthy()),
           503,
           "unavailable",
         );
@@ -150,7 +164,7 @@ function createCrossplay({
         413,
         "payload_too_large",
       );
-      requireValue(!(await isStopped()), 503, "unavailable");
+      requireValue(!(await stopped()), 503, "unavailable");
       const exchange =
         operation === "auth/google" ||
         operation === "auth/firebase" ||
@@ -197,7 +211,7 @@ function createCrossplay({
               : await rooms.handle(operation, actor, requestBody, limit);
           if (bulk && operation !== "save/publish") {
             requireValue(
-              !response.destroyed && !(await isStopped()),
+              !response.destroyed && !(await stopped()),
               503,
               "unavailable",
             );
@@ -210,6 +224,7 @@ function createCrossplay({
     } catch (error) {
       const expected = error instanceof CrossplayError;
       const status = expected ? error.status : 503;
+      failed = status;
       if (status >= 500 || status === 429 || AUDIT.has(operation))
         audit({
           operation: AUDIT.has(operation) ? operation : "request",
@@ -218,6 +233,8 @@ function createCrossplay({
       response
         .status(status)
         .json({ error: expected ? error.code : "unavailable" });
+    } finally {
+      meter?.end(failed);
     }
   }
 

@@ -1,11 +1,9 @@
 const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { CrossplayError } = require("./crossplay-errors.cjs");
+const { roomCapacity } = require("./coop-limits.cjs");
 
 const COLLECTION = "coopRooms";
 const WRITER_UID = "electrify-coop-authority-v2";
-// Four players use six grants per generation. Allow space for routine renewal
-// of both admitted rooms during the ten-minute grant drain and for a few retries.
-const MAX_LIVE_ROOMS = 2;
 
 function toMillis(value) {
   return value?.toMillis?.() ?? value ?? 0;
@@ -86,7 +84,13 @@ function createWriter({ auth, apiKey, fetchImpl = fetch, clock = Date.now }) {
   };
 }
 
-function createStore({ db, projectId, writerToken, fetchImpl = fetch }) {
+function createStore({
+  db,
+  projectId,
+  writerToken,
+  fetchImpl = fetch,
+  relayRestricted = false,
+}) {
   const accountRef = (id) => db.collection("coopAccounts").doc(id);
   const rooms = db.collection(COLLECTION);
   const usedTickets = db.collection("coopUsedSteamTickets");
@@ -100,6 +104,46 @@ function createStore({ db, projectId, writerToken, fetchImpl = fetch }) {
     room: snapshot.exists ? snapshot.data().room : null,
     now: toMillis(snapshot.readTime),
   });
+  const database = `projects/${projectId}/databases/(default)`;
+  function roomWrite(snapshot, room, actor, guard) {
+    const record = {
+      room,
+      roomExpiry: Timestamp.fromMillis(room.expiresAt),
+      leaseExpiry: Timestamp.fromMillis(room.leaseUntil),
+      inviteHashes: room.invite
+        ? [room.invite.codeHash, room.invite.linkHash]
+        : [],
+      accounts: room.members.map(({ account }) => account),
+      savedAt: room.head?.savedAt ?? 0,
+      savedAccounts: room.head
+        ? room.members
+            .filter(({ withdrawn }) => !withdrawn)
+            .map(({ account }) => account)
+        : [],
+      bindings: Object.fromEntries(
+        room.members.map(({ id, account, binding, active, seenAt }) => [
+          id,
+          { account, binding, active, seenAt: Timestamp.fromMillis(seenAt) },
+        ]),
+      ),
+      writeGuard: {
+        ...guard,
+        account: actor.account,
+        binding: actor.binding,
+        tokenHash: actor.tokenHash,
+        deadline: Timestamp.fromMillis(guard.deadline),
+      },
+    };
+    return {
+      update: {
+        name: `${database}/documents/${COLLECTION}/${room.id}`,
+        fields: firestoreFields(record),
+      },
+      currentDocument: snapshot?.exists
+        ? { updateTime: version(snapshot) }
+        : { exists: false },
+    };
+  }
   return {
     async consume(quotas) {
       const refs = quotas.map(({ id }) => db.collection("coopLimits").doc(id));
@@ -181,20 +225,7 @@ function createStore({ db, projectId, writerToken, fetchImpl = fetch }) {
       if (!ids.length) return [];
       return (await db.getAll(...ids.map(accountRef))).map(accountData);
     },
-    async reserveRoom(id, expiresAt, now) {
-      const ref = db.collection("coopLimits").doc("active-rooms");
-      return db.runTransaction(async (tx) => {
-        const previous = (await tx.get(ref)).data()?.rooms ?? {};
-        const next = Object.fromEntries(
-          Object.entries(previous).filter(([, until]) => until > now),
-        );
-        if (!(id in next) && Object.keys(next).length >= MAX_LIVE_ROOMS)
-          return false;
-        next[id] = Math.max(next[id] ?? 0, expiresAt);
-        tx.set(ref, { rooms: next });
-        return true;
-      });
-    },
+    ...roomCapacity(db, relayRestricted),
     async getRoom(id) {
       return roomData(await rooms.doc(id).get());
     },
@@ -239,36 +270,7 @@ function createStore({ db, projectId, writerToken, fetchImpl = fetch }) {
         .get();
       return result.docs.map(roomData);
     },
-    async writeRoom(snapshot, room, actor, guard) {
-      const record = {
-        room,
-        roomExpiry: Timestamp.fromMillis(room.expiresAt),
-        leaseExpiry: Timestamp.fromMillis(room.leaseUntil),
-        inviteHashes: room.invite
-          ? [room.invite.codeHash, room.invite.linkHash]
-          : [],
-        accounts: room.members.map(({ account }) => account),
-        savedAt: room.head?.savedAt ?? 0,
-        savedAccounts: room.head
-          ? room.members
-              .filter(({ withdrawn }) => !withdrawn)
-              .map(({ account }) => account)
-          : [],
-        bindings: Object.fromEntries(
-          room.members.map(({ id, account, binding, active, seenAt }) => [
-            id,
-            { account, binding, active, seenAt: Timestamp.fromMillis(seenAt) },
-          ]),
-        ),
-        writeGuard: {
-          ...guard,
-          account: actor.account,
-          binding: actor.binding,
-          tokenHash: actor.tokenHash,
-          deadline: Timestamp.fromMillis(guard.deadline),
-        },
-      };
-      const database = `projects/${projectId}/databases/(default)`;
+    async writeRoom(snapshot, room, actor, guard, setup) {
       const response = await fetchImpl(
         `https://firestore.googleapis.com/v1/${database}/documents:commit`,
         {
@@ -279,15 +281,10 @@ function createStore({ db, projectId, writerToken, fetchImpl = fetch }) {
           },
           body: JSON.stringify({
             writes: [
-              {
-                update: {
-                  name: `${database}/documents/${COLLECTION}/${room.id}`,
-                  fields: firestoreFields(record),
-                },
-                currentDocument: snapshot?.exists
-                  ? { updateTime: version(snapshot) }
-                  : { exists: false },
-              },
+              roomWrite(snapshot, room, actor, guard),
+              ...(setup
+                ? [roomWrite(setup.snapshot, setup.room, actor, setup.guard)]
+                : []),
             ],
           }),
           signal: AbortSignal.timeout(5000),

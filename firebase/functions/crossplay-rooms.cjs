@@ -1,4 +1,5 @@
 const { createHmac, randomUUID } = require("node:crypto");
+const { activeSignalPair } = require("./coop-signaling.cjs");
 const { CrossplayError, requireValue } = require("./crossplay-errors.cjs");
 const { hash, keys, randomSecret, text } = require("./crossplay-identity.cjs");
 
@@ -76,6 +77,32 @@ function acceptPresenceSeq(member, seq) {
   return true;
 }
 
+// Only a completed, current pair can suppress a signal read. Never disclose
+// other guests' connections, credentials or descriptions in a room response.
+function settledRelays(room, self, now, permitted) {
+  const relays = {};
+  for (const peer of room.members) {
+    // A missing required player stays unsettled, so signaling keeps looking.
+    if (
+      peer.withdrawn ||
+      (!peer.active && !room.requiredIds.includes(peer.id)) ||
+      peer.id === self.id ||
+      (self.id !== room.hostId && peer.id !== room.hostId)
+    )
+      continue;
+    const pair = room.signals?.[self.id === room.hostId ? peer.id : self.id];
+    relays[peer.id] =
+      pair?.offer &&
+      pair.answer &&
+      !pair.successor &&
+      permitted(pair) &&
+      activeSignalPair(room, self.id, peer.id, pair.generation, now)
+        ? pair.generation
+        : "";
+  }
+  return relays;
+}
+
 function forgetPair(room, seatId) {
   if (room.hostId === seatId) room.signals = {};
   else if (room.signals) delete room.signals[seatId];
@@ -85,7 +112,13 @@ function invalidInvite(condition) {
   requireValue(condition, 404, "invalid_invite");
 }
 
-function createRooms({ store, inviteKey, extensions = {} }) {
+function createRooms({
+  store,
+  inviteKey,
+  extensions = {},
+  renewed,
+  permitted = () => true,
+}) {
   async function loadRoom(id) {
     const result = await store.getRoom(id);
     if (!result.room || result.room.expiresAt <= result.now) return null;
@@ -113,9 +146,18 @@ function createRooms({ store, inviteKey, extensions = {} }) {
     );
   }
 
-  async function reserve(id, now) {
+  async function reserve(id, now, account, epoch, previousEpoch, setup) {
     requireValue(
-      await store.reserveRoom(id, now + LEASE_MS + GUARD_MS, now),
+      await store.reserveRoom(id, now + LEASE_MS + GUARD_MS, now, {
+        account,
+        epoch,
+        previousEpoch,
+        replacing: setup?.room,
+        transferDeadline: now + GUARD_MS,
+        onTransfer: (previous) => {
+          setup.restore = previous;
+        },
+      }),
       429,
       "room_capacity",
     );
@@ -173,9 +215,14 @@ function createRooms({ store, inviteKey, extensions = {} }) {
       return secret;
   }
 
-  async function edit(id, actor, initialGuard, mutate) {
+  // Callers have already committed or rolled back the room. A slot left
+  // reserved lapses with its lease, so it must not change their result.
+  const release = (...args) =>
+    store.releaseRoom(...args).catch(() => undefined);
+
+  async function edit(id, actor, initialGuard, mutate, initial) {
     for (let attempt = 0; attempt < 4; attempt++) {
-      const loaded = await loadRoom(id);
+      const loaded = attempt === 0 && initial ? initial : await loadRoom(id);
       requireValue(loaded, 404, "room_unavailable");
       const { room, now, snapshot } = loaded;
       const projected = await project(room, now);
@@ -214,9 +261,19 @@ function createRooms({ store, inviteKey, extensions = {} }) {
         deadline: Math.min(now + GUARD_MS, result.deadline ?? Infinity),
         ...(guard.inviteHash && { inviteHash: guard.inviteHash }),
       };
-      if (await store.writeRoom(snapshot, result.room, actor, writeGuard)) {
+      const setup = result.setup;
+      if (
+        await store.writeRoom(snapshot, result.room, actor, writeGuard, setup)
+      ) {
+        if (setup && writeGuard.type !== "acquire")
+          await release(setup.room.id, setup.room.epoch);
+        if (result.release) await release(id, room.epoch);
         return result.value;
       }
+      // A false result means neither room changed. Don't undo a reservation
+      // on a transport error: the commit may already have succeeded.
+      if (setup && writeGuard.type === "acquire")
+        await release(id, result.room.epoch, setup.restore);
     }
     throw new CrossplayError(409, "authority_changed");
   }
@@ -225,7 +282,10 @@ function createRooms({ store, inviteKey, extensions = {} }) {
     const loaded = await loadRoom(id);
     requireValue(loaded, 404, "room_unavailable");
     const { now } = loaded;
-    const room = await project(loaded.room, now);
+    return roomReply(id, actor, await project(loaded.room, now), now);
+  }
+
+  function roomReply(id, actor, room, now) {
     const self = accountSeat(room, actor.account);
     invalidInvite(self);
     requireValue(self.binding === actor.binding, 409, "seat_reclaim_required");
@@ -267,6 +327,11 @@ function createRooms({ store, inviteKey, extensions = {} }) {
         presence: self.presence,
         hostBinding: host?.binding,
         hostLeaseOpen,
+        ...(self.active &&
+          hostLeaseOpen &&
+          room.locked && {
+            settledRelays: settledRelays(room, self, now, permitted),
+          }),
         leaseRemainingMs:
           self.active && hostLeaseOpen ? room.leaseUntil - now : 0,
         head: room.head,
@@ -288,13 +353,14 @@ function createRooms({ store, inviteKey, extensions = {} }) {
     const id = randomUUID();
     const seat = randomUUID();
     const { now } = await store.getRoom(id);
-    await reserve(id, now);
+    const epoch = randomUUID();
+    await reserve(id, now, actor.account, epoch);
     const invite = await rollInvite(id, now);
     const room = {
       id,
       rules: body.rules,
       hostId: seat,
-      epoch: randomUUID(),
+      epoch,
       leaseUntil: now + LEASE_MS,
       expiresAt: now + LOBBY_MS,
       invite,
@@ -395,7 +461,7 @@ function createRooms({ store, inviteKey, extensions = {} }) {
             )
               return {};
             room.leaseUntil = now;
-            return { room };
+            return { room, release: true };
           });
         return response(id, actor);
       }
@@ -404,45 +470,65 @@ function createRooms({ store, inviteKey, extensions = {} }) {
         loaded.now - self.seenAt >= HEARTBEAT_MS &&
         loaded.room.leaseUntil > loaded.now
       ) {
-        let replaceInvite = false;
+        let renewal;
         try {
-          replaceInvite =
-            (await edit(
-              id,
-              actor,
-              renew ? "host" : "active",
-              async (room, seat, now) => {
-                if (
-                  now - seat.seenAt < HEARTBEAT_MS ||
-                  seat.away ||
-                  idleExpired(room, now)
-                )
-                  return {};
-                let roll = false;
-                if (renew) {
-                  await reserve(id, now);
-                  room.leaseUntil = now + LEASE_MS;
-                  if (!room.locked) {
-                    room.expiresAt = now + LOBBY_MS;
-                    roll = inviteExpired(room, now);
-                  }
+          renewal = await edit(
+            id,
+            actor,
+            renew ? "host" : "active",
+            async (room, seat, now, projected) => {
+              if (
+                now - seat.seenAt < HEARTBEAT_MS ||
+                seat.away ||
+                idleExpired(room, now)
+              )
+                return {};
+              let roll = false;
+              if (renew) {
+                await reserve(id, now, actor.account, room.epoch, room.epoch);
+                room.leaseUntil = now + LEASE_MS;
+                if (!room.locked) {
+                  room.expiresAt = now + LOBBY_MS;
+                  roll = inviteExpired(room, now);
                 }
-                const present = room.members.find(({ id }) => id === seat.id);
-                if (activity) {
-                  present.background = activity.background;
-                  present.lastInputAt = Math.max(
-                    present.lastInputAt ?? present.seenAt,
-                    now - activity.idleMs,
-                  );
-                }
-                present.seenAt = now;
-                return { room, value: roll };
-              },
-            )) === true;
+              }
+              const present = room.members.find(({ id }) => id === seat.id);
+              if (activity) {
+                present.background = activity.background;
+                present.lastInputAt = Math.max(
+                  present.lastInputAt ?? present.seenAt,
+                  now - activity.idleMs,
+                );
+              }
+              present.seenAt = now;
+              // Use this projection only after the version-guarded commit
+              // succeeds. On contention edit() retries with a new snapshot.
+              const members = projected.members.map((entry) =>
+                entry.id === present.id ? present : entry,
+              );
+              return {
+                room,
+                value: {
+                  roll,
+                  now,
+                  room: { ...room, members },
+                  renewedMs: renew ? now - seat.seenAt : 0,
+                },
+              };
+            },
+            loaded,
+          );
         } catch (error) {
           if (error.code !== "authority_changed") throw error;
         }
-        if (replaceInvite) {
+        if (renewal?.renewedMs > 0)
+          renewed?.(
+            renewal.renewedMs,
+            renewal.room.members.filter((member) => member.active).length,
+          );
+        if (renewal && !renewal.roll)
+          return roomReply(id, actor, renewal.room, renewal.now);
+        if (renewal?.roll) {
           // The lease is already committed. A failed code reservation must not
           // roll that write back or fail the host's presence update.
           await edit(id, actor, "host", async (room, _seat, now) => {
@@ -457,14 +543,32 @@ function createRooms({ store, inviteKey, extensions = {} }) {
               throw error;
           });
         }
+        return response(id, actor);
       }
     }
-    return response(id, actor);
+    return roomReply(
+      id,
+      actor,
+      await project(loaded.room, loaded.now),
+      loaded.now,
+    );
   }
 
   async function reconnect(id, actor, body) {
+    const nextEpoch = randomUUID();
     const automatic = body?.presence !== undefined;
-    keys(body, "roomId", "rules", ...(automatic ? ["presence"] : []));
+    const replaceLobby = body?.replaceLobby;
+    keys(
+      body,
+      "roomId",
+      "rules",
+      ...(automatic
+        ? ["presence"]
+        : replaceLobby !== undefined
+          ? ["replaceLobby"]
+          : []),
+    );
+    if (replaceLobby !== undefined) requireValue(roomId(replaceLobby) !== id);
     if (automatic) requireValue(ROOM_ID.test(body.presence));
     requireValue(typeof body.rules === "string" && RULES_ID.test(body.rules));
     await edit(id, actor, "member", async (room, self, now) => {
@@ -493,11 +597,52 @@ function createRooms({ store, inviteKey, extensions = {} }) {
       ) {
         throw new CrossplayError(409, "host_lease_held");
       }
+      // Revalidate both versions on every retry. No setup is closed until
+      // the destination and setup writes commit together.
+      const acquire = room.leaseUntil <= now && room.hostId === self.id;
+      let setup;
+      if (replaceLobby) {
+        requireValue(room.head, 409, "room_unavailable");
+        const loaded = await loadRoom(replaceLobby);
+        // A retry after a lost reply finds the campaign open and the lobby
+        // closed. If the campaign still needs acquiring, the player left.
+        requireValue(loaded || !acquire, 404, "room_unavailable");
+        if (loaded) {
+          const lobby = loaded.room;
+          const owner = accountSeat(lobby, actor.account);
+          requireValue(owner, 403, "forbidden");
+          requireValue(
+            owner.binding === actor.binding && lobby.hostId === owner.id,
+            409,
+            "authority_changed",
+          );
+          requireValue(
+            !lobby.locked && !lobby.head && lobby.members.length === 1,
+            409,
+            "lobby_occupied",
+          );
+          setup = {
+            snapshot: loaded.snapshot,
+            room: {
+              ...lobby,
+              leaseUntil: Math.min(lobby.leaseUntil, loaded.now),
+              expiresAt: loaded.now,
+              members: [{ ...owner, active: false }],
+            },
+            guard: {
+              type: "bound",
+              seatId: owner.id,
+              peerId: "",
+              deadline: loaded.now + GUARD_MS,
+            },
+          };
+        }
+      }
       let guard = "member";
-      if (room.leaseUntil <= now && room.hostId === self.id) {
-        await reserve(id, now);
+      if (acquire) {
+        await reserve(id, now, actor.account, nextEpoch, room.epoch, setup);
         room.leaseUntil = now + LEASE_MS;
-        room.epoch = randomUUID();
+        room.epoch = nextEpoch;
         room.restoreHead = room.head;
         if (room.head?.activeSeatIds)
           room.requiredIds = Array.from(
@@ -520,7 +665,7 @@ function createRooms({ store, inviteKey, extensions = {} }) {
       member.lastInputAt = now;
       member.seenAt = now;
       member.active = true;
-      return { room, guard };
+      return { room, guard, setup };
     });
     return response(id, actor);
   }
@@ -674,7 +819,7 @@ function createRooms({ store, inviteKey, extensions = {} }) {
             room.leaseUntil > now &&
             !idleExpired(room, now)
           ) {
-            await reserve(id, now);
+            await reserve(id, now, actor.account, room.epoch, room.epoch);
             room.leaseUntil = now + LEASE_MS;
             if (!room.locked)
               room.expiresAt = Math.max(room.expiresAt, now + LOBBY_MS);
@@ -743,8 +888,10 @@ function createRooms({ store, inviteKey, extensions = {} }) {
               if (withdraw) member.withdrawn = true;
             }
             if (room.hostId === member.id && operation !== "room/suspend") {
-              room.leaseUntil = now;
+              // Preserve an expired deadline so this lifecycle write cannot extend the lease.
+              room.leaseUntil = Math.min(room.leaseUntil, now);
               if (!room.locked) room.expiresAt = now;
+              return { room, release: true };
             }
             return { room };
           },

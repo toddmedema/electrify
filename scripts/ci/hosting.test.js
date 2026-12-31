@@ -375,7 +375,7 @@ process.stdout.write(JSON.stringify(result));
   fs.writeFileSync(
     path.join(bin, "npx"),
     `#!/usr/bin/env node
-require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: ['firebase', 'deploy'], files: {} }) + '\\n');
+require('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: ['firebase', 'deploy'], files: {config:require('node:fs').readFileSync('firebase/functions/.env.electrify-game','utf8')} }) + '\\n');
 `,
     { mode: 0o755 },
   );
@@ -470,6 +470,9 @@ test("production workflow rejects unusable cross-play configuration before Fireb
     ["STEAM_APP_ID", "2147483648"],
     ["COOP_CHECKPOINT_BUCKET", "invalid/bucket"],
     ["COOP_CHECKPOINT_BUCKET", ""],
+    ["COOP_TURN_RELAY_CIDRS", "10.0.0.0/24"],
+    ["COOP_TURN_RELAY_CIDRS", "8.8.8.8/32\n9.9.9.9/32"],
+    ["COOP_TURN_RELAY_CIDRS", "2606:4700::/8"],
   ]) {
     const result = fixture.runShell(
       `export ${variable}="${value}"\n${firebase}`,
@@ -505,6 +508,32 @@ test("production workflow deploys the Firebase web service without a Steam App I
   assert.equal(
     fixture.calls.filter(({ args }) => args[0] === "firebase").length,
     1,
+  );
+});
+
+test("production workflow passes configured relay ranges to the functions environment", (t) => {
+  const ranges = "8.8.8.0/24,2606:4700:4700::/48";
+  const fixture = fakeDeployment(t, distribution(), undefined, "", {
+    args: ["--preflight"],
+    env: {
+      STEAM_APP_ID: "",
+      COOP_CHECKPOINT_BUCKET: "test-electrify-checkpoints",
+      COOP_TURN_RELAY_CIDRS: ranges,
+    },
+  });
+  const { jobs } = parse(
+    fs.readFileSync(".github/workflows/deploy-prod.yml", "utf8"),
+  );
+  const deploy = jobs.deploy.steps.find(({ run }) =>
+    run?.includes("firebase-tools@15 deploy"),
+  );
+  const result = fixture.runShell(resolveDeploymentScripts(deploy.run));
+  assert.equal(result.status, 0, result.stderr);
+  const firebase = fixture.calls.find(({ args }) => args[0] === "firebase");
+  assert.ok(
+    firebase.files.config
+      .split("\n")
+      .includes("COOP_TURN_RELAY_CIDRS=" + ranges),
   );
 });
 

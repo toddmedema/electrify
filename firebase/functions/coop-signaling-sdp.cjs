@@ -59,8 +59,43 @@ function isPublicRelayAddress(address) {
   return false;
 }
 
+// BlockList.addSubnet silently masks host bits. Reject a mistyped range
+// instead of expanding an individual address into a wider network.
+function networkAddress(address, version, bits) {
+  if (version === 4)
+    return (
+      address.split(".").reduce((n, byte) => n * 256 + Number(byte), 0) %
+        2 ** (32 - bits) ===
+      0
+    );
+  // URL normalizes IPv4 suffixes and compressed IPv6 spellings.
+  const [start, end] = new URL("http://[" + address + "]").hostname
+    .slice(1, -1)
+    .split("::");
+  const left = start ? start.split(":") : [];
+  const right = end ? end.split(":") : [];
+  const words = [
+    ...left,
+    ...Array(8 - left.length - right.length).fill("0"),
+    ...right,
+  ];
+  return words.every(
+    (word, i) =>
+      parseInt(word, 16) %
+        2 ** Math.min(16, Math.max(0, 16 * (i + 1) - bits)) ===
+      0,
+  );
+}
+
 function createRelayPolicy(config) {
-  if (typeof config !== "string" || !config.trim()) return null;
+  // The same one-line value is written into the functions environment by deployment.
+  if (
+    typeof config !== "string" ||
+    !config.trim() ||
+    config.length > 4096 ||
+    /[^a-f0-9 .:,/]/i.test(config)
+  )
+    return null;
   const ips = new BlockList();
   for (const range of config.trim().split(/[\s,]+/)) {
     const [address, mask, extra] = range.split("/");
@@ -69,12 +104,13 @@ function createRelayPolicy(config) {
     const prefix =
       version === 4
         ? bits >= 16 && bits <= 32
-        : version === 6 && bits >= 8 && bits <= 128;
+        : version === 6 && bits >= 32 && bits <= 128;
     if (
       extra !== undefined ||
       !isPublicRelayAddress(address) ||
-      !Number.isInteger(bits) ||
-      !prefix
+      !/^[1-9]\d{0,2}$/.test(mask) ||
+      !prefix ||
+      !networkAddress(address, version, bits)
     ) {
       return null;
     }

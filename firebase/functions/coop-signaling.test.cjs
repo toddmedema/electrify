@@ -7,9 +7,10 @@ const {
 
 // Model only the Firestore operations used by the service, with the provider and
 // clock injected. Grant identity, issuance, pair validation and cleanup run normally.
-function fixture() {
+function fixture(relayPolicy = null) {
   let now = 1_000;
   const values = new Map();
+  let transactions = 0;
   const doc = (path) => ({
     path,
     get: async () => ({
@@ -29,7 +30,12 @@ function fixture() {
         ([path, value]) => path.startsWith("coopTurnGrants/") && matches(value),
       )
       .map(([path]) => doc(path));
-    return { get: async () => ({ docs: await getAll(...keys) }) };
+    return {
+      get: async () => ({ docs: await getAll(...keys) }),
+      count: () => ({
+        get: async () => ({ data: () => ({ count: keys.length }) }),
+      }),
+    };
   }
   const db = {
     doc,
@@ -42,8 +48,9 @@ function fixture() {
         return query((data) => data[key] === expected);
       },
     }),
-    runTransaction: (apply) =>
-      apply({
+    runTransaction: (apply) => {
+      transactions++;
+      return apply({
         getAll,
         get: (target) => target.get(),
         create: (ref, data) => {
@@ -53,7 +60,8 @@ function fixture() {
         set: (ref, data) =>
           values.set(ref.path, { ...values.get(ref.path), ...data }),
         delete: (ref) => values.delete(ref.path),
-      }),
+      });
+    },
   };
   const room = {
     epoch: "epoch",
@@ -61,6 +69,7 @@ function fixture() {
     members: ["host", "guest-a", "guest-b"].map((id) => ({
       id,
       active: true,
+      account: "account-" + id,
       binding: id,
     })),
     leaseUntil: Number.MAX_SAFE_INTEGER,
@@ -71,6 +80,7 @@ function fixture() {
   const revoked = [];
   const signaling = createTurnSignaling({
     db,
+    relayPolicy,
     keyId: "key",
     keyToken: "test-token",
     loadRoom: async () => room,
@@ -108,6 +118,7 @@ function fixture() {
     },
   });
   const context = {
+    room,
     roomId: "room",
     seatId: "host",
     async updateRoom(apply) {
@@ -132,6 +143,7 @@ function fixture() {
     revoked,
     reap: signaling.reap,
     values,
+    transactions: () => transactions,
     advance: (ms) => {
       now += ms;
     },
@@ -395,6 +407,65 @@ test("a failed staged generation can be reset without disrupting its predecessor
       code: "obsolete-connection",
     });
   }
+});
+
+test("only a restricted relay can issue for 25 rooms, each with three pairs of 20 reservations", async () => {
+  for (const [policy, limit] of [
+    [null, 120],
+    [() => true, 1500],
+  ]) {
+    const f = fixture(policy);
+    await f.read();
+    f.values.set("coopOperations/turn", { count: limit - 1 });
+    await f.issue("guest-a");
+    await assert.rejects(f.issue("guest-b"), { code: "turn-capacity" });
+    assert.equal(f.requests.length, 1);
+  }
+});
+
+test("changing rooms does not reset an account's credential budget", async () => {
+  const f = fixture(() => true);
+  await f.read();
+  for (let i = 0; i < 40; i++) {
+    f.values.set("coopTurnGrants/old-" + i, {
+      issuedTo: "account-host",
+      roomId: "old-" + i,
+    });
+  }
+  await assert.rejects(f.issue("guest-a"), { code: "turn-capacity" });
+  assert.equal(f.requests.length, 0);
+  const guest = { ...f.context, seatId: "guest-a" };
+  await f.issue("host", guest, f.room.signals["guest-a"].generation);
+  assert.equal([...f.values.values()].at(-1).issuedTo, "account-guest-a");
+});
+
+test("a changed relay policy retires stored offers outside the new ranges before distribution or issuance", async () => {
+  const f = fixture((address) => address === "9.9.9.9");
+  await f.read();
+  const pair = f.room.signals["guest-a"];
+  pair.offer = description("offer");
+  await assert.rejects(f.issue("guest-a"), { code: "obsolete-connection" });
+  const result = await f.read({ ...f.context, seatId: "guest-a" });
+  assert.equal(result.pairs[0].offer, undefined);
+  assert.notEqual(result.pairs[0].generation, pair.generation);
+  assert.equal(f.requests.length, 0);
+});
+
+test("a drain wave releases expired reservations in batches without dropping live ones", async () => {
+  const f = fixture(() => true);
+  await f.read();
+  await f.issue("guest-a");
+  for (let i = 0; i < 650; i++) {
+    f.values.set("coopTurnGrants/old-" + i, { removeAfter: 0 });
+  }
+  f.values.set("coopOperations/turn", { count: 651 });
+  await f.reap();
+  assert.equal(f.values.get("coopOperations/turn").count, 1);
+  assert.equal(
+    [...f.values.keys()].filter((k) => k.startsWith("coopTurnGrants/")).length,
+    1,
+  );
+  assert.ok(f.transactions() < 10);
 });
 
 test("an occupied pair budget leaves grants available for a different pair", async () => {
