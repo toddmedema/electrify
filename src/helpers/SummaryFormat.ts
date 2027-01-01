@@ -10,8 +10,6 @@ import {
   formatForecastWattHours,
   formatNumber,
   getWattUnit,
-  formatWattsOfPeak as wattsOfPeak,
-  formatWatts,
   formatWattsInUnit,
 } from "./Format";
 import { roundToSignificantDigits } from "./Math";
@@ -66,6 +64,19 @@ export function getSummaryWattUnit(value: number) {
   return getWattUnit(roundToSignificantDigits(value, 2));
 }
 
+// Compare the quantities players see. The ungrouped decimal returned by
+// formatWattsInUnit can carry across a unit boundary (1000MW and 1GW).
+function wattLabel(
+  value: number,
+  unit = getWattUnit(value),
+  digits: 2 | 3 = 3,
+  decimals = 1,
+) {
+  const text = formatWattsInUnit(value, unit, decimals, digits);
+  const number = text.slice(0, -unit.suffix.length - 1);
+  return { text, number, watts: Number(number) * unit.divisor, unit };
+}
+
 /** All three numbers in a derated row must use the same precision. */
 export function formatLimitedOutput(
   current: number,
@@ -73,26 +84,43 @@ export function formatLimitedOutput(
   limit: number,
 ) {
   const amount = Math.abs(current);
-  const summaryLimit = formatSummaryWatts(limit);
-  const digits =
-    formatSummaryWatts(rated) === summaryLimit ||
-    (amount !== limit && formatSummaryWatts(amount) === summaryLimit)
-      ? 3
-      : 2;
-  const unitFor = digits === 3 ? getWattUnit : getSummaryWattUnit;
-  const unit = unitFor(rated);
-  const currentUnit = amount === 0 ? unit : unitFor(amount);
-  const output = formatWattsInUnit(amount, currentUnit, 3, digits);
+  const labels = (digits: 2 | 3) => {
+    const unitFor = digits === 3 ? getWattUnit : getSummaryWattUnit;
+    const unit = unitFor(rated);
+    return {
+      output: wattLabel(
+        amount,
+        amount === 0 ? unit : unitFor(amount),
+        digits,
+        3,
+      ),
+      nameplate: wattLabel(rated, unit, digits, 3),
+      available: wattLabel(limit, unit, digits, 3),
+    };
+  };
+  const summary = labels(2);
+  const { output, nameplate, available } =
+    summary.nameplate.watts === summary.available.watts ||
+    (amount !== limit && summary.output.watts === summary.available.watts)
+      ? labels(3)
+      : summary;
+  const derated = limit < rated && available.watts === nameplate.watts;
+  const qualifier =
+    amount !== limit && output.watts === available.watts
+      ? amount < limit
+        ? "<"
+        : ">"
+      : derated && amount < rated && output.watts === nameplate.watts
+        ? "<"
+        : "";
   return {
     output:
-      currentUnit.divisor === unit.divisor
-        ? output.replace(/[^0-9.,]/g, "")
-        : output,
-    nameplate: formatWattsInUnit(rated, unit, 3, digits).replace(
-      /[^0-9.,]/g,
-      "",
-    ),
-    available: formatWattsInUnit(limit, unit, 3, digits),
+      qualifier +
+      (output.unit.divisor === nameplate.unit.divisor
+        ? output.number
+        : output.text),
+    nameplate: nameplate.number,
+    available: (derated ? "<" : "") + available.text,
   };
 }
 
@@ -100,26 +128,26 @@ export function formatLimitedOutput(
  * Even the detailed formatter rounds whole MW, so keep the direction of any remaining gap. */
 export function formatPeakReading(current: number, peak: number) {
   const amount = Math.abs(current);
-  let value = roundToSignificantDigits(amount, 2);
-  let limit = roundToSignificantDigits(peak, 2);
-  let displayed = formatWatts(value);
-  let maximum = formatWatts(limit);
-  if (amount !== peak && displayed === maximum) {
-    value = amount;
-    limit = peak;
-    displayed = formatWatts(value);
-    maximum = formatWatts(limit);
-    if (displayed === maximum) {
+  let value = wattLabel(roundToSignificantDigits(amount, 2));
+  let limit = wattLabel(roundToSignificantDigits(peak, 2));
+  if (amount !== peak && value.watts === limit.watts) {
+    value = wattLabel(amount);
+    limit = wattLabel(peak);
+    if (value.watts === limit.watts) {
       const below = amount < peak;
+      const maximum = formatSummaryWatts(peak);
       return {
         reading: `${below ? "<" : ">"}100% of ${maximum}`,
         spoken: `${below ? "less" : "more"} than 100% of ${maximum}`,
+        qualified: true,
       };
     }
   }
+  const shared = amount === 0 || value.unit.divisor === limit.unit.divisor;
   return {
-    reading: wattsOfPeak(value, limit),
-    spoken: `${displayed} of ${maximum}`,
+    reading: `${shared ? value.number : value.text}/${limit.text}`,
+    spoken: `${value.text} of ${limit.text}`,
+    qualified: false,
   };
 }
 

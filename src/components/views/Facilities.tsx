@@ -66,7 +66,8 @@ import { formatBuildMonths, formatDays } from "../../helpers/Format";
 import {
   formatWattHoursOfPeak,
   formatSummaryWatts,
-  formatWattsOfPeak,
+  formatPeakReading,
+  formatSummaryPercent,
   formatLimitedOutput,
 } from "../../helpers/SummaryFormat";
 import ChartSupplyDemand from "../base/ChartSupplyDemand";
@@ -343,12 +344,13 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
           effectivePeakW * storyOutputMultiplier,
         )
       : null;
+  const power = formatPeakReading(outputW, effectivePeakW);
   const outputReading = limited ? (
     <>
       {limited.output}/<s>{limited.nameplate}</s> {limited.available}
     </>
   ) : (
-    formatWattsOfPeak(outputW, effectivePeakW)
+    power.reading
   );
   const repowerPercent = Math.floor(builtFraction * 100);
   const activityLabel = waitingForGrid
@@ -410,10 +412,14 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   } else {
     reading = outputReading;
     // A reservoir row's percentage would read as how full it is, which its gauge already shows.
-    if (!(fuel === "Hydro" && facility.reservoirCapacityWh))
+    if (
+      Math.abs(outputW) <= effectivePeakW &&
+      (limited || !power.qualified) &&
+      !(fuel === "Hydro" && facility.reservoirCapacityWh)
+    )
       reading = (
         <>
-          {reading} · {Math.round(Math.abs(outputFraction) * 100)}%
+          {reading} · {formatSummaryPercent(Math.abs(outputFraction))}
         </>
       );
     if (fuel === "Hydro" && facility.reservoirCapacityWh) {
@@ -599,8 +605,8 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                             className="storyDerateBadge"
                             color="warning"
                             size="small"
-                            label={`${Math.round(storyOutputMultiplier * 100)}% limit`}
-                            aria-label={`Temporarily limited to ${Math.round(storyOutputMultiplier * 100)}% of current maximum`}
+                            label={`${formatSummaryPercent(storyOutputMultiplier)} limit`}
+                            aria-label={`Temporarily limited to ${formatSummaryPercent(storyOutputMultiplier)} of current maximum`}
                           />
                         </Tooltip>
                       )}
