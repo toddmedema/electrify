@@ -400,7 +400,25 @@ def detail(region, lat, lon, codes, masks, bridges):
                     if not len(compressed.query(faces[e], predicate='intersects')):
                         sizes[canonical(cell, e)] = width_class(widths[hits[0]])
 
-        if len(ports) != 1 or cell in ordinary:
+        if len(ports) != 1:
+            continue
+        # A measured bend can just graze a cell, crossing the same face
+        # twice. Distinguish it from a genuine source beside a junction.
+        inlet = ports[0]
+        x, y = steps[inlet]
+        if masks.get((q+x, r+y), 0).bit_count() >= 3:
+            visits = tree.query(hexagon, predicate="intersects")
+            if len(visits) == 1:
+                clipped = lines[visits[0]].intersection(hexagon)
+                parts = getattr(clipped, "geoms", [clipped])
+                bank = local(faces[inlet])
+                if all(part.geom_type == "LineString"
+                       and all(faces[inlet].distance(Point(part.coords[end])) < 1e-9 for end in (0, -1))
+                       and all(bank.distance(Point(p))*111195 <= 1500 for p in local(part).coords)
+                       for part in parts):
+                    sizes[q, r, 3] = inlet
+                    continue
+        if cell in ordinary:
             continue
         # A river can already cross into a lake or sea. Require the
         # same measured visit through both faces and a unique exit.
@@ -529,7 +547,10 @@ with io.BytesIO() as out:
         out.write(struct.pack("<hbH", x, y, len(data)))
         out.write(data)
 
-    # -182 stores ordered gap routes including the two river ends.
+    # -183 detail codes 0..11 combine canonical edge and width class.
+    # Codes 12..17 identify a shallow return through the indicated face.
+    # -182 stores ordered routes. High nibble 0 joins rivers, 1/2 opens
+    # a sea/lake outlet and 3 trims a verified return on a closed ring.
     # -181 is outside the width-bucket longitude range. Each sparse
     # course record holds the projection center (microdegrees) and
     # the pairs of crossed faces (two set bits per traversal).

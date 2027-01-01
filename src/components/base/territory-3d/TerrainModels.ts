@@ -1304,7 +1304,7 @@ function build(
     );
   switch (terrain) {
     case "river":
-      if (course === "source") {
+      if (course === "source" || course === "return") {
         const edge = Math.log2(mask);
         const bend = variant ? 0.04 : -0.04;
         const scale = portHalfWidth(widths, edge) / RIVER_PORT_HALF_WIDTH;
@@ -1314,13 +1314,22 @@ function build(
           riverAxis(edge),
           [
             [-0.5, 0, 0],
-            [-0.055, bend, 0],
-            [-0.041, bend, 0.059],
-            [0, bend * 0.85, 0.103],
-            [0.085, 0, 0.127],
-            [0.2, -bend, 0.134],
-            [0.31, -bend * 0.7, 0.139],
-            [0.42, 0, RIVER_PORT_HALF_WIDTH],
+            ...(course === "return"
+              ? ([
+                  [0.33, 0, 0],
+                  [0.344, 0, 0.061],
+                  [0.38, 0, 0.111],
+                  [0.435, 0, 0.14],
+                ] as const)
+              : ([
+                  [-0.055, bend, 0],
+                  [-0.041, bend, 0.059],
+                  [0, bend * 0.85, 0.103],
+                  [0.085, 0, 0.127],
+                  [0.2, -bend, 0.134],
+                  [0.31, -bend * 0.7, 0.139],
+                  [0.42, 0, RIVER_PORT_HALF_WIDTH],
+                ] as const)),
             [0.5, 0, RIVER_PORT_HALF_WIDTH],
           ],
           (x) => headwaterRise(x, floor, scale),
@@ -1422,7 +1431,7 @@ function build(
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${shoreEdges ? `:shore:${shoreEdges}` : ""}${widths ? `:widths:${widths}` : ""}${course ? ":course" : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${shoreEdges ? `:shore:${shoreEdges}` : ""}${widths ? `:widths:${widths}` : ""}${course === "return" ? ":return" : course ? ":course" : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1597,7 +1606,7 @@ export function getTerrainModel(
   const widths = options?.riverWidths ?? 0;
   const course = terrain === "river" ? options?.riverCourse : undefined;
   const shape =
-    (course ? 4096 : 0) * 512 +
+    (course === "return" ? 8192 : course ? 4096 : 0) * 512 +
     widths * 512 +
     lakeEdges * 4 +
     modelVariant +

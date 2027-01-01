@@ -85,9 +85,19 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
             t.waterMask & (t.waterMask - 1))
         )
           throw new Error(id + " rerouted a hydro site");
-        for (let e = 0; e < 3; e++)
-          if (changed & (1 << e))
+        // River pairs are reciprocal. A basin has no river row to
+        // count the far side, so include its mouth in all orientations.
+        for (const [e, [dq, dr]] of HEX_NEIGHBORS.entries()) {
+          if (!(changed & (1 << e))) continue;
+          const other = tiles.get(t.q + dq + "," + (t.r + dr));
+          if (e < 3 || other?.terrain !== "river")
             courses[rendered.waterMask! & (1 << e) ? 0 : 1]++;
+          if (
+            !((other?.waterMask ?? 0) & (1 << ((e + 3) % 6))) &&
+            rendered.waterMask! & (1 << e)
+          )
+            throw new Error(id + " unmatched new mouth");
+        }
       }
       const terrain = new Map(
         board.map(
@@ -107,7 +117,7 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
           throw new Error(id + " partial route at " + q + "," + r);
         const widths = portWidths(tile, ports, tiles, survey, projection);
         const riverCourse = regionalCourse(tile, ports);
-        if (riverCourse === "source") courses[3]++;
+        if (typeof riverCourse === "string") courses[3]++;
         else if (riverCourse) courses[riverCourse.length === 2 ? 2 : 4]++;
         getTerrainModel("river", { ports, riverWidths: widths, riverCourse });
         // A triangle has one western vertex and two neighbors to its east.

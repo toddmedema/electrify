@@ -24,7 +24,7 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | SJU                  |           217 | 0/4/0/0/0      | 0/4/0/0/0        | 0/0/0/2/0       | 0/0/0/2/0       | [Loíza mouth](regional-geography-audit.md#shard-01)               |
 | NewYork              |           397 | 12/16/11/10/2  | 37/56/23/22/3    | 0/0/0/4/19      | 2/0/0/15/43     | [Hudson and harbor](regional-geography-audit.md#shard-01)         |
 | Chicago              |           817 | 35/63/35/0/5   | 47/86/40/0/9     | 6/1/0/9/34      | 6/1/0/11/48     | [Lake Michigan and canal](regional-geography-audit.md#shard-01)   |
-| Houston              |           331 | 2/42/0/0/0     | 27/104/1/0/7     | 1/0/0/0/25      | 1/0/0/5/51      | [Ship channel and bay](regional-geography-audit.md#shard-01)      |
+| Houston              |           331 | 2/42/0/0/0     | 27/104/1/0/7     | 1/0/0/0/25      | 2/0/0/5/51      | [Ship channel and bay](regional-geography-audit.md#shard-01)      |
 | Phoenix              |           331 | 18/28/5/0/1    | 39/42/5/0/4      | 2/0/0/3/17      | 3/0/0/5/29      | [Regulated Salt and Verde](regional-geography-audit.md#shard-01)  |
 | Philadelphia         |           631 | 25/26/15/28/0  | 33/34/25/37/0    | 3/1/0/10/42     | 3/1/0/12/58     | [Delaware estuary](regional-geography-audit.md#shard-02)          |
 | SanAntonio           |           919 | 180/17/3/0/15  | 194/18/3/0/16    | 1/2/1/13/61     | 1/4/1/14/68     | [Small urban channels](regional-geography-audit.md#shard-02)      |
@@ -36,13 +36,13 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Columbus             |          1027 | 105/60/18/34/6 | 105/60/18/34/6   | 6/2/0/21/64     | 6/2/0/20/65     | [Urban tributaries](regional-geography-audit.md#shard-02)         |
 | Indianapolis         |           919 | 94/113/0/7/3   | 103/126/0/11/3   | 4/2/0/10/70     | 4/2/0/14/77     | [White River feeders](regional-geography-audit.md#shard-02)       |
 | Charlotte            |          1027 | 103/74/19/2/21 | 103/74/19/2/22   | 2/0/0/22/56     | 2/0/0/21/57     | [Reservoirs](regional-geography-audit.md#shard-02)                |
-| Seattle              |           919 | 66/64/0/5/6    | 70/65/3/13/8     | 3/1/0/20/43     | 4/1/0/21/44     | [Puget Sound](regional-geography-audit.md#shard-03)               |
+| Seattle              |           919 | 66/64/0/5/6    | 70/65/3/13/8     | 4/1/0/20/43     | 5/1/0/21/44     | [Puget Sound](regional-geography-audit.md#shard-03)               |
 | Denver               |           331 | 17/12/0/0/2    | 68/38/0/0/5      | 1/0/0/0/10      | 1/0/0/5/33      | [Mountain feeders](regional-geography-audit.md#shard-03)          |
 | BurlingtonVT         |           217 | 35/7/3/0/8     | 92/99/34/16/46   | 0/0/0/7/21      | 5/1/0/27/95     | [Lake Champlain](regional-geography-audit.md#shard-03)            |
 | RutlandVT            |           217 | 27/17/13/0/3   | 90/73/38/12/22   | 2/0/0/6/17      | 4/0/0/24/66     | [Otter Creek](regional-geography-audit.md#shard-03)               |
 | WhiteRiverJunctionVT |           217 | 21/22/8/0/5    | 93/98/36/6/23    | 1/0/0/5/17      | 5/2/0/28/76     | [White River junction](regional-geography-audit.md#shard-03)      |
-| Boston               |          1027 | 21/25/39/4/7   | 21/25/39/4/7     | 1/1/0/10/33     | 1/1/0/10/33     | [Charles estuary](regional-geography-audit.md#shard-03)           |
-| Detroit              |           331 | 4/9/3/6/5      | 41/35/16/6/7     | 1/0/0/7/3       | 1/0/0/16/22     | [Detroit River](regional-geography-audit.md#shard-03)             |
+| Boston               |          1027 | 21/25/39/4/7   | 21/25/39/4/7     | 2/1/0/10/33     | 2/1/0/10/33     | [Charles estuary](regional-geography-audit.md#shard-03)           |
+| Detroit              |           331 | 4/9/3/6/5      | 41/35/16/6/7     | 2/0/0/7/3       | 2/0/0/16/22     | [Detroit River](regional-geography-audit.md#shard-03)             |
 | Nashville            |           919 | 53/55/25/4/30  | 62/60/27/11/34   | 2/5/1/17/54     | 3/6/1/18/65     | [Cumberland bends](regional-geography-audit.md#shard-03)          |
 | Portland             |           919 | 95/26/14/40/6  | 107/29/15/41/6   | 5/1/0/17/48     | 9/3/0/17/55     | [Columbia and Willamette](regional-geography-audit.md#shard-03)   |
 | LasVegas             |           331 | 4/0/4/2/11     | 15/12/13/2/18    | 1/0/0/1/5       | 1/0/0/2/22      | [Reservoir and washes](regional-geography-audit.md#shard-03)      |
@@ -61,15 +61,15 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | SaltLakeCity         |           331 | 10/0/0/0/2     | 69/0/0/0/8       | 0/0/0/2/1       | 0/0/0/4/24      | [Great Salt Lake](regional-geography-audit.md#shard-05)           |
 | Anchorage            |           331 | 4/11/11/10/4   | 13/81/23/14/8    | 4/1/0/7/11      | 9/3/0/22/43     | [Inlet and creeks](regional-geography-audit.md#shard-05)          |
 | Fairbanks            |           217 | 37/0/15/5/0    | 108/54/62/39/0   | 0/0/0/1/13      | 13/3/0/10/82    | [Tanana and Chena](regional-geography-audit.md#shard-05)          |
-| StLouis              |           331 | 6/21/5/42/2    | 78/43/18/72/6    | 7/3/0/9/16      | 10/3/0/15/57    | [Mississippi confluence](regional-geography-audit.md#shard-05)    |
+| StLouis              |           331 | 6/21/5/42/2    | 78/43/18/72/6    | 7/3/0/9/16      | 11/3/0/15/57    | [Mississippi confluence](regional-geography-audit.md#shard-05)    |
 | Cleveland            |           331 | 25/0/0/0/1     | 67/56/9/25/8     | 0/0/0/4/11      | 6/2/0/15/59     | [Lake Erie](regional-geography-audit.md#shard-05)                 |
-| Buffalo              |           631 | 66/25/5/1/7    | 102/34/15/3/13   | 2/0/0/12/39     | 4/0/0/17/60     | [Niagara and Erie](regional-geography-audit.md#shard-05)          |
+| Buffalo              |           631 | 66/25/5/1/7    | 102/34/15/3/13   | 2/0/0/12/39     | 5/0/0/17/60     | [Niagara and Erie](regional-geography-audit.md#shard-05)          |
 | Toronto              |           331 | 19/17/1/2/7    | 84/32/9/2/23     | 2/1/0/8/13      | 3/2/0/19/41     | [Lake Ontario](regional-geography-audit.md#shard-05)              |
-| Montreal             |           331 | 17/17/17/19/27 | 95/63/36/33/47   | 4/0/0/9/28      | 12/1/0/24/70    | [St Lawrence](regional-geography-audit.md#shard-05)               |
+| Montreal             |           331 | 17/17/17/19/27 | 95/63/36/33/47   | 6/0/0/9/28      | 14/1/0/24/70    | [St Lawrence](regional-geography-audit.md#shard-05)               |
 | Vancouver            |           331 | 5/12/11/6/2    | 37/55/29/6/10    | 0/0/0/5/7       | 3/0/0/19/27     | [Fraser delta](regional-geography-audit.md#shard-06)              |
 | Calgary              |           217 | 23/11/10/0/3   | 118/67/66/0/9    | 1/0/0/6/16      | 2/2/0/18/74     | [Bow and tributaries](regional-geography-audit.md#shard-06)       |
 | Winnipeg             |           217 | 0/19/5/0/2     | 56/48/5/7/22     | 1/0/0/1/3       | 1/0/0/8/33      | [Red and Assiniboine](regional-geography-audit.md#shard-06)       |
-| Halifax              |           217 | 6/0/0/0/2      | 34/0/0/3/5       | 0/0/0/1/0       | 0/0/0/9/2       | [Harbor mouth](regional-geography-audit.md#shard-06)              |
+| Halifax              |           217 | 6/0/0/0/2      | 34/0/0/3/5       | 0/0/0/1/0       | 1/0/0/9/2       | [Harbor mouth](regional-geography-audit.md#shard-06)              |
 | Yellowknife          |           217 | 11/0/0/0/18    | 57/13/0/7/55     | 0/0/0/1/9       | 3/2/0/7/44      | [Lake shoreline](regional-geography-audit.md#shard-06)            |
 | Iqaluit              |           217 | 4/34/0/0/4     | 5/102/8/5/14     | 1/0/0/6/14      | 2/1/0/23/39     | [Marine inlet](regional-geography-audit.md#shard-06)              |
 | MexicoCity           |           331 | 19/0/0/0/2     | 100/22/0/0/4     | 0/0/0/3/3       | 1/1/0/12/28     | [Basin lakes](regional-geography-audit.md#shard-06)               |
@@ -111,11 +111,11 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Manaus               |           217 | 8/13/11/29/4   | 11/47/68/86/29   | 10/0/1/8/14     | 24/4/2/27/62    | [Negro and Solimões](regional-geography-audit.md#shard-10)        |
 | PortoAlegre          |           331 | 2/16/13/5/0    | 2/48/38/5/0      | 2/1/0/4/15      | 3/3/1/11/34     | [Guaíba](regional-geography-audit.md#shard-10)                    |
 | Recife               |           271 | 14/0/0/0/0     | 26/10/0/0/0      | 0/0/0/2/6       | 1/0/0/4/14      | [Urban channels](regional-geography-audit.md#shard-10)            |
-| Belem                |           217 | 4/16/24/18/3   | 6/89/82/55/4     | 8/2/0/11/25     | 12/5/0/51/78    | [Guajará Bay](regional-geography-audit.md#shard-10)               |
+| Belem                |           217 | 4/16/24/18/3   | 6/89/82/55/4     | 8/2/0/11/25     | 13/5/0/51/78    | [Guajará Bay](regional-geography-audit.md#shard-10)               |
 | Georgetown           |           217 | 1/12/0/14/0    | 8/57/15/45/0     | 1/0/0/2/10      | 5/2/1/13/30     | [Demerara mouth](regional-geography-audit.md#shard-10)            |
 | Paramaribo           |           217 | 1/26/1/14/0    | 1/68/14/39/2     | 1/1/0/4/11      | 2/1/0/14/28     | [Suriname estuary](regional-geography-audit.md#shard-10)          |
 | London               |           271 | 9/20/0/6/0     | 30/32/6/6/0      | 1/0/0/2/17      | 2/0/0/9/30      | [Thames tidal transition](regional-geography-audit.md#shard-10)   |
-| Manchester           |           331 | 27/15/0/6/0    | 70/30/2/12/0     | 0/0/0/10/10     | 0/0/0/17/33     | [Irwell and ship canal](regional-geography-audit.md#shard-10)     |
+| Manchester           |           331 | 27/15/0/6/0    | 70/30/2/12/0     | 1/0/0/10/10     | 1/0/0/17/33     | [Irwell and ship canal](regional-geography-audit.md#shard-10)     |
 | Edinburgh            |           331 | 14/24/0/6/0    | 28/50/0/12/6     | 1/0/0/8/10      | 1/1/0/18/26     | [Forth and Leith](regional-geography-audit.md#shard-11)           |
 | Dublin               |           331 | 23/1/0/0/2     | 50/7/22/1/15     | 1/1/0/7/6       | 3/2/0/16/27     | [Liffey](regional-geography-audit.md#shard-11)                    |
 | Paris                |           217 | 11/32/16/0/0   | 76/89/54/0/0     | 2/3/2/2/23      | 4/7/3/20/64     | [Seine and Marne](regional-geography-audit.md#shard-11)           |
@@ -124,8 +124,8 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Madrid               |           331 | 35/14/0/0/5    | 145/38/1/2/12    | 2/0/0/4/7       | 2/0/0/13/43     | [Manzanares](regional-geography-audit.md#shard-11)                |
 | Barcelona            |           331 | 19/0/0/0/0     | 46/14/14/0/3     | 0/0/0/3/8       | 2/1/0/13/28     | [Besòs and Llobregat](regional-geography-audit.md#shard-11)       |
 | Seville              |           331 | 15/10/10/6/0   | 31/24/22/6/3     | 2/0/0/4/6       | 2/0/0/6/22      | [Guadalquivir and Guadaíra](regional-geography-audit.md#shard-11) |
-| Lisbon               |           331 | 11/2/11/8/0    | 34/15/24/8/5     | 1/0/0/3/14      | 1/0/0/7/31      | [Tagus estuary](regional-geography-audit.md#shard-11)             |
-| Porto                |           331 | 16/11/13/0/2   | 47/22/42/0/4     | 2/1/0/7/9       | 4/1/0/14/27     | [Douro and Leça](regional-geography-audit.md#shard-11)            |
+| Lisbon               |           331 | 11/2/11/8/0    | 34/15/24/8/5     | 1/0/0/3/14      | 2/0/0/7/31      | [Tagus estuary](regional-geography-audit.md#shard-11)             |
+| Porto                |           331 | 16/11/13/0/2   | 47/22/42/0/4     | 2/1/0/7/9       | 5/1/0/14/27     | [Douro and Leça](regional-geography-audit.md#shard-11)            |
 | Rome                 |           217 | 23/17/0/0/0    | 57/25/0/0/0      | 1/0/0/4/13      | 2/1/0/8/25      | [Tiber and Aniene](regional-geography-audit.md#shard-12)          |
 | Milan                |          1027 | 82/117/31/1/15 | 82/117/31/1/15   | 5/2/0/24/56     | 5/2/0/24/56     | [Lambro and Po](regional-geography-audit.md#shard-12)             |
 | Naples               |           217 | 11/10/0/0/0    | 46/10/0/0/0      | 0/0/0/2/4       | 0/0/0/6/12      | [Bay and Sarno](regional-geography-audit.md#shard-12)             |
@@ -140,7 +140,7 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Geneva               |           331 | 14/24/18/0/4   | 56/122/50/0/8    | 2/0/0/7/14      | 7/1/0/17/67     | [Rhône and Arve](regional-geography-audit.md#shard-13)            |
 | Amsterdam            |           271 | 0/10/28/9/3    | 40/49/45/13/12   | 5/0/0/3/8       | 12/2/0/10/44    | [Freshwater lakes](regional-geography-audit.md#shard-13)          |
 | Rotterdam            |           919 | 36/46/39/18/6  | 40/49/42/18/6    | 7/1/0/10/43     | 7/1/0/12/45     | [Nieuwe Maas](regional-geography-audit.md#shard-13)               |
-| Brussels             |           331 | 26/22/2/8/1    | 62/63/30/15/7    | 1/0/0/2/18      | 9/1/0/11/57     | [Buried Senne](regional-geography-audit.md#shard-13)              |
+| Brussels             |           331 | 26/22/2/8/1    | 62/63/30/15/7    | 1/0/0/2/18      | 10/1/0/11/57    | [Buried Senne](regional-geography-audit.md#shard-13)              |
 | Copenhagen           |           331 | 0/0/0/0/0      | 0/6/0/0/0        | 0/0/0/1/0       | 0/0/0/3/1       | [Øresund](regional-geography-audit.md#shard-13)                   |
 | Oslo                 |           331 | 12/25/7/7/18   | 29/84/23/7/50    | 1/0/0/2/24      | 2/0/0/7/61      | [Fjord](regional-geography-audit.md#shard-13)                     |
 | Bergen               |           331 | 0/0/0/0/0      | 9/7/0/0/3        | 0/0/0/0/0       | 0/0/0/4/8       | [Osterøy passages](regional-geography-audit.md#shard-13)          |
@@ -179,7 +179,7 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Baghdad              |           217 | 0/1/39/0/0     | 1/26/91/0/0      | 0/2/0/2/18      | 4/3/0/4/43      | [Tigris and Diyala](regional-geography-audit.md#shard-17)         |
 | Tehran               |           331 | 17/0/0/0/0     | 17/0/0/0/0       | 0/0/0/4/5       | 0/0/0/4/5       | [Eastern Jajrud](regional-geography-audit.md#shard-17)            |
 | Amman                |           217 | 18/0/0/0/1     | 35/0/0/0/3       | 2/1/0/4/6       | 2/1/0/8/9       | [Jordan and Zarqa](regional-geography-audit.md#shard-17)          |
-| Beirut               |           217 | 20/0/0/0/0     | 34/0/0/0/2       | 0/0/0/8/2       | 0/0/0/9/7       | [Damour](regional-geography-audit.md#shard-17)                    |
+| Beirut               |           217 | 20/0/0/0/0     | 34/0/0/0/2       | 1/0/0/8/2       | 1/0/0/9/7       | [Damour](regional-geography-audit.md#shard-17)                    |
 | Damascus             |           217 | 28/0/0/0/0     | 49/0/0/0/2       | 0/0/0/9/13      | 2/1/0/17/16     | [Barada](regional-geography-audit.md#shard-17)                    |
 | TelAviv              |           331 | 19/0/0/0/1     | 40/0/0/0/3       | 0/0/0/5/5       | 2/0/0/12/10     | [Yarkon and Ayalon](regional-geography-audit.md#shard-17)         |
 | Jerusalem            |           271 | 21/0/0/0/1     | 30/0/0/0/3       | 0/0/0/4/9       | 0/0/0/5/10      | [Saline Dead Sea](regional-geography-audit.md#shard-17)           |
@@ -191,7 +191,7 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Astana               |           217 | 15/2/0/0/2     | 34/2/0/0/2       | 0/0/0/1/2       | 0/0/0/2/6       | [Ishim](regional-geography-audit.md#shard-18)                     |
 | Kabul                |           217 | 23/2/0/0/1     | 37/9/14/0/3      | 0/0/1/4/7       | 0/0/1/7/17      | [Logar junction](regional-geography-audit.md#shard-18)            |
 | Cairo                |           331 | 14/5/22/14/0   | 42/13/49/23/2    | 1/0/0/6/17      | 3/1/0/8/34      | [Nile branches](regional-geography-audit.md#shard-18)             |
-| Alexandria           |           217 | 9/0/7/0/0      | 13/5/43/0/0      | 0/0/0/0/3       | 1/1/0/2/19      | [Rosetta mouth](regional-geography-audit.md#shard-18)             |
+| Alexandria           |           217 | 9/0/7/0/0      | 13/5/43/0/0      | 1/0/0/0/3       | 2/1/0/2/19      | [Rosetta mouth](regional-geography-audit.md#shard-18)             |
 | Casablanca           |           217 | 0/6/0/0/0      | 1/40/0/0/2       | 1/1/0/1/3       | 1/1/0/3/21      | [Oum Er-Rbia](regional-geography-audit.md#shard-18)               |
 | Marrakesh            |           217 | 8/0/0/0/0      | 15/24/0/0/2      | 0/0/0/3/0       | 0/0/0/4/14      | [Seasonal Tensift](regional-geography-audit.md#shard-18)          |
 | Algiers              |           217 | 0/3/0/0/0      | 0/9/0/0/0        | 0/0/0/1/1       | 0/0/0/2/5       | [Bay](regional-geography-audit.md#shard-18)                       |
@@ -226,34 +226,34 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Antananarivo         |           217 | 12/20/0/0/1    | 27/141/26/0/1    | 1/1/0/2/10      | 7/2/0/29/46     | [Ikopa](regional-geography-audit.md#shard-21)                     |
 | PortLouis            |           217 | 0/0/0/0/0      | 0/0/0/0/0        | 0/0/0/0/0       | 0/0/0/0/0       | [Marine](regional-geography-audit.md#shard-21)                    |
 | Delhi                |           331 | 5/1/21/5/0     | 19/32/27/26/0    | 0/0/0/0/14      | 3/2/0/3/38      | [Yamuna](regional-geography-audit.md#shard-21)                    |
-| Mumbai               |           397 | 6/54/18/9/6    | 12/135/22/14/14  | 4/0/0/23/24     | 7/2/0/41/53     | [Mithi and Thane](regional-geography-audit.md#shard-22)           |
+| Mumbai               |           397 | 6/54/18/9/6    | 12/135/22/14/14  | 4/0/0/23/24     | 9/2/0/41/53     | [Mithi and Thane](regional-geography-audit.md#shard-22)           |
 | Bengaluru            |           331 | 41/14/10/0/0   | 74/52/29/0/12    | 2/1/0/5/18      | 2/2/0/10/48     | [Arkavathy](regional-geography-audit.md#shard-22)                 |
 | Chennai              |           331 | 25/0/1/0/0     | 43/6/7/0/0       | 0/0/0/5/5       | 1/0/0/8/12      | [Cooum](regional-geography-audit.md#shard-22)                     |
 | Kolkata              |           331 | 12/29/27/67/6  | 39/81/122/128/12 | 16/3/0/18/39    | 34/7/0/54/97    | [Hooghly](regional-geography-audit.md#shard-22)                   |
 | Hyderabad            |           217 | 3/20/1/0/0     | 3/48/8/7/22      | 1/0/0/5/10      | 3/1/0/14/26     | [Musi](regional-geography-audit.md#shard-22)                      |
 | Ahmedabad            |           217 | 0/11/0/0/0     | 1/14/43/1/2      | 0/0/0/3/0       | 1/0/0/5/17      | [Sabarmati](regional-geography-audit.md#shard-22)                 |
-| Pune                 |           217 | 1/65/8/2/4     | 6/193/35/24/22   | 5/0/0/14/19     | 16/2/1/45/74    | [Mula and Mutha](regional-geography-audit.md#shard-22)            |
+| Pune                 |           217 | 1/65/8/2/4     | 6/193/35/24/22   | 6/0/0/14/19     | 17/2/1/45/74    | [Mula and Mutha](regional-geography-audit.md#shard-22)            |
 | Jaipur               |           217 | 0/0/0/0/0      | 23/19/13/3/2     | 0/0/0/0/0       | 4/0/0/3/17      | [Seasonal lake](regional-geography-audit.md#shard-22)             |
 | Lucknow              |           217 | 6/21/0/15/0    | 14/79/80/79/0    | 2/1/0/4/17      | 14/8/0/13/89    | [Sai and Gomti](regional-geography-audit.md#shard-22)             |
 | Karachi              |           271 | 18/0/0/0/0     | 21/0/36/16/0     | 0/0/0/5/4       | 3/2/0/14/19     | [Seasonal Lyari](regional-geography-audit.md#shard-22)            |
 | Lahore               |           217 | 4/11/19/0/0    | 7/62/78/28/7     | 0/0/0/4/11      | 4/2/0/13/40     | [Ravi and drain](regional-geography-audit.md#shard-23)            |
 | Islamabad            |           217 | 9/26/8/4/6     | 17/123/60/21/16  | 1/0/0/8/16      | 7/1/0/23/62     | [Soan](regional-geography-audit.md#shard-23)                      |
 | Dhaka                |           217 | 19/37/24/27/1  | 57/152/116/84/10 | 10/1/0/18/20    | 37/8/0/54/97    | [Meghna](regional-geography-audit.md#shard-23)                    |
-| Chittagong           |           217 | 7/23/12/5/5    | 19/96/31/40/5    | 3/0/1/5/17      | 9/2/2/28/52     | [Karnaphuli](regional-geography-audit.md#shard-23)                |
+| Chittagong           |           217 | 7/23/12/5/5    | 19/96/31/40/5    | 4/0/1/5/17      | 11/2/2/28/52    | [Karnaphuli](regional-geography-audit.md#shard-23)                |
 | Colombo              |           217 | 0/13/0/0/0     | 14/17/5/0/5      | 0/0/0/5/1       | 0/0/0/9/10      | [Kalu](regional-geography-audit.md#shard-23)                      |
 | Kathmandu            |           217 | 9/28/0/0/0     | 22/138/6/26/0    | 0/0/0/10/7      | 12/2/1/30/48    | [Bagmati](regional-geography-audit.md#shard-23)                   |
 | Male                 |          1027 | 0/0/0/0/0      | 0/0/0/0/0        | 0/0/0/0/0       | 0/0/0/0/0       | [Marine](regional-geography-audit.md#shard-23)                    |
 | Tokyo                |           331 | 6/53/14/0/2    | 9/114/15/2/2     | 5/0/1/8/15      | 9/1/1/24/34     | [Arakawa and Tama](regional-geography-audit.md#shard-23)          |
-| Osaka                |           331 | 3/46/4/5/1     | 9/114/15/8/1     | 3/0/0/18/16     | 9/1/0/37/43     | [Yodo](regional-geography-audit.md#shard-23)                      |
+| Osaka                |           331 | 3/46/4/5/1     | 9/114/15/8/1     | 4/0/0/18/16     | 10/1/0/37/43    | [Yodo](regional-geography-audit.md#shard-23)                      |
 | Sapporo              |           217 | 11/16/9/3/1    | 17/72/9/3/1      | 5/0/0/7/15      | 9/0/0/17/31     | [Toyohira](regional-geography-audit.md#shard-23)                  |
 | Fukuoka              |           331 | 9/16/0/0/0     | 9/40/0/0/0       | 2/2/0/10/7      | 2/2/0/19/12     | [Hakata tributaries](regional-geography-audit.md#shard-24)        |
-| Nagoya               |           331 | 11/42/10/1/1   | 13/146/18/9/1    | 6/2/1/10/30     | 20/8/1/40/71    | [Kiso](regional-geography-audit.md#shard-24)                      |
+| Nagoya               |           331 | 11/42/10/1/1   | 13/146/18/9/1    | 7/2/1/10/30     | 21/8/1/40/71    | [Kiso](regional-geography-audit.md#shard-24)                      |
 | Seoul                |           331 | 7/43/26/25/11  | 11/94/51/27/24   | 5/0/1/17/34     | 11/2/1/39/60    | [Han and feeders](regional-geography-audit.md#shard-24)           |
 | Busan                |           331 | 5/13/12/8/1    | 5/48/16/8/8      | 6/3/0/9/16      | 8/4/0/19/30     | [Nakdong](regional-geography-audit.md#shard-24)                   |
 | Beijing              |           331 | 34/15/0/0/1    | 54/40/6/0/7      | 2/0/0/4/9       | 2/1/0/8/23      | [Wenyu](regional-geography-audit.md#shard-24)                     |
 | Shanghai             |           331 | 12/3/0/22/0    | 13/18/8/47/0     | 0/0/0/7/12      | 0/0/0/13/30     | [Huangpu](regional-geography-audit.md#shard-24)                   |
 | Guangzhou            |           331 | 3/51/39/66/1   | 11/123/71/93/6   | 12/1/0/25/46    | 17/4/0/44/92    | [Pearl arms](regional-geography-audit.md#shard-24)                |
-| Shenzhen             |           331 | 6/17/21/27/0   | 6/68/43/86/4     | 7/1/0/15/17     | 14/1/1/29/66    | [Urban reaches](regional-geography-audit.md#shard-24)             |
+| Shenzhen             |           331 | 6/17/21/27/0   | 6/68/43/86/4     | 7/1/0/15/17     | 15/1/1/29/66    | [Urban reaches](regional-geography-audit.md#shard-24)             |
 | Chengdu              |           331 | 0/85/26/5/0    | 6/199/94/12/3    | 8/1/0/13/37     | 15/2/2/42/98    | [Min diversion](regional-geography-audit.md#shard-24)             |
 | Chongqing            |           217 | 0/32/14/14/13  | 4/148/76/40/20   | 6/2/0/11/23     | 18/9/0/39/97    | [Yangtze and Jialing](regional-geography-audit.md#shard-24)       |
 | Wuhan                |           331 | 1/50/41/20/13  | 7/115/77/40/28   | 4/1/0/13/34     | 8/5/0/38/74     | [Yangtze and lakes](regional-geography-audit.md#shard-25)         |
@@ -267,7 +267,7 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Vladivostok          |           217 | 0/9/2/0/0      | 1/53/10/0/0      | 0/0/0/5/3       | 3/2/0/12/14     | [Golden Horn](regional-geography-audit.md#shard-25)               |
 | Novosibirsk          |           217 | 1/16/0/16/2    | 3/42/4/36/4      | 2/0/0/2/13      | 4/0/0/8/24      | [Ob reservoir](regional-geography-audit.md#shard-25)              |
 | Yakutsk              |           217 | 2/0/0/16/0     | 9/14/0/47/0      | 0/0/0/0/0       | 3/0/0/1/18      | [Lena](regional-geography-audit.md#shard-26)                      |
-| Bangkok              |           331 | 4/42/22/0/0    | 6/94/32/0/0      | 4/1/0/3/17      | 6/2/0/9/35      | [Chao Phraya](regional-geography-audit.md#shard-26)               |
+| Bangkok              |           331 | 4/42/22/0/0    | 6/94/32/0/0      | 5/1/0/3/17      | 7/2/0/9/35      | [Chao Phraya](regional-geography-audit.md#shard-26)               |
 | ChiangMai            |           217 | 4/18/5/0/0     | 10/98/34/9/7     | 2/0/0/3/7       | 5/2/0/15/46     | [Ping](regional-geography-audit.md#shard-26)                      |
 | HoChiMinhCity        |           331 | 1/32/22/51/3   | 2/74/33/107/5    | 10/2/0/7/25     | 16/3/0/18/59    | [Tidal Saigon](regional-geography-audit.md#shard-26)              |
 | Hanoi                |           331 | 17/51/56/40/5  | 19/150/94/55/6   | 15/3/0/17/48    | 21/6/0/37/99    | [Red River](regional-geography-audit.md#shard-26)                 |
@@ -275,20 +275,20 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Vientiane            |           217 | 0/1/16/25/2    | 2/53/21/75/4     | 0/2/0/5/13      | 5/5/0/15/47     | [Mekong](regional-geography-audit.md#shard-26)                    |
 | Yangon               |           217 | 2/26/26/27/0   | 19/102/109/108/0 | 8/1/0/10/25     | 27/6/0/45/95    | [Tidal port](regional-geography-audit.md#shard-26)                |
 | KualaLumpur          |           331 | 9/5/5/4/0      | 14/42/41/7/0     | 1/1/0/5/8       | 6/3/0/14/42     | [Klang and Gombak](regional-geography-audit.md#shard-26)          |
-| Singapore            |           271 | 6/0/0/0/0      | 7/15/21/33/0     | 0/0/0/2/2       | 0/0/0/17/29     | [Marine strait](regional-geography-audit.md#shard-26)             |
+| Singapore            |           271 | 6/0/0/0/0      | 7/15/21/33/0     | 0/0/0/2/2       | 1/0/0/17/29     | [Marine strait](regional-geography-audit.md#shard-26)             |
 | Jakarta              |           331 | 9/14/0/0/0     | 9/36/0/0/0       | 0/0/0/6/0       | 1/1/0/15/5      | [Gated Ciliwung](regional-geography-audit.md#shard-27)            |
 | Surabaya             |           331 | 6/27/0/0/1     | 6/61/3/0/2       | 0/1/0/1/13      | 0/1/0/8/27      | [Kalimas](regional-geography-audit.md#shard-27)                   |
 | Denpasar             |           271 | 3/0/0/0/0      | 3/0/0/0/0        | 0/0/0/1/1       | 0/0/0/1/1       | [Tukad Badung](regional-geography-audit.md#shard-27)              |
 | Medan                |           217 | 8/27/0/0/0     | 13/94/5/0/0      | 3/0/0/7/10      | 5/1/0/22/26     | [Deli](regional-geography-audit.md#shard-27)                      |
 | Manila               |           331 | 10/24/2/0/1    | 12/75/9/3/2      | 3/0/0/11/11     | 11/1/0/28/32    | [Pasig](regional-geography-audit.md#shard-27)                     |
-| Cebu                 |           217 | 2/0/0/0/0      | 2/35/0/0/0       | 0/0/0/4/0       | 1/1/0/12/10     | [Butuanon](regional-geography-audit.md#shard-27)                  |
+| Cebu                 |           217 | 2/0/0/0/0      | 2/35/0/0/0       | 0/0/0/4/0       | 2/1/0/12/10     | [Butuanon](regional-geography-audit.md#shard-27)                  |
 | Davao                |           217 | 3/34/0/0/0     | 8/93/12/0/7      | 0/0/0/6/10      | 2/0/0/29/36     | [Talomo and Davao](regional-geography-audit.md#shard-27)          |
 | BandarSeriBegawan    |           271 | 7/29/3/0/0     | 9/86/28/1/0      | 1/0/1/9/9       | 2/2/1/26/43     | [Tidal Brunei](regional-geography-audit.md#shard-27)              |
 | Sydney               |           331 | 1/13/11/2/3    | 6/34/21/3/5      | 3/0/0/5/8       | 4/1/0/13/22     | [Parramatta passage](regional-geography-audit.md#shard-27)        |
 | Melbourne            |           331 | 18/0/0/0/0     | 18/0/0/0/0       | 0/0/0/2/8       | 0/0/0/2/8       | [Yarra](regional-geography-audit.md#shard-27)                     |
 | Brisbane             |           331 | 16/5/10/0/2    | 16/10/13/0/2     | 1/0/0/12/11     | 1/0/0/16/14     | [Brisbane and Wivenhoe](regional-geography-audit.md#shard-28)     |
 | Perth                |           331 | 29/0/1/1/0     | 38/0/1/1/0       | 0/0/0/4/11      | 0/0/0/4/13      | [Swan estuary](regional-geography-audit.md#shard-28)              |
-| Adelaide             |           217 | 8/0/7/3/1      | 8/0/35/3/2       | 0/0/0/3/6       | 1/2/0/4/19      | [Torrens](regional-geography-audit.md#shard-28)                   |
+| Adelaide             |           217 | 8/0/7/3/1      | 8/0/35/3/2       | 0/0/0/3/6       | 2/2/0/4/19      | [Torrens](regional-geography-audit.md#shard-28)                   |
 | Hobart               |           217 | 0/19/0/0/0     | 21/22/7/1/4      | 0/0/0/2/9       | 0/0/0/7/19      | [Derwent passage](regional-geography-audit.md#shard-28)           |
 | Darwin               |           217 | 0/5/12/0/1     | 0/31/15/6/1      | 3/0/0/2/11      | 3/1/0/11/19     | [Middle Arm](regional-geography-audit.md#shard-28)                |
 | Canberra             |           217 | 5/12/0/0/4     | 23/63/3/2/7      | 2/2/0/5/5       | 2/2/0/14/40     | [Lake and Murrumbidgee](regional-geography-audit.md#shard-28)     |

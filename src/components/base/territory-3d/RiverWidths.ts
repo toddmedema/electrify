@@ -42,8 +42,9 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
         for (let i = 0; i < count; i++) {
           const id = view.getInt8(offset++) + "," + view.getInt8(offset++);
           const code = view.getUint8(offset++);
-          if (code >= 12) throw new Error("Invalid river width detail");
-          sizes.set(id + ":" + (code >> 2), code & 3);
+          if (code >= 18) throw new Error("Invalid river width detail");
+          if (code >= 12) sizes.set(id + ":return", code - 12);
+          else sizes.set(id + ":" + (code >> 2), code & 3);
         }
         details.set(center, sizes);
         continue;
@@ -265,6 +266,7 @@ export type RiverChannel = WaterTile & {
   landmark?: unknown;
   damBankMask?: number;
   passageOnly?: boolean;
+  shortReturn?: boolean;
 };
 
 const neighbor = (
@@ -510,6 +512,13 @@ export function riverChannels(
   simplifyLoops(channels, paths, extra);
   const routes = atlas?.links.get(region);
   if (routes) joinGaps(tiles, channels, routes);
+  const detail = atlas?.details.get(region);
+  if (detail)
+    for (const [id, t] of channels) {
+      if (!editable(t) || t.waterMask & (t.waterMask - 1)) continue;
+      if (detail.get(id + ":return") === Math.log2(t.waterMask))
+        channels.set(id, { ...t, shortReturn: true });
+    }
   return channels;
 }
 
@@ -518,7 +527,8 @@ export function regionalCourse(
   ports: readonly number[],
 ) {
   if (channel.terrain !== "river") return;
-  if (ports.length === 1) return "source" as const;
+  if (ports.length === 1)
+    return channel.shortReturn ? ("return" as const) : ("source" as const);
   if (ports.length === 4) return channel.bends;
   if (ports.length === 2) {
     const corner = ports.find((e) => ports.includes((e + 1) % 6));

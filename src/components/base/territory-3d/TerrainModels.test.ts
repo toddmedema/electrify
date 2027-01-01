@@ -1690,3 +1690,22 @@ it.each([1, 2, 3])(
     for (const e of ports) expect(edgeWater(model, e)).toHaveLength(2);
   },
 );
+
+it("covers all the ground behind a shallow river return", () => {
+  for (let e = 0; e < 6; e++) {
+    const model = getTerrainModel("river", {
+      ports: [e],
+      riverCourse: "return",
+      riverWidths: 1 << (2 * e),
+    });
+    const dry = triangles(model.parts[0].mesh).filter((face) =>
+      face.every((p) => p[1] === 0),
+    );
+    expect(
+      [...dry, ...waterTriangles(model)].reduce(
+        (total, face) => total + projectedArea(face),
+        0,
+      ),
+    ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+  }
+});
