@@ -286,7 +286,7 @@ it.each([
   ["Tromso", 8, 8, 36],
   ["Nairobi", 3, -1, 10],
   ["Geneva", -12, 5, 18],
-  ["KualaLumpur", 13, -12, 5],
+  ["KualaLumpur", 13, -12, 21],
   ["Columbus", -9, 16, 6],
   ["Sapporo", 10, -8, 18],
   ["Nashville", 0, -1, 4],
@@ -297,7 +297,10 @@ it.each([
   ["Geneva", 0, 0, 19],
   ["Rome", 1, 0, 18],
   ["Rome", 0, 0, 42],
-  ["StLouis", 1, -3, 16],
+  // The Missouri continues southeast to its own confluence. Do not
+  // attach it northward to the Mississippi at the preceding bend.
+  ["StLouis", 1, -3, 20],
+  ["SantoDomingo", -1, -2, 4],
   ["London", 3, 1, 33],
   ["London", 4, 0, 10],
   ["Lhasa", -5, 4, 17],
