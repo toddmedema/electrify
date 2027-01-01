@@ -1,3 +1,4 @@
+import { borderCapacityLabels } from "../base/BorderCapacity";
 import { tutorialPresentation } from "../tutorials/Presentation";
 import {
   initDataCenterCustomers,
@@ -1246,6 +1247,11 @@ function TileNetwork(props: Props) {
           </div>
           {canConnectHere && quote && (
             <div className="tilePurchaseSummary">
+              {borderCapacityLabels(game, quote).map((label) => (
+                <Typography key={label} variant="body2">
+                  <strong>{label}</strong>
+                </Typography>
+              ))}
               {(!territorial || quote.purchases.length > 1) && (
                 <Typography variant="body2">
                   {[

@@ -1,3 +1,4 @@
+import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../Constants";
 import { clearPeerMarket } from "./Market";
 import type { PeerPlan } from "../Types";
 import type { Edge } from "./Types";
@@ -109,4 +110,129 @@ test("an importing grid cannot relay or double-sell power; carbon follows the re
   expect(settled[1].exportedW).toBe(0);
   expect(settled[1].importEmissionsKgPerMWh).toBe(321);
   expect(settled[2].importedW).toBe(0);
+});
+
+test("seasonal deliveries precede spot, respect ratings and pay only for delivered energy", () => {
+  const line = edge("A", "B", 30e6);
+  line.season = {
+    id: 1,
+    seller: "a",
+    proposer: "b",
+    mw: 30,
+    start: 10,
+    end: 13,
+    usd: 65,
+    accepted: true,
+    promisedMWh: 0,
+    deliveredMWh: 0,
+  };
+  const plans = [
+    { ...plan(30e6, 0), temperatureC: 50 },
+    plan(0, 30e6),
+    plan(0, 30e6),
+  ];
+  const clear = (month: number) =>
+    clearPeerMarket(["A", "B", "C"], plans, [line, edge("A", "C")], month);
+  clear(9);
+  expect(line.season.promisedMWh).toBe(0);
+  const [seller, buyer, other] = clear(12);
+  expect(buyer.importedW).toBeCloseTo(27e6, 1);
+  expect(other.importedW).toBeCloseTo(3e6, 1);
+  expect(buyer.contractAdjustment).toBe(-15 * 27e6);
+  expect(seller.contractAdjustment).toBe(buyer.contractAdjustment);
+  expect(line.season.deliveredMWh / line.season.promisedMWh).toBeCloseTo(0.9);
+  line.disabled = true;
+  clear(13);
+  expect(line.season.deliveredMWh / line.season.promisedMWh).toBeCloseTo(0.45);
+  const total = line.season.promisedMWh;
+  clear(14);
+  expect(line.season.promisedMWh).toBe(total);
+});
+
+test("a costly running plant serves the contract but cannot sell the rest at spot", () => {
+  const line = edge("A", "B");
+  line.season = {
+    id: 1,
+    seller: "a",
+    proposer: "b",
+    mw: 10,
+    start: 0,
+    end: 1,
+    usd: 120,
+    accepted: true,
+    promisedMWh: 0,
+    deliveredMWh: 0,
+  };
+  const [seller, buyer] = clearPeerMarket(
+    ["A", "B"],
+    [{ ...plan(0, 0), contractOfferW: 20e6 }, plan(0, 20e6)],
+    [line],
+  );
+  expect(seller.exportedW).toBe(10e6);
+  expect(buyer.importedW).toBe(10e6);
+});
+
+test.each([
+  [30, 10, 20],
+  [10, 10, 0],
+  [0, 0, 0],
+  [50, 0, 30],
+])(
+  "seasonal demand %i MW with %i MW available penalizes only %i MW",
+  (need, supply, missing) => {
+    const line = edge("A", "B");
+    line.season = {
+      id: 1,
+      seller: "a",
+      proposer: "b",
+      mw: 30,
+      start: 0,
+      end: 1,
+      usd: 95,
+      accepted: true,
+      promisedMWh: 0,
+      deliveredMWh: 0,
+    };
+    const [seller, buyer] = clearPeerMarket(
+      ["A", "B", "C"],
+      [plan(supply * 1e6, 0), plan(0, need * 1e6), plan(60e6, 0)],
+      [line, edge("C", "B")],
+    );
+    const hours = GAME_TO_REAL_YEARS / TICKS_PER_HOUR;
+    expect(seller.penaltyPaid ?? 0).toBeCloseTo(190 * missing * hours);
+    expect(buyer.penaltyReceived ?? 0).toBeCloseTo(190 * missing * hours);
+    expect(line.season.promisedMWh).toBeCloseTo(Math.min(need, 30) * hours);
+    expect(buyer.importedW).toBeCloseTo(need * 1e6, 1);
+  },
+);
+
+test("overlapping contracts cannot pay twice for the same shortage or collect from retired grids", () => {
+  const links = ["A", "B"].map((name, i) => ({
+    ...edge(name, "C"),
+    season: {
+      id: i + 1,
+      seller: "a" as const,
+      proposer: "b" as const,
+      mw: 30,
+      usd: 95,
+      start: 0,
+      end: 1,
+      accepted: true,
+      promisedMWh: 0,
+      deliveredMWh: 0,
+    },
+  }));
+  const clear = (retired: boolean) =>
+    clearPeerMarket(
+      ["A", "B", "C"],
+      [{ ...plan(0, 0), retired }, plan(0, 0), plan(0, 30e6)],
+      links,
+    );
+  const [first, second, buyer] = clear(false);
+  expect(first.penaltyPaid).toBeGreaterThan(0);
+  expect(second.penaltyPaid).toBeUndefined();
+  expect(buyer.penaltyReceived).toBe(first.penaltyPaid);
+  const [gone, active] = clear(true);
+  expect(gone.penaltyPaid).toBeUndefined();
+  expect(active.penaltyPaid).toBe(first.penaltyPaid);
 });

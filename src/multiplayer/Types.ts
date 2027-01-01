@@ -36,6 +36,7 @@ export type IntertieOrder = {
 };
 
 export interface Edge {
+  season?: import("./Seasonal").Season;
   disabled?: boolean;
   annualOperatingCost: number;
   id: string;

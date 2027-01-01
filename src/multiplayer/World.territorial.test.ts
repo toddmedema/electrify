@@ -2467,3 +2467,122 @@ test.each([1, 2])(
     expect(edge.crossing).toEqual(crossing);
   },
 );
+
+test("only the other company can accept a current seasonal offer on an open line", () => {
+  const world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid: true },
+    coopSeats(2),
+    "trade",
+    "season",
+  );
+  const edge = world.edges[0];
+  const offer = {
+    action: "offer",
+    edgeId: edge.id,
+    seller: "b",
+    mw: Math.min(30, Math.floor(edge.capacityW / 1e6)),
+    usd: 65,
+    start: 11,
+    end: 13,
+  };
+  const trade = (seat: string, request: unknown) =>
+    action(world, seat, "seasonalAgreement", request);
+  expect(trade("0", offer)).toMatch(/open connection/);
+  for (const tile of expansionPath(world)) claim(world, "0", tile);
+  expect(trade("0", { ...offer, start: 10 })).toBeDefined();
+  expect(trade("0", { ...offer, mw: 0 })).toBeDefined();
+  expect(trade("0", offer)).toBeUndefined();
+  const accept = { action: "accept", edgeId: edge.id, id: edge.season!.id };
+  expect(trade("0", accept)).toBeDefined();
+  expect(trade("1", { ...accept, id: 0 })).toBeDefined();
+  expect(trade("1", accept)).toBeUndefined();
+  const restored = hydrateWorld(save(world));
+  for (const seat of world.seats)
+    expect(
+      roomView(restored, seat.id).game!.multiplayer!.peers![0].trading?.season,
+    ).toMatchObject({ accepted: true, usd: 65, start: 11, end: 13 });
+  const early = save(world);
+  early.edges[0].season!.promisedMWh = 1;
+  expect(() => hydrateWorld(early)).toThrow();
+  const offSeason = save(world);
+  offSeason.edges[0].season!.end = 12;
+  expect(() => hydrateWorld(offSeason)).toThrow();
+  const invalid = save(world);
+  invalid.edges[0].season!.deliveredMWh = 1;
+  expect(() => hydrateWorld(invalid)).toThrow();
+});
+
+test("each additional distinct border adds half the original rating to both grids and the tile quote", () => {
+  const world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid: true },
+    coopSeats(2),
+    "trade",
+    "season",
+  );
+  const edge = world.edges[0];
+  const base = edge.capacityW;
+  for (const tile of expansionPath(world)) claim(world, "0", tile);
+  expect(edge.capacityW).toBe(base);
+  for (const multiplier of [1.5, 2]) {
+    const game = roomView(world, "0").game!;
+    const quote = territorialSites
+      .multiplayerClaimQuotes(game)
+      .find((q) =>
+        territorialSites
+          .borderCapacityChanges(game, q.purchases)
+          .some((c) => c.toW === base * multiplier),
+      );
+    expect(quote).toBeDefined();
+    expect(
+      territorialSites.borderCapacityChanges(game, quote!.purchases),
+    ).toMatchObject([{ fromW: edge.capacityW, toW: base * multiplier }]);
+    expect(action(world, "0", "acquireTile", quote)).toBeUndefined();
+    expect(edge.capacityW).toBe(base * multiplier);
+    for (const seat of world.seats) {
+      const grid = roomView(world, seat.id).game!;
+      expect(grid.transmission!.lines).toHaveLength(1);
+      expect(grid.transmission!.lines[0].capacityW).toBe(edge.capacityW);
+      expect(grid.multiplayer!.peers![0].corridor.capacityW).toBe(
+        edge.capacityW,
+      );
+    }
+    expect(hydrateWorld(save(world)).edges[0]).toEqual(edge);
+  }
+  const forged = save(world);
+  forged.edges[0].capacityW = 3 * base;
+  for (const game of forged.grids)
+    game.transmission!.lines[0].capacityW = 3 * base;
+  expect(() => hydrateWorld(forged)).toThrow();
+});
+
+test("a planned border upgrade starts carrying power only when its tiles finish after resume", () => {
+  const world = createWorld(
+    { ...COOP_TEST_SPEC, territorialVersion: 1, buildStartingGrid: true },
+    coopSeats(2),
+    "trade",
+    "season",
+  );
+  for (const tile of expansionPath(world)) claim(world, "0", tile);
+  for (const seat of world.seats) send(world, seat.id, { kind: "ready" });
+  expireStartingGrid(world, STARTING_GRID_COUNTDOWN_MS);
+  const game = roomView(world, "0").game!;
+  const base = world.edges[0].capacityW;
+  const quote = territorialSites
+    .multiplayerClaimQuotes(game)
+    .find((q) =>
+      territorialSites
+        .borderCapacityChanges(game, q.purchases)
+        .some((c) => c.toW === base * 1.5),
+    )!;
+  expect(quote.connectionMinute).toBeGreaterThan(0);
+  expect(action(world, "0", "acquireTile", quote)).toBeUndefined();
+  const resumed = hydrateWorld(save(world));
+  expect(resumed.edges[0].capacityW).toBe(base);
+  for (let t = TICK_MINUTES; t < quote.connectionMinute; t += TICK_MINUTES)
+    stepWorld(resumed);
+  expect(resumed.edges[0].capacityW).toBe(base);
+  stepWorld(resumed);
+  expect(resumed.grids[0].date.minute).toBe(quote.connectionMinute);
+  expect(resumed.edges[0].capacityW).toBe(base * 1.5);
+  expect(hydrateWorld(save(resumed)).edges[0]).toEqual(resumed.edges[0]);
+});

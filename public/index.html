@@ -41,9 +41,36 @@
         overflow: auto;
         text-align: center;
         color: #b9c9dd;
-        background: var(--bg-primary, #101923);
+        background: #101923;
         font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
         line-height: 1.45;
+      }
+      #appStartup [data-startup-status][role="status"] {
+        color: #ffc661;
+        font-weight: 600;
+        width: fit-content;
+        padding: 8px 24px;
+        margin: 16px auto;
+        background: #1c232c;
+        border-radius: 8px;
+      }
+      #appStartup:has([role="status"]) {
+        box-sizing: border-box;
+        padding-bottom: min(22vh, 200px);
+      }
+      @media (max-width: 480px) and (min-height: 580px) {
+        #appStartup:has([role="status"]) {
+          padding-bottom: min(36vh, 300px);
+        }
+      }
+      #appStartup .startupValley {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+      }
+      #appStartup:has([role="alert"]) .startupValley {
+        display: none;
       }
       #appStartup .appStartupLogo {
         flex: 0 0 auto;
@@ -57,10 +84,15 @@
         margin: 0 auto;
       }
       #appStartup .homeWordmark {
-        color: #629be1;
+        color: #fff9eb;
         display: block;
         width: 100%;
         height: auto;
+      }
+      #appStartup .homeWordmark,
+      #menuCard .homeWordmark {
+        filter: brightness(0) invert(98%) sepia(13%) saturate(410%)
+          drop-shadow(0 1px 1px #141b24) drop-shadow(0 1px 2px #141b24b3);
       }
       #appStartup .homeEnergyTrace {
         position: absolute;
@@ -302,6 +334,7 @@
          and at least 500ms have elapsed. One screen with one message on every platform, so
          nothing changes between first paint and the menu. Keep logo geometry in step with MainMenu. -->
     <div id="appStartup">
+      <canvas class="startupValley" aria-hidden="true"></canvas>
       <div class="appStartupLogo">
         <div class="homeLogo">
           <img
@@ -352,6 +385,12 @@
       })();
     </script>
 
-    <!-- <script async type="text/javascript" src="something.js"></script> -->
+    <!-- Compile the same terrain and cloud painters into the first frame. -->
+    <!-- prettier-ignore -->
+    <script>
+      <%= require("!!../scripts/inline-script-loader.js!../src/components/views/ValleyTerrain.ts") %>.paintStartup(
+        <%= require("!!../scripts/inline-script-loader.js!../src/components/views/ValleyClouds.ts") %>.drawClouds
+      );
+    </script>
   </body>
 </html>

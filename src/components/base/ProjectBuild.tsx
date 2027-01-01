@@ -1,3 +1,4 @@
+import { borderCapacityLabels } from "./BorderCapacity";
 import { formatConnectionDuration } from "../../helpers/TerritoryConnections";
 import { offshoreDistance } from "../../helpers/OffshoreWind";
 import * as React from "react";
@@ -367,6 +368,12 @@ export default function ProjectBuild({
             </dl>
           )}
           <div className="projectCandidateScroll">
+            {ready?.connection &&
+              borderCapacityLabels(game, ready.connection).map((label) => (
+                <p key={label} className="projectSiteEstimate">
+                  {label}
+                </p>
+              ))}
             {payment && ready?.connection && (
               <p className="projectSiteEstimate">
                 Includes {price(ready.connection.price)}
