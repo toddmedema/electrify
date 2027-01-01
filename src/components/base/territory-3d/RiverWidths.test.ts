@@ -300,6 +300,7 @@ it.each([
   // The Missouri continues southeast to its own confluence. Do not
   // attach it northward to the Mississippi at the preceding bend.
   ["StLouis", 1, -3, 20],
+  ["Hanoi", 5, -2, 20],
   ["SantoDomingo", -1, -2, 4],
   ["London", 3, 1, 33],
   ["London", 4, 0, 10],
@@ -394,3 +395,40 @@ it.each([
     expect(tiles.map((t) => [t.terrain, t.waterMask])).toEqual(before);
   },
 );
+
+it.each([
+  ["Davao", -13, 0],
+  ["Yangon", -17, 9],
+] as const)(
+  "keeps separate survey lines from forming a fork in %s",
+  (id, q, r) => {
+    const geo = geography(id);
+    const board = regionalHexes(18).map((c) => ({
+      ...c,
+      terrain: geo.terrainAt(c),
+      waterMask: geo.waterMaskAt!(c),
+    }));
+    const mask = riverChannels(
+      board,
+      survey,
+      regionalProjection(geo.center),
+    ).get(q + "," + r)!.waterMask!;
+    expect(HEX_NEIGHBORS.filter((_, e) => mask & (1 << e)).length).toBeLessThan(
+      3,
+    );
+  },
+);
+
+it("rejects the whole Youghiogheny detour when an intermediate site is reserved", () => {
+  const geo = geography("PIT");
+  const board = regionalHexes(8).map((c) => ({
+    ...c,
+    terrain: geo.terrainAt(c),
+    waterMask: geo.waterMaskAt!(c),
+    landmark: c.q === 1 && c.r === 2 ? "plant" : undefined,
+  }));
+  const channels = riverChannels(board, survey, regionalProjection(geo.center));
+  expect(channels.get("0,4")?.waterMask).toBe(4);
+  expect(channels.get("1,3")?.terrain).not.toBe("river");
+  expect(channels.get("1,1")?.waterMask).toBe(48);
+});
