@@ -41,9 +41,36 @@
         overflow: auto;
         text-align: center;
         color: #b9c9dd;
-        background: var(--bg-primary, #101923);
+        background: #101923;
         font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
         line-height: 1.45;
+      }
+      /* Leave room for the valley and shorten the rise into the menu. */
+      #appStartup [data-startup-status][role="status"] {
+        color: #ffc661;
+        font-weight: 600;
+      }
+      #appStartup:has([role="status"]) {
+        box-sizing: border-box;
+        padding-bottom: min(22vh, 200px);
+        background:
+          radial-gradient(
+            circle at 50% 85%,
+            #ffdb91 0 2.6vmin,
+            transparent calc(2.6vmin + 1px)
+          ),
+          radial-gradient(ellipse 36% 19% at 50% 88%, #ffbd79, transparent),
+          linear-gradient(#101923 10%, #203953 62%, #507598 76%, #f2ac82 89%);
+      }
+      #appStartup .startupValley {
+        position: absolute;
+        inset: auto 0 0;
+        width: 100%;
+        height: 26%;
+        pointer-events: none;
+      }
+      #appStartup:has([role="alert"]) .startupValley {
+        display: none;
       }
       #appStartup .appStartupLogo {
         flex: 0 0 auto;
@@ -57,10 +84,15 @@
         margin: 0 auto;
       }
       #appStartup .homeWordmark {
-        color: #629be1;
+        color: #fff9eb;
         display: block;
         width: 100%;
         height: auto;
+      }
+      #appStartup .homeWordmark,
+      #menuCard .homeWordmark {
+        filter: brightness(0) invert(98%) sepia(13%) saturate(410%)
+          drop-shadow(0 1px 1px #141b24);
       }
       #appStartup .homeEnergyTrace {
         position: absolute;
@@ -77,6 +109,15 @@
         margin: 0 auto;
         padding: 24px;
         font-size: var(--font-size-body1, 0.9375rem);
+      }
+      @media (max-height: 340px) {
+        #appStartup:has([role="status"]) {
+          background: #101923;
+          padding-bottom: 0;
+        }
+        #appStartup .startupValley {
+          display: none;
+        }
       }
       @media (max-height: 450px) {
         #appStartup .homeLogo .homeWordmark {
@@ -302,6 +343,41 @@
          and at least 500ms have elapsed. One screen with one message on every platform, so
          nothing changes between first paint and the menu. Keep logo geometry in step with MainMenu. -->
     <div id="appStartup">
+      <svg
+        class="startupValley"
+        viewBox="0 0 1000 200"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          fill="#425e79"
+          d="M0 35 70 53 150 8 232 60 270 45 390 104 450 116 560 116 678 62 710 72 820 14 916 57 1000 24V200H0Z"
+        />
+        <path
+          fill="#9faebe"
+          d="M90 42 150 8 201 40 156 24 165 34 138 22ZM774 38 820 14 884 43 823 26 829 37 808 26Z"
+        />
+        <path
+          fill="#25445b"
+          d="M0 50 90 75 170 65 330 102 454 121H560L675 92 730 98 883 61 1000 79V200H0Z"
+        />
+        <path fill="#345c70" d="M0 121H1000V200H0Z" />
+        <path
+          stroke="#ffc661"
+          opacity=".8"
+          stroke-width="2"
+          d="M471 123h58m-49 5h44m-61 6h42m6 0h22m-55 8h45m-29 9h16m-41 12h21m12 0h27m-44 15h25"
+        />
+        <path
+          fill="#182f41"
+          d="M0 79 167 103 280 115 369 133 169 143 400 182 460 200H0ZM1000 71 794 116 656 128 858 138 685 158 562 200H1000Z"
+        />
+        <path
+          fill="#101923"
+          d="M0 124 201 161 300 200H0ZM1000 146 840 168 758 200H1000Z"
+        />
+      </svg>
       <div class="appStartupLogo">
         <div class="homeLogo">
           <img
