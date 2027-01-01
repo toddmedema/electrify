@@ -140,7 +140,7 @@ const SOURCE_LEGEND: Record<SupplySource, string> = {
   Variable: "Variable (solar, wind)",
   Dispatchable: "Dispatchable (coal, gas…)",
   Storage: "Storage",
-  Interties: "Agreements",
+  Interties: "Trade",
 };
 
 function sourcePattern(source: SupplySource): LegendItemType["pattern"] {

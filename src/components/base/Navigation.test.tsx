@@ -87,13 +87,7 @@ describe("Navigation", () => {
           post: () => {},
         };
       renderNavigation();
-      for (const name of [
-        "Build",
-        "Fleet",
-        "Agreements",
-        "Programs",
-        "Insights",
-      ]) {
+      for (const name of ["Build", "Fleet", "Trade", "Programs", "Insights"]) {
         const button = screen.getByRole("button", { name });
         expect(button).toHaveAccessibleName(name);
         expect(button).toHaveTextContent(seat ? /^$/ : name);
@@ -118,7 +112,7 @@ describe("Navigation", () => {
     expect(
       screen.queryByRole("button", { name: "Build" }),
     ).not.toBeInTheDocument();
-    for (const name of ["Fleet", "Agreements", "Programs"])
+    for (const name of ["Fleet", "Trade", "Programs"])
       expect(screen.getByRole("button", { name })).toBeEnabled();
     expect(
       screen.queryByRole("button", { name: "Map" }),
@@ -276,7 +270,7 @@ describe("Navigation", () => {
       within(dock)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Fleet", "Build", "Agreements", "Programs", "Insights"]);
+    ).toEqual(["Fleet", "Build", "Trade", "Programs", "Insights"]);
     const header = screen.getByRole("group", { name: "Game status tools" });
     for (const name of ["Events", "Scenario"])
       expect(within(header).getByRole("button", { name })).toBeVisible();
@@ -412,8 +406,8 @@ describe("Navigation", () => {
     [4, 4, ["Fleet", "Programs", "Insights"]],
     [3, 0, ["Fleet", "Programs", "Insights"]],
     [5, 0, ["Fleet", "Programs", "Insights"]],
-    [112, 0, ["Fleet", "Agreements", "Programs", "Insights", "Events"]],
-    [112, 4, ["Fleet", "Agreements", "Programs", "Insights", "Events"]],
+    [112, 0, ["Fleet", "Trade", "Programs", "Insights", "Events"]],
+    [112, 4, ["Fleet", "Trade", "Programs", "Insights", "Events"]],
   ])(
     "shows only taught actions in tutorial %s step %s",
     (scenarioId, tutorialStep, actions) => {

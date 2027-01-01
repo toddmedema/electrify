@@ -20,12 +20,12 @@ for (const theme of ["light"] as const) {
     await page.goto("/?scenario=116");
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     const agreements = page.getByRole("region", {
-      name: "Agreements",
+      name: "Trade",
       exact: true,
     });
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Agreements", exact: true }),
+      page.getByRole("button", { name: "Trade", exact: true }),
     );
     let line = agreements.locator(".territoryAgreements");
     const active = line.getByRole("region", {
@@ -122,7 +122,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Agreements", exact: true }),
+      page.getByRole("button", { name: "Trade", exact: true }),
     );
     line = agreements.locator(".territoryAgreements");
     await expect(inherited.getByText("Inherited", { exact: true })).toHaveCount(
@@ -373,7 +373,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Agreements", exact: true }),
+      page.getByRole("button", { name: "Trade", exact: true }),
     );
     await expect(active).toContainText("Starts 1 Jan 2020");
     await expect(line).toContainText("Dec 2024");
@@ -412,7 +412,7 @@ for (const theme of ["light"] as const) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await openPane(
       agreements,
-      page.getByRole("button", { name: "Agreements", exact: true }),
+      page.getByRole("button", { name: "Trade", exact: true }),
     );
     await expect(
       active.getByRole("article", { name: "Regional nuclear" }),
@@ -458,9 +458,9 @@ test("a legacy surplus sale moves to Active and stays signed after continuing", 
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  const trade = page.getByRole("region", { name: "Agreements", exact: true });
+  const trade = page.getByRole("region", { name: "Trade", exact: true });
   const tradeButton = page.getByRole("button", {
-    name: "Agreements",
+    name: "Trade",
     exact: true,
   });
   await openPane(trade, tradeButton);

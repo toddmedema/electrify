@@ -713,7 +713,7 @@ for (const theme of ["dark"] as const) {
     ).toHaveCount(0);
     const tools = [
       "Fleet",
-      "Agreements",
+      "Trade",
       "Programs",
       "Insights",
       "Events",
@@ -1124,14 +1124,14 @@ for (const theme of ["dark"] as const) {
       network.locator('[data-map-target][aria-pressed="true"]'),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("tab", { name: /^(Territories|Fleet|Agreements)$/ }),
+      page.getByRole("tab", { name: /^(Territories|Fleet|Trade)$/ }),
     ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Map", exact: true }),
     ).toHaveCount(0);
     for (const name of [
       "Fleet",
-      "Agreements",
+      "Trade",
       "Programs",
       "Insights",
       "Events",

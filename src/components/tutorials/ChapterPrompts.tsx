@@ -420,7 +420,7 @@ export const chapterPrompts: Record<
   "trade.openTrade": {
     skipBeacon: true,
     target: "#agreementsNav",
-    action: "Open Agreements",
+    action: "Open Trade",
     content: <TutorialPrompt text="Buy power from a neighboring utility." />,
   },
   "trade.acceptTrade": {
@@ -442,7 +442,7 @@ export const chapterPrompts: Record<
   },
   "trade.readTrade": {
     target: ".fleetAgreements",
-    action: "Read Agreements in Fleet",
+    action: "Read Trade in Fleet",
     content: (
       <TutorialPrompt text="Find Valley Electric. “Idle” means you’re drawing no power from it." />
     ),
@@ -477,7 +477,7 @@ export const chapterCompletion: Readonly<Partial<Record<number, string>>> = {
   3: "You learned how to price electricity to attract customers while covering your costs.",
   4: "Your closed month finished with a profit.",
   5: "You spotted a shortage and built in time to cover it.",
-  112: "You put a regional power agreement to work. Use Agreements to track delivery and check end dates.",
+  112: "You put a regional power agreement to work. Use Trade to track delivery and check end dates.",
 };
 
 function RatePrompt({ cents }: { cents: 5 | 6 }) {

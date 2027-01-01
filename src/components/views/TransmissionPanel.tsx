@@ -674,7 +674,7 @@ export default function TransmissionPanel({
               color="textSecondary"
               sx={{ px: 2, pb: 2 }}
             >
-              Open Agreements to build your first intertie.
+              Open Trade to build your first intertie.
             </Typography>
           )}
           <TransitionGroup component="div" role="list" aria-label="Interties">

@@ -387,7 +387,7 @@ describe("VictoryDialog", () => {
       expect(mockFetchGlobalRank).not.toHaveBeenCalled();
       expect(screen.queryByText(/New personal best/)).not.toBeInTheDocument();
       expect(
-        screen.getByText(/Complete the mission to join the leaderboard/),
+        screen.getByText("Complete the mission to join the leaderboard."),
       ).toBeInTheDocument();
       const retry = screen.getByRole("button", { name: "Try again" });
       expect(retry).toHaveClass("MuiButton-contained");

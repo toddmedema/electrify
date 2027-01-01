@@ -480,7 +480,7 @@ export const ACROSS_THE_VALLEY_MARKET: UtilityMarketType = {
   ],
 };
 
-/** The Agreements lesson buys from the same neighbors, with no ownership goal. */
+/** The Trade lesson buys from the same neighbors, with no ownership goal. */
 export const TRADE_TUTORIAL_MARKET: UtilityMarketType = {
   ...ACROSS_THE_VALLEY_MARKET,
   objectives: undefined,
