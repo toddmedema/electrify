@@ -1485,8 +1485,8 @@ it("draws a small, continuous Jukskei at Lone Hill in Load Shedding", () => {
   const tiles = views.map(({ tile }) => tile);
   const scene = builder.build(views, tiles, [], 0, "load-shedding");
   for (const [r, edge] of [
-    [-2, 2],
-    [-1, 5],
+    [-2, 5],
+    [-3, 2],
   ]) {
     const tile = tiles.find((t) => t.q === 1 && t.r === r)!;
     expect(tile.terrain).toBe("river");
