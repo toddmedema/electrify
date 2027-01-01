@@ -24,11 +24,12 @@ for lat, lon, *_ in regions.values():
 # Local coordinates in 1/250 degree steps fit in bytes. Store only
 # classes above the minimum stroke. Pack class and point count into a single byte.
 lines = []
+widths = []
 buckets = defaultdict(bytearray)
 with shapefile.Reader(sys.argv[1]) as reader:
     for feature in reader.iterShapeRecords():
         width = feature.record.width_med_
-        if feature.record.lakeFlag not in (0, 1, 2) or width < 50:
+        if feature.record.lakeFlag not in (0, 1, 2):
             continue
         size = 2 if width < 150 else 3 if width < 400 else 0
         shape = feature.shape
@@ -39,6 +40,9 @@ with shapefile.Reader(sys.argv[1]) as reader:
             if east - west > 180:
                 continue
             lines.append(line)
+            widths.append(width)
+            if width < 50:
+                continue  # Minimum stroke. Still a river for routing.
             for x in range(math.floor(west), math.floor(east) + 1):
                 for y in range(math.floor(south), math.floor(north) + 1):
                     if (x, y) not in coverage:
@@ -90,6 +94,112 @@ def pairs(lat, lon, q, r):
     return sorted(result)
 
 
+def reach_ends():
+    # GRWL reaches can stop just short of a tile boundary. Accept only
+    # mutual nearest open endpoints of comparable size at a degree seam.
+    # Treat ends within 150 m as already joined. Beyond that, require
+    # one end within 50 m of the seam and a gap under a quarter tile.
+    points = [Point(line.coords[i]) for line in lines for i in (0, -1)]
+    ends = STRtree(points)
+    nearest = {}
+    junctions = set()
+    for i, point in enumerate(points):
+        x, y = point.coords[0]
+        east = 111.195 * math.cos(math.radians(y))
+        nearby = []
+        for j in ends.query(box(x-2.5/east, y-.023, x+2.5/east, y+.023)):
+            if i//2 == j//2:
+                continue
+            a, b = points[j].coords[0]
+            distance = math.hypot((a-x)*east, (b-y)*111.195)
+            if distance <= 2.5:
+                nearby.append((distance, j))
+        if nearby:
+            distance, j = min(nearby)
+            if distance <= .15:
+                junctions.add(i)
+                continue
+            a, b = points[j].coords[0]
+            on_seam = min(abs(round(x)-a)*east, abs(round(y)-b)*111.195,
+                          abs(round(x)-x)*east, abs(round(y)-y)*111.195) < .05
+            if on_seam and .5 <= widths[i//2] / max(1, widths[j//2]) <= 2:
+                nearest[i] = j
+    return {i: j for i, j in nearest.items() if nearest.get(j) == i}, junctions
+
+
+def gaps(lat, lon, codes, masks):
+    # Keep visits in source order. A river can pass through the same
+    # projected cell twice or share it with an unrelated bend.
+    east = 11.1195 * math.cos(math.radians(lat))
+
+    def trace(index):
+        path = []
+        for x, y in lines[index].coords:
+            r = (lat-y) * 11.1195 / math.sqrt(.75)
+            q = (x-lon) * east - r/2
+            u, v, w = round(q), round(r), round(-r-q)
+            if abs(u-q) > max(abs(v-r), abs(w+r+q)):
+                u = -v-w
+            elif abs(v-r) > abs(w+r+q):
+                v = -u-w
+            if not path or path[-1] != (u, v):
+                path.append((u, v))
+        return path
+
+    def face(a, b):
+        step = b[0]-a[0], b[1]-a[1]
+        return 1 << steps.index(step) if step in steps else 0
+
+    result = set()
+    window = box(lon-20/east, lat-1.8, lon+20/east, lat+1.8)
+    for index in sorted(tree.query(window)):
+        if index >= len(widths):
+            continue
+        path = trace(index)
+        for side in range(2):
+            path.reverse()
+            mate = seams.get(2*index+side)
+            extension = []
+            if mate is not None:
+                extension = trace(mate//2)[::-1 if mate % 2 else 1]
+            chain = path + extension
+            for i in range(1, len(path)):
+                start = chain[i]
+                mask = masks.get(start, 0)
+                if not mask or mask != face(start, chain[i-1]):
+                    continue
+                # Generalize shallow meanders, but never invent a cell.
+                # Limit the search to three steps plus two out-and-back
+                # detours. Each intermediate must be dry and visited.
+                route = [start]
+                for j in range(i+1, min(i+8, len(chain))):
+                    cell = chain[j]
+                    if cell in route or cell not in codes or codes[cell] & 3 in (1, 2):
+                        break
+                    if not face(route[-1], cell):
+                        continue
+                    if cell not in masks:
+                        if len(route) <= 2:
+                            route.append(cell)
+                        continue
+                    if cell == chain[i-1]:
+                        break
+                    # Only accept a target with a continuing mapped face,
+                    # or a true confluence at the end of the reach.
+                    if j+1 < len(chain):
+                        if not masks[cell] & face(cell, chain[j+1]):
+                            continue
+                    elif mate is not None or 2*index+side not in junctions:
+                        continue
+                    if len(route) > 1 or j >= len(path):
+                        # Contract shallow detours between adjacent ends.
+                        bridge = (start, cell) if face(start, cell) else tuple(route + [cell])
+                        if bridge[::-1] not in result:
+                            result.add(bridge)
+                    break
+    return sorted(result)
+
+
 def routes(lat, lon, grid, *_):
     codes = dict(zip(cells, map(".123456789ABCDEFGHIJKLMNOPQRSTUV".index, grid)))
     rivers = {cell for cell, code in codes.items() if code & 3 == 3}
@@ -121,20 +231,32 @@ def routes(lat, lon, grid, *_):
         paths = pairs(lat, lon, q, r)
         if paths and (len(paths) > 1 or paths[0] != masks[q, r]):
             result[q, r] = paths
-    return result
+    return result, gaps(lat, lon, codes, masks)
 
 
+seams, junctions = reach_ends()
+supplement = json.loads((ROOT / "scripts/physical-water-supplement.geojson").read_text())
+lines.extend(LineString(f["geometry"]["coordinates"]) for f in supplement["features"]
+             if f["geometry"]["type"] == "LineString")
 tree = STRtree(lines)
 with io.BytesIO() as out:
     for (x, y), data in sorted(buckets.items()):
         out.write(struct.pack("<hbH", x, y, len(data)))
         out.write(data)
 
+    # -182 stores ordered gap routes including the two river ends.
     # -181 is outside the width-bucket longitude range. Each sparse
     # course record holds the projection center (microdegrees) and
     # the pairs of crossed faces (two set bits per traversal).
     for row in regions.values():
-        paths = routes(*row)
+        paths, bridges = routes(*row)
+        if bridges:
+            out.write(struct.pack("<hiiH", -182, round(row[0]*1e6),
+                                  round(row[1]*1e6), len(bridges)))
+            for route in bridges:
+                out.write(bytes([len(route)]))
+                for q, r in route:
+                    out.write(struct.pack("<bb", q, r))
         if paths:
             out.write(struct.pack("<hiiH", -181, round(row[0]*1e6),
                                   round(row[1]*1e6), len(paths)))
