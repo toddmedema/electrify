@@ -1657,22 +1657,48 @@ it("raises river and lake water in the same draw passes when the watershed gets 
 });
 
 it("fades dry stream relief with stored reservoir level, independently of weather", () => {
-  const { renderer } = setup();
-  const model = lakeReservoirTerrain(
-    getTerrainModel("river", {
-      ports: [1],
-      riverCourse: "source",
-      riverWidths: 1 << 2,
-    }),
-  );
-  const reservoir = { ...scene()[0], model, position: [0, 0, 0] as const };
-  const level = (waterLevel: number) => {
-    renderer.update([{ ...reservoir, waterLevel }], frame);
+  const { renderer, gl } = setup();
+  const river = getTerrainModel("river", {
+    ports: [1],
+    riverCourse: "source",
+    riverWidths: 1 << 2,
+  });
+  const reservoir = {
+    ...scene()[0],
+    model: lakeReservoirTerrain(river),
+    position: [0, 0, 0] as const,
+  };
+  const level = (
+    waterLevel: number,
+    weatherLevel = 0,
+    model = reservoir.model,
+  ) => {
+    renderer.update([{ ...reservoir, model, waterLevel }], {
+      ...frame,
+      weather: {
+        rain: 0,
+        snowfall: 0,
+        cloud: 0,
+        wind: 0,
+        waterLevel: weatherLevel,
+        snowpack: 0,
+      },
+    });
     flush(0);
     return renderer.diagnostics(true).scene![0].waterSurfaceY![0];
   };
   expect(level(0)).toBeGreaterThan(WATERSHED_LEVEL_OFFSETS[0]);
   expect(level(1)).toBeCloseTo(WATERSHED_LEVEL_OFFSETS[1], 6);
+  expect(level(0.5, 0)).toBeCloseTo(level(0.5, 1), 6);
+  expect(level(0.5, 0, river)).toBeLessThan(level(0.5, 1, river));
+  const sources = gl.shaderSource.mock.calls.map((call: unknown[]) =>
+    String(call[1]),
+  );
+  expect(sources).toContainEqual(
+    expect.stringMatching(
+      /world\.y\s*-=\s*aPosition\.y\s*\*\s*\(fixedWaterHeight\s*\?\s*aMaterial\.y\s*:\s*uWeather\.z\)/,
+    ),
+  );
   renderer.dispose();
 });
 
