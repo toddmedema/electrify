@@ -125,6 +125,8 @@ export function clearPeerMarket(
     const watts = Math.abs(reserved[i]);
     edge.flowW += reserved[i];
     settlements[seller].exportedW += watts;
+    settlements[seller].contractExportedW =
+      (settlements[seller].contractExportedW ?? 0) + watts;
     settlements[buyer].importedW += watts;
     for (const j of [seller, buyer]) {
       settlements[j].contractAdjustment =
@@ -137,7 +139,8 @@ export function clearPeerMarket(
       b = ids.indexOf(edge.b);
     const seller = edge.flowW >= 0 ? a : b,
       buyer = seller === a ? b : a;
-    const intensity = plans[seller].emissionsAt(settlements[seller].exportedW);
+    const { exportedW, contractExportedW } = settlements[seller];
+    const intensity = plans[seller].emissionsAt(exportedW, contractExportedW);
     settlements[buyer].importEmissionsKgPerMWh +=
       Math.abs(edge.flowW) * intensity;
   });

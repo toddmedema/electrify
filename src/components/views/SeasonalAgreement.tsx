@@ -17,6 +17,8 @@ import {
 } from "../../data/Multiplayer";
 import { HOURS_PER_YEAR_REAL } from "../../Constants";
 import { tradeSeasons, tradeSeasonLabel } from "../../helpers/TradeSeasons";
+import { currentTick } from "../../helpers/GameSelectors";
+import type { OutlookResults } from "../base/OutlookForecast";
 import { useOutlookWorker } from "../base/useOutlookWorker";
 import { signature } from "../base/DeferredProjection";
 import {
@@ -55,8 +57,22 @@ export default function SeasonalAgreement({
   const [price, setPrice] = React.useState("");
   const month = game.date.monthsElapsed;
   const [selectedEnd, setSelectedEnd] = React.useState<number>();
+  const season = peer.trading?.season;
+  const expired = season && season.end < month;
+  const incoming = season?.proposer !== peer.trading?.side;
+  const reviewing = season && !season.accepted && incoming && !expired;
+  const needsForecast = (editing || reviewing) && currentTick(game);
+  const outlook = useOutlookWorker(
+    "seasonalTrade",
+    needsForecast
+      ? `${signature(game)}|${peer.id}|${peer.locationId}|${peer.corridor.capacityW}|${peer.connected}`
+      : undefined,
+    game,
+    "current",
+  );
+  const pending = !!needsForecast && outlook === undefined;
   if (!peer.trading || !max) return null;
-  const { side, edgeId, season } = peer.trading;
+  const { side, edgeId } = peer.trading;
   const windows = tradeSeasons(game);
   const selected =
     windows.find((w) => w.end === selectedEnd) ??
@@ -77,8 +93,7 @@ export default function SeasonalAgreement({
     Number.isInteger(usd) &&
     usd > 0 &&
     usd <= 10000;
-  const expired = season && season.end < month;
-  const incoming = season?.proposer !== side;
+  const canSend = valid && !pending;
   const available = peer.connected && !game.multiplayer?.clock?.ready;
   const selling = season?.seller === side;
   const scheduled = season && month < season.start;
@@ -120,10 +135,10 @@ export default function SeasonalAgreement({
           ) : (
             !expired && (
               <>
-                {incoming && !season.accepted && (
+                {reviewing && (
                   <TradeContext
-                    game={game}
-                    end={season.end}
+                    forecast={outlook?.[season.end]}
+                    pending={pending}
                     peer={peer}
                     mw={season.mw}
                   />
@@ -134,7 +149,7 @@ export default function SeasonalAgreement({
                     {incoming && (
                       <Button
                         variant="contained"
-                        disabled={!available}
+                        disabled={!available || pending}
                         onClick={() =>
                           send({ action: "accept", edgeId, id: season.id })
                         }
@@ -178,7 +193,7 @@ export default function SeasonalAgreement({
                   variant="contained"
                   type="submit"
                   form={formId}
-                  disabled={!valid}
+                  disabled={!canSend}
                 >
                   Send offer
                 </Button>
@@ -190,7 +205,7 @@ export default function SeasonalAgreement({
               className="seasonForm"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!valid) return;
+                if (!canSend) return;
                 send({
                   edgeId,
                   action: "offer",
@@ -243,7 +258,12 @@ export default function SeasonalAgreement({
                 ))}
               </TextField>
               {!expiredSelection && (
-                <TradeContext game={game} end={end} peer={peer} mw={mw} />
+                <TradeContext
+                  forecast={outlook?.[end]}
+                  pending={pending}
+                  peer={peer}
+                  mw={mw}
+                />
               )}
               <div className="seasonFields">
                 <TextField
@@ -357,23 +377,18 @@ function Delivery({ season, selling }: { season: Season; selling: boolean }) {
 }
 
 function TradeContext({
-  game,
-  end,
+  forecast,
+  pending,
   peer,
   mw,
 }: {
-  game: GameType;
-  end: number;
+  forecast?: NonNullable<OutlookResults["seasonalTrade"]>[number];
+  pending: boolean;
   peer: Peer;
   mw: number;
 }) {
-  const outlook = useOutlookWorker(
-    "seasonalTrade",
-    signature(game),
-    game,
-    "current",
-  );
-  const forecast = outlook?.[end];
+  if (!pending && !forecast)
+    return <Typography variant="body2">Line forecast unavailable</Typography>;
   const margin = forecast?.marginW;
   const low = forecast?.lineLowW[peer.id];
   const warn =

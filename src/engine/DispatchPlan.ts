@@ -154,6 +154,12 @@ export function preparePeerPlan(
   // Customer contracts can use available generation before optional charging.
   // Spot trading retains the player's preference for charging from native surplus.
   const charging = Math.min(storageChargeW, surplusW);
+  // Signed deliveries use native surplus first. Only the unreserved remainder
+  // can displace a spot ramp, both in dispatch and in the buyer's emissions.
+  const nativeForExports = (excludeReserve: boolean, contractExportedW = 0) => {
+    const nativeW = excludeReserve ? exportSurplusW : surplusW;
+    return Math.min(nativeW, Math.max(contractExportedW, nativeW - charging));
+  };
   const available = (headroom: DispatchHeadroom[], reservedW: number) =>
     Math.max(0, exportSurplusW - reservedW) +
     Math.max(
@@ -177,11 +183,13 @@ export function preparePeerPlan(
     pricePerMWh,
     temperatureC: now.temperatureC,
     solarIrradianceWM2: now.solarIrradianceWM2,
-    emissionsAt: (exportedW) => {
-      if (state.utilityExpansion && !state.municipalUtilities) {
+    emissionsAt: (exportedW, contractExportedW) => {
+      const pooled = !!state.utilityExpansion && !state.municipalUtilities;
+      const availableW = nativeForExports(pooled, contractExportedW);
+      if (pooled) {
         return pooledPeerExportEmissions(
           exportedW,
-          exportSurplusW,
+          availableW,
           supply - entitlementDeliveredW,
           facilities,
           peerExportHeadroom,
@@ -201,10 +209,7 @@ export function preparePeerPlan(
         watts += g.currentW;
         weighted += g.currentW * intensity(g);
       }
-      let extra = Math.max(
-        0,
-        exportedW - Math.max(0, supply - charge - now.demandW),
-      );
+      let extra = Math.max(0, exportedW - availableW);
       let additionalBoughtW = Math.min(
         extra,
         entitlementCapacityW - entitlementDeliveredW,
@@ -228,5 +233,5 @@ export function preparePeerPlan(
       return watts > 0 ? weighted / watts : 0;
     },
   };
-  return { plan, peerExportHeadroom, surplusW, exportSurplusW };
+  return { plan, peerExportHeadroom, nativeForExports };
 }

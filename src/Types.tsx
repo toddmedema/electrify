@@ -1689,7 +1689,7 @@ export interface PeerPlan {
    * Average emissions of exporting this many watts. Host-only planning closure; never persisted
    * or replicated.
    */
-  emissionsAt: (exportedW: number) => number;
+  emissionsAt: (exportedW: number, contractExportedW?: number) => number;
 }
 /** How one company's co-op run ended: it failed and retired, or reached the scenario's term. */
 export interface CompanyOutcomeType {
@@ -1718,6 +1718,8 @@ export interface PeerSettlement {
   penaltyReceived?: number;
   /** Contract price difference from spot, in W times dollars per MWh. */
   contractAdjustment?: number;
+  /** Portion of exports with priority over optional native charging. */
+  contractExportedW?: number;
   importedW: number;
   /** The part of importedW consumed by utility storage rather than customers. */
   storageImportedW?: number;

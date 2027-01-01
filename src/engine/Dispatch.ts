@@ -861,8 +861,10 @@ export function* supplyFacilitiesFinancesPhases(
   };
   let peer: PeerSettlement | undefined;
   if (peerSettlement) {
-    const { plan, peerExportHeadroom, surplusW, exportSurplusW } =
-      preparePeerPlan(state, now, {
+    const { plan, peerExportHeadroom, nativeForExports } = preparePeerPlan(
+      state,
+      now,
+      {
         peerHeadroom,
         storageChargeW:
           transmission.buyingRule === "SHORTAGES_AND_STORAGE"
@@ -873,11 +875,13 @@ export function* supplyFacilitiesFinancesPhases(
         entitlementDeliveredW,
         entitlementCapacityW,
         entitlementOffers,
-      });
+      },
+    );
     peer = yield plan;
     let extra = Math.max(
       0,
-      (peer?.exportedW || 0) - (hasAgreements ? exportSurplusW : surplusW),
+      (peer?.exportedW || 0) -
+        nativeForExports(hasAgreements, peer?.contractExportedW),
     );
     for (const item of peerExportHeadroom) {
       const { generator, watts } = item;
