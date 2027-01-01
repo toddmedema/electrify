@@ -236,6 +236,20 @@ export default function PurchaseReviewDialog(
         ]
       : []),
   ];
+  const upkeep = () => {
+    const { upkeepBeforePerMonth: before, upkeepPerMonth: after } = props;
+    const next = formatSummaryMoney(after);
+    if (before === undefined) return `${next}/mo`;
+    const previous = formatSummaryMoney(before);
+    if (before === after || previous !== next)
+      return `${previous}/mo → ${next}/mo`;
+    // Both formatters convert to the active currency before rounding.
+    const from = formatMoneyConcise(before);
+    const to = formatMoneyConcise(after);
+    return from === to
+      ? `${after > before ? "Rises" : "Falls"} to ${to}/mo`
+      : `${from}/mo → ${to}/mo`;
+  };
   const facts: DecisionImpactFactType[] = [
     ...(props.leadingFacts ?? []),
     ...(!comparePayments ? paymentFacts : []),
@@ -245,10 +259,7 @@ export default function PurchaseReviewDialog(
           {
             concept: "money" as const,
             label: props.upkeepLabel ?? "Estimated upkeep",
-            value:
-              props.upkeepBeforePerMonth === undefined
-                ? `${formatSummaryMoney(props.upkeepPerMonth)}/mo`
-                : `${formatSummaryMoney(props.upkeepBeforePerMonth)}/mo → ${formatSummaryMoney(props.upkeepPerMonth)}/mo`,
+            value: upkeep(),
             detail: props.upkeepDetail,
           },
         ]),

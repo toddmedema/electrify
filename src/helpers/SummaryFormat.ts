@@ -199,24 +199,66 @@ export function formatExchangePower(
   return powerLimits(flow, nameplate, available, false);
 }
 
-/** Use extra precision only when rounding would turn a partial reading into a full one.
- * Even the detailed formatter rounds whole MW, so keep the direction of any remaining gap. */
+// Compare every flow with the same displayed capacity. If summary rounding
+// hides a difference, show the whole group at three significant digits.
+function capacityReadings(capacity: number, ...flows: number[]) {
+  const labels = (digits: 2 | 3) => {
+    const label = (watts: number) =>
+      digits === 2
+        ? wattLabel(roundToSignificantDigits(watts, 2))
+        : wattLabel(watts, getWattUnit(watts), 3, 3);
+    const limit = label(capacity);
+    const readings = flows.map((flow) => {
+      const value = label(flow);
+      const ambiguous =
+        Math.sign(flow - capacity) !== Math.sign(value.watts - limit.watts);
+      const relation = ambiguous
+        ? flow < capacity
+          ? "Below capacity"
+          : "Above capacity"
+        : undefined;
+      return { value, relation };
+    });
+    return { limit, readings };
+  };
+  const summary = labels(2);
+  return summary.readings.some(({ relation }) => relation)
+    ? labels(3)
+    : summary;
+}
+
+export function formatExchangeReadings(
+  imported: number,
+  exported: number,
+  capacity: number,
+) {
+  const { limit, readings } = capacityReadings(capacity, imported, exported);
+  const [imports, exports] = readings.map(
+    ({ value, relation }) => relation ?? value.text,
+  );
+  return { imports, exports, capacity: limit.text };
+}
+
 export function formatPeakReading(current: number, peak: number) {
   const amount = Math.abs(current);
-  let value = wattLabel(roundToSignificantDigits(amount, 2));
-  let limit = wattLabel(roundToSignificantDigits(peak, 2));
-  if (amount !== peak && value.watts === limit.watts) {
-    value = wattLabel(amount);
-    limit = wattLabel(peak);
-    if (value.watts === limit.watts) {
-      const below = amount < peak;
-      const maximum = formatSummaryWatts(peak);
+  const {
+    limit,
+    readings: [{ value, relation }],
+  } = capacityReadings(peak, amount);
+  if (relation) {
+    // An inequality can cite the displayed capacity only when it is exact.
+    if (limit.watts !== peak || peak === 0)
       return {
-        reading: `${below ? "<" : ">"}100% of ${maximum}`,
-        spoken: `${below ? "less" : "more"} than 100% of ${maximum}`,
+        reading: relation,
+        spoken: relation.toLowerCase(),
         qualified: true,
       };
-    }
+    const below = amount < peak;
+    return {
+      reading: `${below ? "<" : ">"}100% of ${limit.text}`,
+      spoken: `${below ? "less" : "more"} than 100% of ${limit.text}`,
+      qualified: true,
+    };
   }
   const shared = amount === 0 || value.unit.divisor === limit.unit.divisor;
   return {

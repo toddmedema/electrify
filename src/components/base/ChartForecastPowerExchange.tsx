@@ -24,7 +24,10 @@ import {
   formatForecastWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
-import { formatSummaryRate } from "../../helpers/SummaryFormat";
+import {
+  formatExchangeReadings,
+  formatSummaryRate,
+} from "../../helpers/SummaryFormat";
 import { chartPalette } from "../../Theme";
 
 export interface Props {
@@ -211,7 +214,11 @@ function tooltip(idx: number, state: State): string {
   const point = state.points[idx];
   const projected =
     state.nowMinute !== undefined && point.minute >= state.nowMinute;
-  const watts = formatForecastWatts;
+  const { imports, exports, capacity } = formatExchangeReadings(
+    point.importedW,
+    point.exportedW,
+    point.capacityW,
+  );
   let header: string;
   if (state.monthly) {
     const date = getDateFromMinute(point.minute, state.startingYear);
@@ -224,10 +231,10 @@ function tooltip(idx: number, state: State): string {
   }
   return [
     header,
-    `Imports: ${watts(point.importedW)}`,
-    `Exports: ${watts(point.exportedW)}`,
+    `Imports: ${imports}`,
+    `Exports: ${exports}`,
     `Neighbor price: ${formatSummaryRate(point.pricePerMWh, state.currency)}/MWh`,
-    `Line capacity: ${watts(point.capacityW)}`,
+    `Line capacity: ${capacity}`,
   ].join("\n");
 }
 
