@@ -105,6 +105,34 @@ describe("as the current reading beside the exchange chart", () => {
       marketPricePerMWh: price,
     }) as TickPresentFutureType;
 
+  it.each([
+    [199, 200, "199MW", "200MW", false],
+    [-199, 200, "199MW", "200MW", false],
+    [199, 199, "199MW", "199MW", true],
+    [198, 199, "198MW", "199MW", true],
+    [200, 200, "200MW", "200MW", false],
+    [199.9, 200, "<200MW", "200MW", false],
+  ] as const)(
+    "distinguishes %s MW flow from %s MW available and the rated line",
+    (flow, available, output, capacity, warning) => {
+      render(
+        <PowerExchangeSummary
+          game={withLines([200])}
+          now={reading(flow, available, 40)}
+        />,
+      );
+      expect(
+        screen
+          .getAllByRole("definition")
+          .slice(0, 2)
+          .map((node) => node.textContent),
+      ).toEqual([output, capacity]);
+      expect(!!screen.queryByText(/lines from 200MW nameplate capacity/)).toBe(
+        warning,
+      );
+    },
+  );
+
   it("names the direction and size of the flow with the capacity and price it ran at", () => {
     render(
       <PowerExchangeSummary

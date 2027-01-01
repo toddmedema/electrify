@@ -155,6 +155,13 @@ it.each(pricingTargets)(
   },
 );
 
+it("keeps fractional plant age after wiring to Valley takes two months", () => {
+  review("valley-electric");
+  expect(
+    within(disclosure("Plants & agreements")).getByText("15.2 years old"),
+  ).toBeInTheDocument();
+});
+
 it("keeps Valley’s inherited supply and future reduction discoverable", async () => {
   review("valley-electric");
   const assets = disclosure("Plants & agreements");

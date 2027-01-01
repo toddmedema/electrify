@@ -563,6 +563,10 @@ describe("the fleet list", () => {
   });
 
   it.each([
+    [995e6, 0.0004, "398kW/995 0.398MW", "995", 398e3],
+    [994e6, 0.0004, "400kW/990 0.4MW", "990", 397600],
+    [200.6e6, 0.98, "196.7/200.6 196.588MW", "200.6", 196.7e6],
+    [200.2e6, 0.98, "196.1/200.2 196.196MW", "200.2", 196.1e6],
     [200e6, 0.98, "<196/200 196MW", "200", 195.9e6],
     [200e6, 0.98, "196/200 196MW", "200", 196e6],
     [300e6, 0, "0/300 0MW", "300"],
@@ -573,7 +577,7 @@ describe("the fleet list", () => {
   ] as const)(
     "shows a %sW facility with a %s output cap without changing nameplate MW",
     (peakW, limit, expected, rated, currentW: number = 0) => {
-      const state = createGame({ scenarioId: 104 });
+      const state = createGame({ scenarioId: 104, seed: 61 });
       const facility = state.facilities[0];
       facility.peakW = peakW;
       facility.minuteOperational = state.date.minute;
