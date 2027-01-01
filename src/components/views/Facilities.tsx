@@ -62,16 +62,12 @@ import {
   facilityRatedW,
 } from "../../helpers/Financials";
 import { storyOutputMultiplier } from "../../helpers/Story";
-import {
-  formatWattsInUnit,
-  formatBuildMonths,
-  formatDays,
-} from "../../helpers/Format";
+import { formatBuildMonths, formatDays } from "../../helpers/Format";
 import {
   formatWattHoursOfPeak,
   formatSummaryWatts,
   formatWattsOfPeak,
-  getSummaryWattUnit,
+  formatLimitedOutput,
 } from "../../helpers/SummaryFormat";
 import ChartSupplyDemand from "../base/ChartSupplyDemand";
 import { getDispatchOrderedFuels } from "../../helpers/Energy";
@@ -338,29 +334,22 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     ? (constructionFraction(facility) ?? 0)
     : upgradeWork?.progress;
   const builtFraction = progress ?? 1;
-  const unit = getSummaryWattUnit(effectivePeakW);
-  const limitedW = effectivePeakW * storyOutputMultiplier;
-  const digits =
-    storyOutputMultiplier < 1 &&
-    formatSummaryWatts(effectivePeakW) === formatSummaryWatts(limitedW)
-      ? 3
-      : 2;
   // Show the worn rating before applying any temporary event limit.
-  const outputReading =
-    storyOutputMultiplier < 1 ? (
-      <>
-        {formatWattsOfPeak(outputW, effectivePeakW).split("/")[0]}/
-        <s>
-          {formatWattsInUnit(effectivePeakW, unit, 3, digits).replace(
-            /[^0-9.,]/g,
-            "",
-          )}
-        </s>{" "}
-        {formatWattsInUnit(limitedW, unit, 3, digits)}
-      </>
-    ) : (
-      formatWattsOfPeak(outputW, effectivePeakW)
-    );
+  const limited =
+    storyOutputMultiplier < 1
+      ? formatLimitedOutput(
+          outputW,
+          effectivePeakW,
+          effectivePeakW * storyOutputMultiplier,
+        )
+      : null;
+  const outputReading = limited ? (
+    <>
+      {limited.output}/<s>{limited.nameplate}</s> {limited.available}
+    </>
+  ) : (
+    formatWattsOfPeak(outputW, effectivePeakW)
+  );
   const repowerPercent = Math.floor(builtFraction * 100);
   const activityLabel = waitingForGrid
     ? "waiting for grid connection"

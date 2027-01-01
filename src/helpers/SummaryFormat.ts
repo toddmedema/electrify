@@ -11,7 +11,8 @@ import {
   formatNumber,
   getWattUnit,
   formatWattsOfPeak as wattsOfPeak,
-  formatWattHoursOfPeak as wattHoursOfPeak,
+  formatWatts,
+  formatWattsInUnit,
 } from "./Format";
 import { roundToSignificantDigits } from "./Math";
 
@@ -65,19 +66,69 @@ export function getSummaryWattUnit(value: number) {
   return getWattUnit(roundToSignificantDigits(value, 2));
 }
 
-/** Round display values first so the shared formatter selects the right unit at 995 MW. */
+/** All three numbers in a derated row must use the same precision. */
+export function formatLimitedOutput(
+  current: number,
+  rated: number,
+  limit: number,
+) {
+  const amount = Math.abs(current);
+  const summaryLimit = formatSummaryWatts(limit);
+  const digits =
+    formatSummaryWatts(rated) === summaryLimit ||
+    (amount !== limit && formatSummaryWatts(amount) === summaryLimit)
+      ? 3
+      : 2;
+  const unitFor = digits === 3 ? getWattUnit : getSummaryWattUnit;
+  const unit = unitFor(rated);
+  const currentUnit = amount === 0 ? unit : unitFor(amount);
+  const output = formatWattsInUnit(amount, currentUnit, 3, digits);
+  return {
+    output:
+      currentUnit.divisor === unit.divisor
+        ? output.replace(/[^0-9.,]/g, "")
+        : output,
+    nameplate: formatWattsInUnit(rated, unit, 3, digits).replace(
+      /[^0-9.,]/g,
+      "",
+    ),
+    available: formatWattsInUnit(limit, unit, 3, digits),
+  };
+}
+
+/** Use extra precision only when rounding would turn a partial reading into a full one.
+ * Even the detailed formatter rounds whole MW, so keep the direction of any remaining gap. */
+export function formatPeakReading(current: number, peak: number) {
+  const amount = Math.abs(current);
+  let value = roundToSignificantDigits(amount, 2);
+  let limit = roundToSignificantDigits(peak, 2);
+  let displayed = formatWatts(value);
+  let maximum = formatWatts(limit);
+  if (amount !== peak && displayed === maximum) {
+    value = amount;
+    limit = peak;
+    displayed = formatWatts(value);
+    maximum = formatWatts(limit);
+    if (displayed === maximum) {
+      const below = amount < peak;
+      return {
+        reading: `${below ? "<" : ">"}100% of ${maximum}`,
+        spoken: `${below ? "less" : "more"} than 100% of ${maximum}`,
+      };
+    }
+  }
+  return {
+    reading: wattsOfPeak(value, limit),
+    spoken: `${displayed} of ${maximum}`,
+  };
+}
+
 export function formatWattsOfPeak(current: number, peak: number): string {
-  return wattsOfPeak(
-    roundToSignificantDigits(current, 2),
-    roundToSignificantDigits(peak, 2),
-  );
+  return formatPeakReading(current, peak).reading;
 }
 
 export function formatWattHoursOfPeak(current: number, peak: number): string {
-  return wattHoursOfPeak(
-    roundToSignificantDigits(current, 2),
-    roundToSignificantDigits(peak, 2),
-  );
+  return formatWattsOfPeak(current, peak).replace(/W/g, "Wh");
 }
 
 export function formatSummaryPercent(fraction: number): string {

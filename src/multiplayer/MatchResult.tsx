@@ -4,7 +4,7 @@ import { Button, Box, DialogTitle, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import ConceptIcon from "../components/base/ConceptIcon";
 import { formatPercent, formatScore } from "../helpers/Format";
-import { formatLargeMassSignificant } from "../helpers/Units";
+import { formatCompanyEmissions } from "../helpers/Units";
 import { currencyForLocation } from "../helpers/Currency";
 import { useMoney } from "../components/base/CurrencyContext";
 import { useUnits } from "../components/base/UnitsContext";
@@ -179,7 +179,7 @@ function CompanyCard({
         </div>
         <div>
           <dt>Emissions</dt>
-          <dd>{formatLargeMassSignificant(company.kgco2e, units)}</dd>
+          <dd>{formatCompanyEmissions(company.kgco2e, units)}</dd>
         </div>
         <div>
           <dt>Cash</dt>

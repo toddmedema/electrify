@@ -1,6 +1,6 @@
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import { UnitSystemType } from "../Types";
-import { formatCount, formatForecastNumber } from "./Format";
+import { formatCount, formatForecastNumber, formatNumber } from "./Format";
 
 /**
  * Everything the player reads is converted from metric at the last moment; nothing upstream of
@@ -109,6 +109,14 @@ export function formatLargeMassValueConcise(
 
 export function formatLargeMass(kg: number, units: UnitSystemType): string {
   return `${formatLargeMassValue(kg, units)} ${largeMassUnit(units)}`;
+}
+
+/** Company results keep three digits so players can compare their emissions. */
+export function formatCompanyEmissions(
+  kg: number,
+  units: UnitSystemType,
+): string {
+  return `${formatNumber(toDisplayLargeMass(kg, units))} ${largeMassUnit(units)}`;
 }
 
 /**

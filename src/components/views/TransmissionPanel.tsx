@@ -57,11 +57,10 @@ import {
   formatForecastPercent,
   formatForecastWatts,
   formatWatts,
-  formatWattsOfPeak as formatDetailedWattsOfPeak,
 } from "../../helpers/Format";
 import {
   formatSummaryWatts,
-  formatWattsOfPeak,
+  formatPeakReading,
 } from "../../helpers/SummaryFormat";
 import {
   adjacentMarketPricePerMWh,
@@ -410,29 +409,6 @@ function hasTradingConnection(game: GameType): boolean {
   );
 }
 
-// Keep the row and its spoken name in sync when rounding would imply a full line.
-function intertieFlowReading(flowW: number, capacityW: number) {
-  const amount = Math.abs(flowW);
-  const close =
-    amount !== capacityW &&
-    formatSummaryWatts(amount) === formatSummaryWatts(capacityW);
-  const watts = close ? formatWatts : formatSummaryWatts;
-  const limit = watts(capacityW);
-  const current = watts(amount);
-  if (close && current === limit) {
-    return {
-      reading: `${amount < capacityW ? "<" : ">"}100% of ${limit}`,
-      spoken: `${amount < capacityW ? "less" : "more"} than 100% of ${limit}`,
-    };
-  }
-  return {
-    reading: close
-      ? formatDetailedWattsOfPeak(amount, capacityW)
-      : formatWattsOfPeak(amount, capacityW),
-    spoken: `${current} of ${limit}`,
-  };
-}
-
 // Live state for the section header, beside the rule it results from
 function tradingFlowText(game: GameType): string | null {
   const lines = game.transmission?.lines ?? [];
@@ -774,7 +750,7 @@ export default function TransmissionPanel({
               const direction: IntertieDirection =
                 flowW > 0 ? "IMPORTING" : flowW < 0 ? "EXPORTING" : "IDLE";
               const word = DIRECTION_WORDS[direction];
-              const flow = intertieFlowReading(flowW, flowCapacityW);
+              const flow = formatPeakReading(flowW, flowCapacityW);
               // aria-label replaces a button's descendant content for its accessible name, so a
               // visually hidden span inside the row would never be announced. The label repeats
               // the visible direction word, so speech input can name what the screen shows.

@@ -15,7 +15,6 @@ import {
 } from "../../helpers/LowCashRate";
 import { currencyForLocation } from "../../helpers/Currency";
 import { formatDecimalNumber } from "../../helpers/Format";
-import { formatSummaryNumber } from "../../helpers/SummaryFormat";
 import { pendingScenarioChoice } from "../../helpers/ScenarioChoices";
 import { delta, setSpeed } from "../../reducers/Game";
 import { forecastMonthClosingCashAtCustomerRate } from "../../engine/Forecast";
@@ -159,7 +158,7 @@ export const offerLowCashWarning =
           : increase < 0.01
             ? "Raise rates <0.01%"
             : "Raise rates " +
-              formatSummaryNumber(increase, { notation: "standard" }) +
+              formatDecimalNumber(increase, { digits: 2, trim: true }) +
               "%";
     session.quotedCurrency = currency.code;
     const price =
