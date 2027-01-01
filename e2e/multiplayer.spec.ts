@@ -2771,7 +2771,22 @@ for (const [scenarioId, width] of [
     const dialogs = campaign.players.map((page) =>
       page.getByRole("dialog", { name: title }),
     );
-    await expect(dialogs[0]).toBeVisible({ timeout: 120000 });
+    // A fresh baseline between votes asks the first voter for consent again.
+    // Keep the original dialog deadline running while responding to live prompts.
+    const observeClocks = observeRunningClocks(campaign.players);
+    await Promise.all([
+      expect(dialogs[0]).toBeVisible({ timeout: 120000 }),
+      expect
+        .poll(
+          async () => {
+            if (await dialogs[0].isVisible()) return true;
+            await observeClocks();
+            return false;
+          },
+          { timeout: 120000 },
+        )
+        .toBe(true),
+    ]);
     await expect(dialogs[1]).toBeVisible();
     await expect.poll(async () => (await captureState(guest)).month).toBe(due);
     const names = await Promise.all(campaign.players.map(matchCompanyName));
