@@ -162,6 +162,9 @@ test("a live verified relay stops delivering gameplay when the independent autho
       .calls[0]?.[0] as Uint8Array<ArrayBuffer>;
     expect(confirmation.byteLength).toBe(1);
     expect(status).not.toHaveBeenCalled();
+    await expect(peers.send("guest", { kind: "heartbeat" })).rejects.toThrow(
+      "unavailable",
+    );
     fixture.channel.onmessage?.({ data: confirmation.buffer });
     expect(status).toHaveBeenLastCalledWith(["guest"]);
 
@@ -220,7 +223,7 @@ type TestGeneration = {
   answer?: RTCSessionDescriptionInit;
 };
 
-function duplex() {
+function duplex(credentialMs = Infinity) {
   jest.useFakeTimers();
   const priorPeer = globalThis.RTCPeerConnection;
   const sockets = new Map<string, Partial<Record<Side, Connection>>>();
@@ -360,7 +363,7 @@ function duplex() {
                   credential: "temporary-password",
                 },
               ],
-              remainingMs: signal(pair).remainingMs,
+              remainingMs: Math.min(credentialMs, signal(pair).remainingMs),
             } as T;
           }
           if (operation === "signal/prepare") staged ??= makeGeneration();
@@ -474,6 +477,46 @@ function records(from: number): WireMessage {
     records: [{ t: "verify" }],
   };
 }
+
+test("verified peers exchange commands and records before a delayed maintenance tick", async () => {
+  const f = duplex();
+  try {
+    await f.advance(4_000);
+    // The renderer resumes with traffic queued ahead of interval callbacks.
+    jest.clearAllTimers();
+    jest.advanceTimersByTime(4_500);
+    await f.host.send(records(1));
+    await f.guest.send(command(1));
+    await settle();
+    expect(f.guest.message.mock.calls[0][1]).toEqual(records(1));
+    expect(f.host.message.mock.calls[0][1]).toEqual(command(1));
+  } finally {
+    f.close();
+  }
+});
+
+test.each(["lease", "credential", "epoch", "channel"])(
+  "a delayed tick cannot keep a relay live after losing its %s",
+  async (loss) => {
+    const f = duplex(loss === "credential" ? 7_000 : Infinity);
+    try {
+      await f.advance(4_000);
+      await f.host.send(records(1));
+      await settle();
+      expect(f.guest.message).toHaveBeenCalledTimes(1);
+      jest.clearAllTimers();
+      jest.advanceTimersByTime(loss === "lease" ? 12_000 : 4_500);
+      if (loss === "epoch")
+        f.host.peers.update({ ...authority, epoch: "next" }, performance.now());
+      if (loss === "channel")
+        f.sockets.get("generation-1")!.host!.channel.readyState = "closed";
+      await expect(f.host.send(records(2))).rejects.toThrow("unavailable");
+      expect(f.guest.message).toHaveBeenCalledTimes(1);
+    } finally {
+      f.close();
+    }
+  },
+);
 
 test("forgetting a peer closes its link without waiting for the next signal poll", async () => {
   const f = duplex();
