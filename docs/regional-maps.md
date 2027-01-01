@@ -365,6 +365,14 @@ Routing uses all eligible GRWL widths, including the reaches below 50 m, and the
 
 The renderer applies each additional route as a whole, on the matching 10 km projection. It requires a terminal arm and avoids closing a route already linked through the river network. It can add a second face to a one-ended hydro site while preserving its original outlet and bank reservations. An ordered source trace can span up to two ordinary forest or plains plots. The scene fits structures to the riverbanks. The underlying plots retain their terrain, resource rules and ownership. Cities, landmarks, special sites and relief block intermediate crossings. Physical flow, dam placement and saved water masks still use the original board.
 
+### What the player sees at bends and mouths
+
+The near bank can hide an entire narrow stream at low water. Its water mesh now sits higher within the existing banks at low runoff. This adjustment fades as the water rises and matches at shared edges. At a three-way bend, a quadratic curve rounds the long outside bank. A reach entering and leaving the same face within 1.5 km of a junction gets a short rounded end if no other reach intersects the tile. Other headwaters keep a longer taper.
+
+The generator retains sparse measurements lost in compression. An isolated reach cutting across a shared corner within 1.5 km can supply the width on a two-port bend. Between two crossings of the same measured reach it can also recover up to four missed faces within 2 km of that reach. A fork or competing nearby line stops this interpolation. These allowances reflect the grid resolution. They do not establish the exact position of a local bank.
+
+A unique surveyed traversal into a neighboring basin can open a mouth. An unconnected tidal endpoint within 1 km of a single ocean face can also reach the sea. At Detroit, the lake reach ends above Amherstburg. The route continues to [Detroit River Light at the Lake Erie entrance](https://nauticalcharts.noaa.gov/publications/coast-pilot/files/cp6/CPB6_C07_WEB.pdf#page=4). Near Alton, the surveyed 1,008 m Mississippi reach crosses west into the adjoining lake cell. Two verified short returns close whole rivers in projection. The first 482 m of the Río Cobre in Kingston and an 891 m excursion near Darwin can be trimmed only where the other path remains connected.
+
 ### Stroke sizes
 
 | Reach median in metres | Stroke across the tile |

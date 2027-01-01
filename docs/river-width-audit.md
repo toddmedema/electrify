@@ -14,6 +14,16 @@ The review corrected both latitude-40° seams south of Pittsburgh and the Youghi
 
 Residual uncertainty includes absent tributaries, channels leaving a cropped board and cases where projected topology conflicts with reserved parcels. For example, the St. Louis opening reserves Alton on the Mississippi and Porto's candidate crosses hills. The renderer leaves those sites intact. The counts are conditional on this seed and map extent. An added link is one reciprocal pair, including both ends of a route through an intermediate plot as separate links.
 
+### Production screenshot review
+
+QA inspected all 286 opening maps twice in production Chromium, in 58 batches per pass. Each batch contained five cities except the final batch of one. Reviewers used Custom Game at 1280 × 880, paused the map, checked the saved city ID, waited for the survey response and a drawn WebGL scene and compared the same seed on the next pass. The table below uses the fixed Data Center run for reproducible counts. The screenshot review used the default custom grid, with a separate recorded seed for each city.
+
+The first pass exposed breaks hidden by the connectivity diagrams. The near bank hid narrow streams, including in Atlanta. A displaced corner pinched the Paraguay at Asunción. The Detroit River ended before Lake Erie and the Rosetta branch near Alexandria stopped short of the sea. Reviewers also found a closed Río Cobre and a repeated bend in Darwin's expanded data. The second pass caught pointed junctions at Ahmedabad, Hanoi and Guayaquil, along with oversized returns at Geneva and Hyderabad. Shortening those returns initially left triangular gaps in the ground. The final pass rechecked all 119 opening scenes containing either affected geometry plus ten comparison views in 26 batches. All 157 other final captures matched their previously reviewed PNGs byte for byte. QA found no further material rendering defects in the rechecked views. Across the catalog, 257 opening screenshots changed relative to the first pass.
+
+Some apparent breaks have no safe surveyed connection under these rules. A hydro site near Azambuja on Lisbon's map already has two ports. Alton still interrupts the eastern arm near St. Louis. The endpoints near Tunis and Vladivostok lack a unique nearby sea crossing. Montréal's repeated pools include schematic hydro sites. The two channels south of Wilmington on Philadelphia's map are present in GRWL. These features were retained. The review does not cover every seed, pan position, water level or expanded board in screenshots.
+
+### Catalog profiles
+
 | Location             | Opening tiles | Opening        | Ring 18          | Opening courses | Ring 18 courses | Evidence and review focus                                         |
 | -------------------- | ------------: | -------------- | ---------------- | --------------- | --------------- | ----------------------------------------------------------------- |
 | PIT                  |          1027 | 96/83/52/17/8  | 95/83/54/17/8    | 13/1/2/18/79    | 14/1/2/17/80    | [Ohio and its two feeders](regional-geography-audit.md#shard-01)  |

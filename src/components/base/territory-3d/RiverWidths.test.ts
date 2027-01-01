@@ -549,7 +549,9 @@ it.each([
     regionalProjection(geo.center),
   );
   expect(cells.map((cell) => tiles.get(cell)?.waterMask)).toEqual(masks);
-  if (id === "Kingston") expect(tiles.get("-1,-1")?.bends).toEqual([1, 3]);
+  expect(cells.flatMap((c) => tiles.get(c)?.bends ?? [])).toEqual(
+    id === "Kingston" ? [1, 3] : [],
+  );
 });
 it.each([
   ["Memphis", -1, 0, 1, 0],
