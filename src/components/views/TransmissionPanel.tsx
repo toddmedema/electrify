@@ -57,6 +57,7 @@ import {
   formatForecastPercent,
   formatForecastWatts,
   formatWatts,
+  formatWattsOfPeak as formatDetailedWattsOfPeak,
 } from "../../helpers/Format";
 import {
   formatSummaryWatts,
@@ -409,6 +410,29 @@ function hasTradingConnection(game: GameType): boolean {
   );
 }
 
+// Keep the row and its spoken name in sync when rounding would imply a full line.
+function intertieFlowReading(flowW: number, capacityW: number) {
+  const amount = Math.abs(flowW);
+  const close =
+    amount !== capacityW &&
+    formatSummaryWatts(amount) === formatSummaryWatts(capacityW);
+  const watts = close ? formatWatts : formatSummaryWatts;
+  const limit = watts(capacityW);
+  const current = watts(amount);
+  if (close && current === limit) {
+    return {
+      reading: `${amount < capacityW ? "<" : ">"}100% of ${limit}`,
+      spoken: `${amount < capacityW ? "less" : "more"} than 100% of ${limit}`,
+    };
+  }
+  return {
+    reading: close
+      ? formatDetailedWattsOfPeak(amount, capacityW)
+      : formatWattsOfPeak(amount, capacityW),
+    spoken: `${current} of ${limit}`,
+  };
+}
+
 // Live state for the section header, beside the rule it results from
 function tradingFlowText(game: GameType): string | null {
   const lines = game.transmission?.lines ?? [];
@@ -750,7 +774,7 @@ export default function TransmissionPanel({
               const direction: IntertieDirection =
                 flowW > 0 ? "IMPORTING" : flowW < 0 ? "EXPORTING" : "IDLE";
               const word = DIRECTION_WORDS[direction];
-              const flowReading = formatWattsOfPeak(flowW, flowCapacityW);
+              const flow = intertieFlowReading(flowW, flowCapacityW);
               // aria-label replaces a button's descendant content for its accessible name, so a
               // visually hidden span inside the row would never be announced. The label repeats
               // the visible direction word, so speech input can name what the screen shows.
@@ -760,7 +784,7 @@ export default function TransmissionPanel({
                   ? "paused"
                   : direction === "IDLE"
                     ? `idle, ${formatSummaryWatts(flowCapacityW)} available`
-                    : `${word.toLowerCase()} ${formatSummaryWatts(Math.abs(flowW))} of ${formatSummaryWatts(flowCapacityW)}`;
+                    : `${word.toLowerCase()} ${flow.spoken}`;
               // Badged like a storage row's activity, but on the left/right axis the exchange
               // summary uses, so exporting never borrows a battery's up/down "charging" arrow.
               // Decorative: the reading and the button's name already say it.
@@ -845,7 +869,7 @@ export default function TransmissionPanel({
                                   ? "Paused"
                                   : inherited && direction === "IDLE"
                                     ? `Idle · ${formatSummaryWatts(flowCapacityW)}`
-                                    : `${word} ${flowReading}`
+                                    : `${word} ${flow.reading}`
                             }
                             detail={construction?.detail}
                             progress={
