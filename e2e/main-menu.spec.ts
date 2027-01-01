@@ -1464,6 +1464,66 @@ test.describe(() => {
   });
 });
 
+test("the installed launch keeps the valley fixed as infrastructure appears @phone @minimum-phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+    // Capture the actual hill outlines in screen coordinates, including the
+    // additional translation of the foreground on narrow screens.
+    const ellipse = CanvasRenderingContext2D.prototype.ellipse;
+    CanvasRenderingContext2D.prototype.ellipse = function (...args) {
+      if (this.canvas.closest("#appStartup, #menuCard")) {
+        const [x, y, rx, ry] = args;
+        const transform = this.getTransform();
+        const point = transform.transformPoint({ x, y });
+        const { left, top } = this.canvas.getBoundingClientRect();
+        const hills = JSON.parse(this.canvas.dataset.hills || "[]");
+        hills.push([
+          left + point.x,
+          top + point.y,
+          rx * transform.a,
+          ry * transform.d,
+        ]);
+        this.canvas.dataset.hills = JSON.stringify(hills.slice(-5));
+      }
+      return ellipse.apply(this, args);
+    };
+  });
+  const { start_url } = await (await page.request.get("/manifest.json")).json();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/static/js/*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const size = page.viewportSize()!;
+  const sizes = [size, { width: size.height, height: size.width }];
+  const before = [];
+  try {
+    await page.goto(start_url, { waitUntil: "commit" });
+    for (const viewport of sizes) {
+      await page.setViewportSize(viewport);
+      const layer = page.locator("#appStartup .startupValley");
+      await expect(layer).toBeVisible();
+      await expect(layer).toHaveAttribute("width", String(viewport.width));
+      before.push(await layer.getAttribute("data-hills"));
+    }
+  } finally {
+    release();
+  }
+  await expect(page.locator("#appStartup")).toHaveCount(0);
+  const menu = page.locator("#menuCard canvas");
+  for (const viewport of sizes.reverse()) {
+    await page.setViewportSize(viewport);
+    await expect(menu).toHaveAttribute("width", String(viewport.width));
+    const expected = before.pop();
+    expect(expected).toBeTruthy();
+    await expect(menu).toHaveAttribute("data-hills", expected!);
+  }
+});
+
 test("valley circles stay round across viewport changes", async ({ page }) => {
   // Measure the painted axes before clouds, mountains or the menu obscure them.
   await page.addInitScript(() => {
