@@ -1,7 +1,11 @@
 import "../Store";
+import { serialize } from "node:v8";
 import { isCityTerrain } from "../helpers/CityTerrain";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
-import { multiplayerTerritoryTiles } from "../helpers/MultiplayerTerritory";
+import {
+  multiplayerTerritoryTiles,
+  multiplayerTerritoryViews,
+} from "../helpers/MultiplayerTerritory";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { newMatchSpec } from "./WorkerProtocol";
@@ -38,6 +42,8 @@ test.each([
       "epoch",
     );
     const board = multiplayerTerritoryTiles(grids[0]);
+    // A view can cross a structured-clone boundary without carrying projection functions.
+    expect(() => serialize(multiplayerTerritoryViews(grids[0]))).not.toThrow();
     const tileAt = new Map(board.map((tile) => [tile.id, tile]));
     const allocated = new Set();
     for (const grid of grids) {
