@@ -603,10 +603,12 @@ test("the crescent rises and sets at the mountains without a dark disk or detach
   await page.goto("/");
   const valley = page.locator("#menuCard canvas[aria-hidden=true]");
   // Production waits for two animation frames after checking stored data.
-  // Drive startup until the first paint so loading time cannot shift moonrise.
+  // The sky clock starts at handoff, once the menu owns the canvas.
   await expect
     .poll(async () => {
       if (!(await valley.count())) await page.clock.runFor(16);
+      else if (await page.locator("#appStartup").count())
+        await page.clock.runFor(500);
       return valley.evaluateAll(([canvas]) => canvas?.getAttribute("width"));
     })
     .toBe("1280");
@@ -1462,6 +1464,73 @@ test.describe(() => {
     await page.keyboard.press("ArrowUp");
     await expectFooterTooltip(page, actions.last());
   });
+});
+
+test("construction starts on the unchanged valley and finishes once in 20 seconds", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  await pauseBrowserClock(page);
+  await page.addInitScript(() => {
+    // Record painted landmarks instead of testing the animation's schedule constants.
+    const fill = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (x, y, w, h) {
+      if (y === 0 || y === 444 || y === 551 || y === -51 || y === 266) {
+        if (this.canvas.closest("#menuCard")) {
+          const data = this.canvas.dataset;
+          if (x === 0 && y === 0) data.layers = "";
+          if (x === 792 && y === 444) data.layers += "quay ";
+          if (x === 0 && y === 551 && h === 10) data.layers += "rail ";
+          if (x === -57 && y === 0 && w === 114 && h === 8)
+            data.layers += "dam ";
+          if (x === -4 && y === -51) data.layers += "solar ";
+          if (x === 848 && y === 266)
+            data.tower = String(this.getTransform().d);
+        }
+      }
+      return fill.call(this, x, y, w, h);
+    };
+    document.addEventListener("DOMContentLoaded", () => {
+      const terrain = document
+        .querySelector<HTMLCanvasElement>("#appStartup canvas")
+        ?.toDataURL();
+      document.addEventListener("electrify-ready", () =>
+        queueMicrotask(() => {
+          const menu =
+            document.querySelector<HTMLCanvasElement>("#menuCard canvas")!;
+          menu.dataset.matched = String(menu.toDataURL() === terrain);
+        }),
+      );
+    });
+  });
+  await page.goto("/?utm_source=homescreen");
+  const menu = page.locator("#menuCard canvas");
+  await expect(menu).toBeAttached();
+  await page.clock.runFor(501);
+  await expect(menu).toHaveAttribute("data-matched", "true");
+  await expect(menu).toHaveAttribute("data-layers", "");
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeEnabled();
+  await page.clock.fastForward(4000);
+  await expect(menu).toHaveAttribute("data-layers", "quay ");
+  await page.clock.fastForward(4000);
+  await expect(menu).toHaveAttribute("data-layers", "quay rail ");
+  await page.clock.fastForward(4000);
+  await expect(menu).toHaveAttribute("data-layers", "quay rail dam ");
+  await page.clock.fastForward(6000);
+  await expect(menu).toHaveAttribute("data-layers", /dam solar/);
+  const height = Number(await menu.getAttribute("data-tower"));
+  expect(height).toBeGreaterThan(0);
+  expect(height).toBeLessThan(1);
+  await page.clock.fastForward(2100);
+  await expect(menu).toHaveAttribute("data-tower", "1");
+  await page.setViewportSize({ width: 1200, height: 720 });
+  await page.clock.runFor(32);
+  await expect(menu).toHaveAttribute("width", "1200");
+  await expect(menu).toHaveAttribute("data-layers", /dam solar/);
 });
 
 test("the installed launch keeps the valley fixed as infrastructure appears @phone @minimum-phone", async ({
