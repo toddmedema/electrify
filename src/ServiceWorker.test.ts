@@ -1160,3 +1160,14 @@ it("retries an incomplete offline audio cache and does not re-download stored tr
     ),
   ).toHaveLength(1);
 });
+
+it("reuses the prewarmed hashed river survey without a background transfer", async () => {
+  const sw = dataWorker();
+  const url = "/static/media/RiverWidths.0123456789abcdefabcd.bin";
+  sw.entries.set(url, response(true, "survey"));
+  sw.fetch.mockResolvedValue(response(true, "duplicate"));
+  const event = sw.request("cors", url);
+  expect(await (await event.result).text()).toBe("survey");
+  await Promise.all(event.work);
+  expect(sw.fetch).not.toHaveBeenCalled();
+});

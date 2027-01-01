@@ -396,7 +396,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.integrity || /\/data\/weather\/.*\.bin$/.test(url.pathname)) {
+  // A new survey gets a new URL. Do not download it again after build prewarming.
+  if (
+    request.integrity ||
+    /\/data\/weather\/.*\.bin$/.test(url.pathname) ||
+    /^\/static\/media\/RiverWidths\.[a-f0-9]+\.bin$/.test(url.pathname)
+  ) {
     let storage = Promise.resolve();
     const verified = caches.match(cacheKey(request)).then(async (cached) => {
       if (cached && (await matchesIntegrity(cached, request.integrity)))

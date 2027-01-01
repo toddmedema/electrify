@@ -157,6 +157,45 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
   return diagnostics!;
 }
 
+test("Pittsburgh recovers the Ohio on the mounted map after a failed survey fetch", async ({
+  page,
+}) => {
+  // Intercept the page fetch even when the service worker prewarmed the asset.
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    let requests = 0;
+    const restored = new Promise<void>((resolve) =>
+      window.addEventListener("restore-survey", () => resolve(), {
+        once: true,
+      }),
+    );
+    window.fetch = async (input, init) => {
+      if (String(input).includes("RiverWidths")) {
+        document.documentElement.dataset.surveyRequests = String(++requests);
+        if (requests === 1) return new Response(null, { status: 503 });
+        await restored;
+      }
+      return original(input, init);
+    };
+  });
+  const { canvas } = await startPausedMap(page, "dark", "ready", 103);
+  const ohio = async () => {
+    const { scene } = await readyDiagnostics(canvas, true);
+    const key = scene?.find(
+      ({ id }) => id === "terrain:frontier:0:0",
+    )?.modelKey;
+    const widths = key?.match(/:widths:(\d+)/);
+    return widths && Number(widths[1]) & 3;
+  };
+  await expect.poll(ohio).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("restore-survey")));
+  await expect.poll(ohio, { timeout: 10000 }).toBe(3);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-survey-requests",
+    "2",
+  );
+});
+
 test("Lake Champlain follows its Hydro reservoir across tile joins after resume", async ({
   page,
 }) => {

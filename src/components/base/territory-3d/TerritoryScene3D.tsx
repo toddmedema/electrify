@@ -25,27 +25,44 @@ import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { GraphicsQuality, MapFrame } from "./Types";
 
 let pendingSurvey: Promise<RiverSurvey> | undefined;
+function loadRiverSurvey() {
+  return (pendingSurvey ??= Promise.resolve()
+    .then(() => fetch(surveyUrl))
+    .then((response) => {
+      if (!response.ok) throw new Error("River survey unavailable");
+      return response.arrayBuffer();
+    })
+    .then(readRiverSurvey)
+    .catch((error) => {
+      pendingSurvey = undefined;
+      throw error;
+    }));
+}
+
 function useRiverSurvey() {
   const [survey, setSurvey] = React.useState<RiverSurvey>();
   React.useEffect(() => {
     let current = true;
-    pendingSurvey ??= Promise.resolve()
-      .then(() => fetch(surveyUrl))
-      .then((response) => {
-        if (!response.ok) throw new Error("River survey unavailable");
-        return response.arrayBuffer();
-      })
-      .then(readRiverSurvey);
-    pendingSurvey.then(
-      (data) => {
-        if (current) setSurvey(data);
-      },
-      () => {
-        pendingSurvey = undefined;
-      },
-    );
+    let timer: number | undefined;
+    const loaded = (data: RiverSurvey) => {
+      if (current) setSurvey(data);
+    };
+    // Share the request across maps. Keep the minimum stroke if the retry fails.
+    const retry = () => {
+      if (!navigator.onLine) return;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
+      void loadRiverSurvey().then(loaded, () => undefined);
+    };
+    void loadRiverSurvey().then(loaded, () => {
+      if (!current) return;
+      window.addEventListener("online", retry);
+      if (navigator.onLine) timer = window.setTimeout(retry, 1500);
+    });
     return () => {
       current = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
     };
   }, []);
   return survey;

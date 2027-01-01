@@ -98,7 +98,7 @@ function riverBankFaces(model: MapModel): readonly BankFace[] {
   return faces;
 }
 
-export function clipToRiverBanks(
+function clipToRiverBanks(
   polygon: readonly GroundPoint[],
   bounds: GroundBounds,
   river: MapModel,
@@ -118,6 +118,30 @@ export function clipToRiverBanks(
   );
 }
 
+function areaOf(patches: readonly (readonly GroundPoint[])[]) {
+  let area = 0;
+  for (const patch of patches) {
+    for (let i = 1; i < patch.length - 1; i++) {
+      const [[x, z], [a, b], [c, d]] = [patch[0], patch[i], patch[i + 1]];
+      area += Math.abs((a - x) * (d - z) - (c - x) * (b - z)) / 2;
+    }
+  }
+  return area;
+}
+
+/** A fully dry street needs no internal cuts along terrain triangles. */
+export function streetPatches(
+  polygon: readonly GroundPoint[],
+  bounds: GroundBounds,
+  river: MapModel,
+) {
+  const patches = clipToRiverBanks(polygon, bounds, river);
+  return patches.length > 1 &&
+    Math.abs(areaOf(patches) - areaOf([polygon])) < 1e-12
+    ? [polygon]
+    : patches;
+}
+
 /** Whether the rendered banks cover the whole of a convex shape. */
 function isDry(
   shape: readonly GroundPoint[],
@@ -125,14 +149,7 @@ function isDry(
   area: number,
   river: MapModel,
 ): boolean {
-  let dryArea = 0;
-  for (const patch of clipToRiverBanks(shape, bounds, river)) {
-    for (let i = 1; i < patch.length - 1; i++) {
-      const [[x, z], [a, b], [c, d]] = [patch[0], patch[i], patch[i + 1]];
-      dryArea += Math.abs((a - x) * (d - z) - (c - x) * (b - z)) / 2;
-    }
-  }
-  return dryArea >= area - 1e-7;
+  return areaOf(clipToRiverBanks(shape, bounds, river)) >= area - 1e-7;
 }
 
 export function isDryRiverLot(bounds: GroundBounds, river: MapModel): boolean {

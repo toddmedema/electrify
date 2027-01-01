@@ -1,3 +1,4 @@
+import { getTerrainModel } from "./TerrainModels";
 import { getCityStreetModel } from "./CityStreets";
 import { MeshBuilder } from "./MeshBuilder";
 import type { MapModel } from "./Types";
@@ -83,4 +84,29 @@ test("cuts street and pavement triangles away from an occupied lot", () => {
       ).toBe(true);
     }
   }
+});
+
+test("keeps dry paving intact across terrain triangles beside a stream", () => {
+  const river = getTerrainModel("river", {
+    ports: [0, 3],
+    riverWidths: 1 | (1 << 6),
+    variant: 0,
+  });
+  const { parts } = getCityStreetModel({
+    q: 0,
+    r: 0,
+    adjacentEdges: 63,
+    river,
+  });
+  const { positions: p } = parts[0].mesh;
+  let area = 0;
+  for (let i = 0; i < p.length; i += 9) {
+    area +=
+      Math.abs(
+        (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]) -
+          (p[i + 6] - p[i]) * (p[i + 5] - p[i + 2]),
+      ) / 2;
+  }
+  expect(area).toBeCloseTo(0.759225, 5);
+  expect(p.length / 9).toBeLessThan(300);
 });
