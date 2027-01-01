@@ -1,8 +1,9 @@
+import { formatForecastNumber } from "../../helpers/Format";
 import type { GameType } from "../../Types";
 import { borderCapacityChanges } from "../../helpers/MultiplayerTerritory";
 import type { MapConnectionQuote } from "../../helpers/MapConnections";
 
-const mw = (watts: number) => Math.floor(watts / 100000) / 10;
+const mw = (watts: number) => formatForecastNumber(watts / 1e6);
 
 export function borderCapacityLabels(
   game: GameType,

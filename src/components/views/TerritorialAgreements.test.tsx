@@ -95,10 +95,10 @@ it("reviews the same winter offer from each side and only bills delivered power"
       screen.getByText("Earn up to $290k/mo at full delivery"),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Buy" }));
-    const send = screen.getByRole("button", { name: "Send offer" });
-    fireEvent.submit(
-      screen.getByRole("spinbutton", { name: /Power/ }).closest("form")!,
-    );
+    const send = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Send offer",
+    });
+    fireEvent.submit(send.form!);
     expect(world.edges[0].season).toBeUndefined();
     expect(send).toBeDisabled();
     expect(await screen.findByText(/Lowest line capacity/)).toBeVisible();
@@ -132,16 +132,19 @@ it("reviews the same winter offer from each side and only bills delivered power"
       "You pay $160 per missing MWh (2×)",
     );
     const season = world.edges[0].season!;
-    season.promisedMWh = 10;
-    season.deliveredMWh = 8;
+    season.promisedMWh = 12600;
+    season.deliveredMWh = 9450;
     for (seat of ["0", "1"]) {
       const game = roomView(world, seat).game!;
       game.date = { ...game.date, monthsElapsed: 11 };
       rerender(view(game));
-      expect(screen.getByText("Delivered 8 of 10 MWh needed")).toBeVisible();
+      expect(screen.getByText(/Power (bought|sold) · \$760k/)).toBeVisible();
+      expect(
+        screen.getByText("Delivered 9.5k of 13k MWh needed"),
+      ).toBeVisible();
       expect(
         screen.getByText(
-          seat === "0" ? "Penalty received · $320" : "Penalty paid · $320",
+          seat === "0" ? "Penalty received · $500k" : "Penalty paid · $500k",
         ),
       ).toBeVisible();
     }
@@ -180,6 +183,12 @@ it("shows the local shortage and no cost estimate for an empty fleet, then repri
   game.multiplayer!.pricePerMWh = 91.2;
   rerender(view(game));
   expect(input).toHaveValue(99);
+  expect(screen.getByText("Spot $91 · +$7.8")).toBeVisible();
+  fireEvent.change(input, { target: { value: "123" } });
+  expect(screen.getByText("Spot $91 · +$32")).toBeVisible();
+  expect(screen.getByText(/You receive/)).toHaveTextContent(
+    "$246 per missing MWh",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(
     screen.getByRole("button", { name: "Propose seasonal trade" }),
@@ -216,7 +225,7 @@ it("warns only above the seasonal forecast and still allows the full rated line"
     createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
     "0",
   ).game!;
-  game.multiplayer!.peers![0].corridor.capacityW = 100e6;
+  game.multiplayer!.peers![0].corridor.capacityW = 40e6;
   render(view(game));
   fireEvent.click(
     screen.getByRole("button", { name: "Propose seasonal trade" }),
@@ -225,11 +234,11 @@ it("warns only above the seasonal forecast and still allows the full rated line"
   expect(screen.getByRole("button", { name: "Send offer" })).toBeDisabled();
   const low = await screen.findByText(/Lowest line capacity/);
   const limit = () => Number(low.textContent!.match(/[\d.]+/)![0]);
-  expect(limit()).toBeLessThan(100);
+  expect(limit()).toBeLessThan(40);
   expect(screen.queryByRole("alert")).toBeNull();
-  fireEvent.change(input, { target: { value: String(Math.floor(limit())) } });
+  fireEvent.change(input, { target: { value: String(limit() - 1) } });
   expect(screen.queryByRole("alert")).toBeNull();
-  fireEvent.change(input, { target: { value: "100" } });
+  fireEvent.change(input, { target: { value: "40" } });
   expect(screen.getByRole("alert")).toBe(low);
   fireEvent.click(screen.getByRole("button", { name: "Sell" }));
   expect(screen.getByRole("alert")).toHaveClass("lineWarning");
@@ -239,45 +248,55 @@ it("warns only above the seasonal forecast and still allows the full rated line"
     target: { value: "13" },
   });
   expect(limit()).not.toBe(spring);
-  fireEvent.change(input, { target: { value: "101" } });
+  fireEvent.change(input, { target: { value: "41" } });
   expect(screen.getByRole("button", { name: "Send offer" })).toBeDisabled();
 });
 
-it("uses the hotter remote endpoint and allows an offer exactly at the low", async () => {
-  const game = roomView(
-    createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
-    "0",
-  ).game!;
-  const peer = game.multiplayer!.peers![0];
-  peer.corridor.capacityW = 100e6;
-  peer.locationId = "hot";
-  peer.trading!.remoteLocation = {
-    ...game.location,
-    id: "hot",
-    watershedId: undefined,
-  };
-  // 50°C at midnight cuts capacity by 10% without a solar reduction.
-  initWeatherFromRows(
-    "hot",
-    getRecordedWeatherRows(game.location.id).map((row, i) => ({
-      ...row,
-      TEMP_C: i % 24 === 0 ? 50 : 20,
-    })),
-    true,
-  );
-  render(view(game));
-  fireEvent.click(
-    screen.getByRole("button", { name: "Propose seasonal trade" }),
-  );
-  expect(await screen.findByText("Lowest line capacity · 90 MW")).toBeVisible();
-  const input = screen.getByRole("spinbutton", { name: /Power/ });
-  fireEvent.change(input, { target: { value: "90" } });
-  expect(screen.queryByRole("alert")).toBeNull();
-  fireEvent.change(input, { target: { value: "91" } });
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    /^Lowest line capacity · 90 MW$/,
-  );
-});
+it.each([
+  [100, 90, 91, "90"],
+  [51.1, 45, 46, "<46"],
+] as const)(
+  "warns against the raw low on a %s MW line with a hotter remote endpoint",
+  async (rating, safe, risky, warning) => {
+    const game = roomView(
+      createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
+      "0",
+    ).game!;
+    const peer = game.multiplayer!.peers![0];
+    peer.corridor.capacityW = rating * 1e6;
+    peer.locationId = "hot";
+    peer.trading!.remoteLocation = {
+      ...game.location,
+      id: "hot",
+      watershedId: undefined,
+    };
+    // 50°C at midnight cuts capacity by 10% without a solar reduction.
+    initWeatherFromRows(
+      "hot",
+      getRecordedWeatherRows(game.location.id).map((row, i) => ({
+        ...row,
+        TEMP_C: i % 24 === 0 ? 50 : 20,
+      })),
+      true,
+    );
+    render(view(game));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Propose seasonal trade" }),
+    );
+    expect(
+      await screen.findByText(
+        "Lowest line capacity · " + Math.round(rating * 0.9) + " MW",
+      ),
+    ).toBeVisible();
+    const input = screen.getByRole("spinbutton", { name: /Power/ });
+    fireEvent.change(input, { target: { value: String(safe) } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(input, { target: { value: String(risky) } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Lowest line capacity · " + warning + " MW",
+    );
+  },
+);
 
 it("acceptance waits for the outlook but remains possible without a remote line forecast", async () => {
   const game = roomView(

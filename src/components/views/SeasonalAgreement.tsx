@@ -25,8 +25,7 @@ import {
   formatForecastMoney,
   formatNumber,
   formatForecastWatts,
-  formatPricePerMWh,
-  formatMoneyConcise,
+  formatForecastNumber,
   formatMoneyFull,
 } from "../../helpers/Format";
 import { multiplayerRuntime } from "../../multiplayer/Registry";
@@ -128,7 +127,7 @@ export default function SeasonalAgreement({
             {incoming &&
               !season.accepted &&
               !expired &&
-              ` · Spot ${formatMoneyConcise(spot)}`}
+              ` · Spot ${formatForecastMoney(spot)}`}
           </Typography>
           {season.accepted && !scheduled ? (
             <Delivery season={season} selling={selling} />
@@ -283,8 +282,8 @@ export default function SeasonalAgreement({
                   required
                   helperText={
                     valid && usd !== spot
-                      ? `Spot ${formatMoneyConcise(spot)} · ${usd < spot ? "−" : "+"}${formatMoneyConcise(Math.abs(spot - usd))}`
-                      : `Spot ${formatMoneyConcise(spot)}`
+                      ? `Spot ${formatForecastMoney(spot)} · ${usd < spot ? "−" : "+"}${formatForecastMoney(Math.abs(spot - usd))}`
+                      : `Spot ${formatForecastMoney(spot)}`
                   }
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
@@ -357,18 +356,18 @@ function Delivery({ season, selling }: { season: Season; selling: boolean }) {
     <div className="seasonTerms" role="status">
       <Typography variant="body2">
         {promisedMWh
-          ? `Delivered ${formatNumber(Math.round(deliveredMWh))} of ${formatNumber(Math.round(promisedMWh))} MWh needed`
+          ? `Delivered ${formatForecastNumber(deliveredMWh)} of ${formatForecastNumber(promisedMWh)} MWh needed`
           : "No power needed"}
       </Typography>
       {promisedMWh > 0 && (
         <>
           <Typography variant="body2">
             {selling ? "Power sold" : "Power bought"} ·{" "}
-            {formatMoneyConcise(usd * deliveredMWh)}
+            {formatForecastMoney(usd * deliveredMWh)}
           </Typography>
           <Typography variant="body2">
             {selling ? "Penalty paid" : "Penalty received"} ·{" "}
-            {formatMoneyConcise(penalty)}
+            {formatForecastMoney(penalty)}
           </Typography>
         </>
       )}
@@ -391,6 +390,15 @@ function TradeContext({
     return <Typography variant="body2">Line forecast unavailable</Typography>;
   const margin = forecast?.marginW;
   const low = forecast?.lineLowW[peer.id];
+  // Keep MW comparable to the input even when a large line would abbreviate to GW.
+  const lowMW =
+    low === undefined
+      ? undefined
+      : formatNumber(low / 1e6, {
+          notation: "standard",
+          useGrouping: false,
+          maximumSignificantDigits: 2,
+        });
   const warn =
     low !== undefined && mw * 1e6 > low && mw * 1e6 <= peer.corridor.capacityW;
   return (
@@ -419,7 +427,7 @@ function TradeContext({
             {!forecast
               ? "Estimating…"
               : forecast.mwh > 0
-                ? formatPricePerMWh(forecast.cost / forecast.mwh)
+                ? `${formatForecastMoney(forecast.cost / forecast.mwh)}/MWh`
                 : "No generation"}
           </dd>
         </div>
@@ -434,7 +442,7 @@ function TradeContext({
         >
           {low === undefined
             ? "Line forecast unavailable"
-            : `Lowest line capacity · ${Math.floor(low / 1e5) / 10} MW`}
+            : `Lowest line capacity · ${warn && Number(lowMW) >= mw ? "<" : ""}${lowMW} MW`}
         </Typography>
       )}
     </section>

@@ -6,7 +6,7 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { gamePlayerColor } from "../base/PlayerColor";
 import { claimedUtilityLogo } from "../../data/UtilityLogos";
-import { formatWatts, formatPricePerMWh } from "../../helpers/Format";
+import { formatForecastWatts, formatForecastMoney } from "../../helpers/Format";
 
 import {
   TradingControls,
@@ -46,7 +46,7 @@ export default function TerritorialAgreements({
         <section aria-label="Co-op agreement rules">
           {price !== undefined && (
             <Typography variant="body2">
-              Spot price {formatPricePerMWh(price)} USD
+              Spot price {formatForecastMoney(price)}/MWh USD
             </Typography>
           )}
           <Typography variant="body2" color="textSecondary">
@@ -120,14 +120,14 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
       {!ceased && peer.connected && (
         <Typography variant="body2">
           {flow > 0 ? (
-            `Importing ${formatWatts(flow)}`
+            `Importing ${formatForecastWatts(flow)}`
           ) : flow < 0 ? (
-            `Exporting ${formatWatts(-flow)}`
+            `Exporting ${formatForecastWatts(-flow)}`
           ) : (
             <span>Connected</span>
           )}
           {" · "}
-          Current limit {formatWatts(rating)}
+          Current limit {formatForecastWatts(rating)}
         </Typography>
       )}
       {!ceased && <SeasonalAgreement game={game} peer={peer} />}
