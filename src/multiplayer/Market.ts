@@ -1,6 +1,10 @@
-import { PEER_CORRIDOR_DERATE } from "../data/Multiplayer";
+import {
+  PEER_CORRIDOR_DERATE,
+  SEASONAL_PENALTY_MULTIPLIER,
+} from "../data/Multiplayer";
 import { transmissionRatingFactor } from "../helpers/Transmission";
-import type { PeerPlan, PeerSettlement } from "../Types";
+import { GAME_TO_REAL_YEARS, TICKS_PER_HOUR } from "../Constants";
+import type { PeerPlan, PeerSettlement, TransmissionStateType } from "../Types";
 import type { Edge } from "./Types";
 
 const EPS = 0.001;
@@ -62,12 +66,111 @@ export function clearPeerMarket(
   ids: string[],
   plans: PeerPlan[],
   edges: Edge[],
+  month = 0,
+  rules: (TransmissionStateType | undefined)[] = [],
 ): PeerSettlement[] {
+  const remaining = plans.map((p) => ({ ...p }));
+  const reserved = edges.map(() => 0);
+  // Earlier signatures get first call on supply, before discretionary trades.
+  const contracts = edges
+    .flatMap((edge, i) => {
+      const s = edge.season;
+      return s?.accepted && month >= s.start && month <= s.end
+        ? [{ edge, i, s }]
+        : [];
+    })
+    .sort((a, b) => a.s.id - b.s.id);
+  const hours = GAME_TO_REAL_YEARS / TICKS_PER_HOUR;
+  // Assign each MW of need once, even if several contracts miss. Spot can
+  // still cover all physical shortages after those obligations settle.
+  const unassigned = plans.map((p) => p.shortageW);
+  const penalties = edges.map(() => 0);
+  for (const { edge, i, s } of contracts) {
+    const seller = remaining[ids.indexOf(edge[s.seller])];
+    const buyerIndex = ids.indexOf(s.seller === "a" ? edge.b : edge.a);
+    const buyer = remaining[buyerIndex];
+    if (seller.retired || buyer.retired) continue;
+    const required = Math.min(s.mw * 1e6, unassigned[buyerIndex]);
+    unassigned[buyerIndex] -= required;
+    const available = seller.contractOfferW ?? seller.offerW;
+    const watts =
+      seller.shortageW > 0
+        ? 0
+        : Math.min(required, available, rating(edge, seller, buyer));
+    if (watts > 0) seller.storageChargeW = 0;
+    seller.contractOfferW = available - watts;
+    seller.offerW = Math.max(0, seller.offerW - watts);
+    buyer.shortageW -= watts;
+    reserved[i] = s.seller === "a" ? watts : -watts;
+    penalties[i] =
+      ((required - watts) / 1e6) * hours * s.usd * SEASONAL_PENALTY_MULTIPLIER;
+    s.promisedMWh += (required / 1e6) * hours;
+    s.deliveredMWh += (watts / 1e6) * hours;
+  }
+  remaining.forEach((plan, i) => {
+    if (rules[i]?.sellingRule === "NONE") plan.offerW = 0;
+    if (rules[i]?.buyingRule === "NONE")
+      plan.shortageW = plan.storageChargeW = 0;
+  });
+  const settlements = clearSpot(ids, remaining, edges, reserved);
+  for (const { edge, i, s } of contracts) {
+    const seller = ids.indexOf(edge[s.seller]);
+    const buyer = ids.indexOf(s.seller === "a" ? edge.b : edge.a);
+    if (penalties[i]) {
+      settlements[seller].penaltyPaid =
+        (settlements[seller].penaltyPaid ?? 0) + penalties[i];
+      settlements[buyer].penaltyReceived =
+        (settlements[buyer].penaltyReceived ?? 0) + penalties[i];
+    }
+    const watts = Math.abs(reserved[i]);
+    edge.flowW += reserved[i];
+    settlements[seller].exportedW += watts;
+    settlements[seller].contractExportedW =
+      (settlements[seller].contractExportedW ?? 0) + watts;
+    settlements[buyer].importedW += watts;
+    for (const j of [seller, buyer]) {
+      settlements[j].contractAdjustment =
+        (settlements[j].contractAdjustment ?? 0) +
+        watts * (s.usd - plans[j].pricePerMWh);
+    }
+  }
+  edges.forEach((edge) => {
+    const a = ids.indexOf(edge.a),
+      b = ids.indexOf(edge.b);
+    const seller = edge.flowW >= 0 ? a : b,
+      buyer = seller === a ? b : a;
+    const { exportedW, contractExportedW } = settlements[seller];
+    const intensity = plans[seller].emissionsAt(exportedW, contractExportedW);
+    settlements[buyer].importEmissionsKgPerMWh +=
+      Math.abs(edge.flowW) * intensity;
+  });
+  settlements.forEach((s) => {
+    if (s.importedW > 0) s.importEmissionsKgPerMWh /= s.importedW;
+  });
+  return settlements;
+}
+
+function rating(edge: Edge, a: PeerPlan, b: PeerPlan) {
+  return edge.disabled
+    ? 0
+    : edge.capacityW *
+        Math.min(
+          transmissionRatingFactor(PEER_CORRIDOR_DERATE, a),
+          transmissionRatingFactor(PEER_CORRIDOR_DERATE, b),
+        );
+}
+
+function clearSpot(
+  ids: string[],
+  plans: PeerPlan[],
+  edges: Edge[],
+  reserved: number[],
+) {
   const customerPlans = plans.map((plan) => ({
     ...plan,
     offerW: (plan.storageChargeW || 0) > EPS ? 0 : plan.offerW,
   }));
-  const customers = clearFairPeerMarket(ids, customerPlans, edges);
+  const customers = clearFairPeerMarket(ids, customerPlans, edges, reserved);
   if (!plans.some((plan) => (plan.storageChargeW || 0) > EPS)) return customers;
   const protectedImports = customers.map((settlement) => settlement.importedW);
   const chargingPlans = customerPlans.map((plan, i) => ({
@@ -84,6 +187,7 @@ export function clearPeerMarket(
     ids,
     chargingPlans,
     edges,
+    reserved,
     protectedImports,
   );
   settled.forEach((settlement, i) => {
@@ -99,6 +203,7 @@ function clearFairPeerMarket(
   ids: string[],
   plans: PeerPlan[],
   edges: Edge[],
+  reserved: number[],
   protectedImports: number[] = ids.map(() => 0),
 ): PeerSettlement[] {
   const n = ids.length;
@@ -110,12 +215,13 @@ function clearFairPeerMarket(
     p.shortageW > EPS || protectedImports[i] > EPS ? 0 : Math.max(0, p.offerW),
   );
   const demands = plans.map((p) => Math.max(0, p.shortageW));
-  const ratings = edges.map((edge) => {
-    const a = plans[ids.indexOf(edge.a)],
-      b = plans[ids.indexOf(edge.b)];
-    const factor = (p: PeerPlan) =>
-      transmissionRatingFactor(PEER_CORRIDOR_DERATE, p);
-    return edge.disabled ? 0 : edge.capacityW * Math.min(factor(a), factor(b));
+  const ratings = edges.map((edge, i) => {
+    edge.ratingW = rating(
+      edge,
+      plans[ids.indexOf(edge.a)],
+      plans[ids.indexOf(edge.b)],
+    );
+    return edge.ratingW - Math.abs(reserved[i]);
   });
   const create = (
     minimum: number[],
@@ -227,25 +333,13 @@ function clearFairPeerMarket(
   edges.forEach((edge, index) => {
     const a = ids.indexOf(edge.a),
       b = ids.indexOf(edge.b);
-    edge.ratingW = ratings[index];
+
     edge.flowW = amounts[index][0] - amounts[index][1];
     const seller = edge.flowW >= 0 ? a : b,
       buyer = seller === a ? b : a;
     const watts = Math.abs(edge.flowW);
     settlements[seller].exportedW += watts;
     settlements[buyer].importedW += watts;
-  });
-  edges.forEach((edge) => {
-    const a = ids.indexOf(edge.a),
-      b = ids.indexOf(edge.b);
-    const seller = edge.flowW >= 0 ? a : b,
-      buyer = seller === a ? b : a;
-    const intensity = plans[seller].emissionsAt(settlements[seller].exportedW);
-    settlements[buyer].importEmissionsKgPerMWh +=
-      Math.abs(edge.flowW) * intensity;
-  });
-  settlements.forEach((s) => {
-    if (s.importedW > 0) s.importEmissionsKgPerMWh /= s.importedW;
   });
   return settlements;
 }

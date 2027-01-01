@@ -21,6 +21,8 @@ export const PEER_TRADE_GAS_HEAT_RATE = 10;
 /** Each grid keeps this share of its own demand in reserve before offering peers surplus. */
 export const PEER_TRADE_RESERVE_FRACTION = 0.02;
 
+export const SEASONAL_PENALTY_MULTIPLIER = 2;
+
 /** Player links derate in heat and sun like a typical existing intertie. */
 export const PEER_CORRIDOR_DERATE: Pick<
   TransmissionCorridorDefinitionType,

@@ -1,3 +1,4 @@
+import SeasonalAgreement from "./SeasonalAgreement";
 import * as React from "react";
 import { Typography } from "@mui/material";
 import type { GameType } from "../../Types";
@@ -5,8 +6,8 @@ import { CouchPlayerText } from "../../couch/PlayerColor";
 import UtilityLogoIcon from "../base/UtilityLogoIcon";
 import { gamePlayerColor } from "../base/PlayerColor";
 import { claimedUtilityLogo } from "../../data/UtilityLogos";
-import { formatWatts } from "../../helpers/Format";
-import { useMoney } from "../base/CurrencyContext";
+import { formatForecastWatts, formatForecastMoney } from "../../helpers/Format";
+
 import {
   TradingControls,
   type TransmissionPanelProps,
@@ -21,22 +22,36 @@ export default function TerritorialAgreements({
 }: Pick<TransmissionPanelProps, "game" | "onBuyingRule" | "onSellingRule"> & {
   selectedPeer?: string;
 }) {
-  const { formatPricePerMWh } = useMoney();
   const peers = game.multiplayer?.peers ?? [];
-  const first = peers.find(({ id }) => id === selectedPeer);
+  const first =
+    peers.find(({ id }) => id === selectedPeer) ??
+    peers.find(
+      ({ trading }) =>
+        trading?.season &&
+        !trading.season.accepted &&
+        trading.season.end >= game.date.monthsElapsed &&
+        trading.side !== trading.season.proposer,
+    ) ??
+    peers.find((p) => p.connected);
   const listedPeers = first
     ? [first, ...peers.filter((peer) => peer !== first)]
     : peers;
   const price = game.multiplayer?.pricePerMWh;
   return (
     <div className="territoryAgreements multiplayerAgreements">
+      {listedPeers.map((peer) => (
+        <PeerAgreement key={peer.id} game={game} peer={peer} />
+      ))}
       {game.multiplayer?.peers?.some(({ connected }) => connected) && (
         <section aria-label="Co-op agreement rules">
           {price !== undefined && (
             <Typography variant="body2">
-              Peer market price {formatPricePerMWh(price)}
+              Spot price {formatForecastMoney(price)}/MWh USD
             </Typography>
           )}
+          <Typography variant="body2" color="textSecondary">
+            These settings only affect spot trades.
+          </Typography>
           <TradingControls
             game={game}
             onBuyingRule={onBuyingRule}
@@ -44,9 +59,6 @@ export default function TerritorialAgreements({
           />
         </section>
       )}
-      {listedPeers.map((peer) => (
-        <PeerAgreement key={peer.id} game={game} peer={peer} />
-      ))}
     </div>
   );
 }
@@ -74,7 +86,6 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
   function statusLabel() {
     if (peer.retired) return "Company retired";
     if (game.multiplayer?.ending) return "Your company retired";
-    if (peer.connected) return "Connected";
     if (peer.border)
       return "Power can flow once both tile connections are complete.";
     return "Connect a tile next to this company’s grid to trade.";
@@ -101,20 +112,25 @@ function PeerAgreement({ game, peer }: { game: GameType; peer: Peer }) {
         )}
         <CouchPlayerText seatId={peer.id}>{peer.name}</CouchPlayerText>
       </Typography>
-      <Typography variant="body2" color="textSecondary" role="status">
-        {statusLabel()}
-      </Typography>
-      {!ceased && peer.connected && (
-        <Typography variant="body2">
-          {flow > 0
-            ? `Importing ${formatWatts(flow)}`
-            : flow < 0
-              ? `Exporting ${formatWatts(-flow)}`
-              : "No power flowing"}
-          {" · "}
-          {formatWatts(rating)} available
+      {(!peer.connected || ceased) && (
+        <Typography variant="body2" color="textSecondary" role="status">
+          {statusLabel()}
         </Typography>
       )}
+      {!ceased && peer.connected && (
+        <Typography variant="body2">
+          {flow > 0 ? (
+            `Importing ${formatForecastWatts(flow)}`
+          ) : flow < 0 ? (
+            `Exporting ${formatForecastWatts(-flow)}`
+          ) : (
+            <span>Connected</span>
+          )}
+          {" · "}
+          Current limit {formatForecastWatts(rating)}
+        </Typography>
+      )}
+      {!ceased && <SeasonalAgreement game={game} peer={peer} />}
     </section>
   );
 }

@@ -46,3 +46,107 @@
     }
   }
 }
+
+.seasonPanel {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 12px;
+  .seasonTerms {
+    gap: 4px;
+    padding-top: 6px;
+  }
+  margin-top: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  .MuiButton-root {
+    min-height: 40px;
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+  }
+  .MuiTypography-overline {
+    line-height: 1.4;
+    color: var(--font-color-faded);
+  }
+}
+
+.seasonFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+  margin-top: 4px;
+}
+
+.seasonDialog {
+  .MuiDialog-paper {
+    margin: 12px;
+    width: calc(100% - 24px);
+  }
+  .MuiButton-root,
+  .MuiToggleButton-root,
+  .MuiInputBase-root {
+    min-height: 40px;
+    @media (pointer: coarse) {
+      min-height: 44px;
+    }
+  }
+}
+.seasonForm {
+  display: grid;
+  gap: 12px;
+  @media (max-height: 680px) {
+    gap: 9px;
+  }
+}
+
+.tradeContext {
+  margin: 0;
+  display: grid;
+  dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+  }
+  gap: 6px;
+  dt {
+    color: var(--font-color-faded);
+    font-size: 13px;
+    line-height: 16px;
+  }
+  dd {
+    margin: 4px 0 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+}
+.seasonForm > .MuiTextField-root {
+  margin-top: 4px;
+}
+.seasonForm .MuiFormHelperText-root {
+  margin-inline: 0;
+}
+.tradeContext .lineWarning {
+  font-weight: 700;
+  color: var(--warning-icon);
+}
+.tradeForecastLabel {
+  font-weight: 600;
+  font-size: 14px;
+}
+.seasonTerms > .manual-link {
+  justify-self: start;
+  padding-inline: 0;
+}
+.seasonTerms {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+.tradeShortage {
+  color: color-mix(in srgb, var(--blackout-red), white 28%);
+}
