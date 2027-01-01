@@ -253,11 +253,12 @@ it("warns only above the seasonal forecast and still allows the full rated line"
 });
 
 it.each([
-  [100, 90, 91, "90"],
-  [51.1, 45, 46, "<46"],
+  [100, 90, 91, "90", "90", "90"],
+  [51.1, 45, 46, "46", "46", "<46"],
+  [138, 123, 125, "120", ">120", "120"],
 ] as const)(
   "warns against the raw low on a %s MW line with a hotter remote endpoint",
-  async (rating, safe, risky, warning) => {
+  async (rating, safe, risky, initial, safeLabel, warning) => {
     const game = roomView(
       createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
       "0",
@@ -284,13 +285,14 @@ it.each([
       screen.getByRole("button", { name: "Propose seasonal trade" }),
     );
     expect(
-      await screen.findByText(
-        "Lowest line capacity · " + Math.round(rating * 0.9) + " MW",
-      ),
+      await screen.findByText("Lowest line capacity · " + initial + " MW"),
     ).toBeVisible();
     const input = screen.getByRole("spinbutton", { name: /Power/ });
     fireEvent.change(input, { target: { value: String(safe) } });
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText("Lowest line capacity · " + safeLabel + " MW"),
+    ).toBeVisible();
     fireEvent.change(input, { target: { value: String(risky) } });
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Lowest line capacity · " + warning + " MW",

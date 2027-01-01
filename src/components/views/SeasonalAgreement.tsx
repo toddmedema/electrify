@@ -401,6 +401,13 @@ function TradeContext({
         });
   const warn =
     low !== undefined && mw * 1e6 > low && mw * 1e6 <= peer.corridor.capacityW;
+  // Clarify only when rounding would contradict the offer's warning state.
+  const qualifier =
+    warn && Number(lowMW) >= mw
+      ? "<"
+      : low !== undefined && mw * 1e6 <= low && Number(lowMW) < mw
+        ? ">"
+        : "";
   return (
     <section className="tradeContext" aria-label="Your forecast">
       <div className="tradeForecastLabel">Your forecast before trades</div>
@@ -442,7 +449,7 @@ function TradeContext({
         >
           {low === undefined
             ? "Line forecast unavailable"
-            : `Lowest line capacity · ${warn && Number(lowMW) >= mw ? "<" : ""}${lowMW} MW`}
+            : `Lowest line capacity · ${qualifier}${lowMW} MW`}
         </Typography>
       )}
     </section>
