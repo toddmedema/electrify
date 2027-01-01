@@ -380,11 +380,9 @@ function riverStrip(
     [b, d, landD, landB].map((p) => point(p)),
     floor.turf,
   );
-  const start = floor.impounded ? 0 : riseA;
-  const end = floor.impounded ? 0 : riseB;
   surface(
     water,
-    [point(a, start), point(c, end), point(d, end), point(b, start)],
+    [point(a, riseA), point(c, riseB), point(d, riseB), point(b, riseA)],
     (i) => (i === 0 || i === 3 ? startColor : endColor),
   );
   if (a !== b || c !== d) {
@@ -436,7 +434,7 @@ function riverAlongAxis(
   water: MeshBuilder,
   along: ReturnType<typeof riverAxis>,
   profile: readonly ChannelProfile[],
-  dryWaterRiseAt?: (x: number) => number,
+  dryWaterRiseAt: (x: number, halfWidth: number) => number,
   scale = 1,
 ) {
   let previous: RiverSection | undefined;
@@ -449,7 +447,7 @@ function riverAlongAxis(
       halfWidth * scale,
       -land,
       land,
-      dryWaterRiseAt?.(x),
+      dryWaterRiseAt(x, halfWidth),
     );
     if (previous) riverStrip(floor, water, previous, section);
     previous = section;
@@ -461,10 +459,16 @@ type FeederProfile = readonly [
   ...channels: (readonly [center: number, halfWidth: number])[],
 ];
 
+// At low water the near bank hides roughly 0.10 tile of horizontal channel.
+// Raise narrower reaches as they taper. The shader fades this out at high water.
+const streamRise = (halfWidth: number) => Math.max(0, 0.09 - halfWidth);
+
 /** Narrow feeder water remains visible at low runoff and grades down before the tile edge. */
-function headwaterRise(x: number) {
+function headwaterRise(x: number, floor: GroundBuilder, scale: number) {
+  const rise = streamRise(RIVER_PORT_HALF_WIDTH * scale);
+  if (floor.impounded) return rise;
   const t = Math.min(1, Math.max(0, (x - 0.14) / 0.31));
-  return 0.04 * (1 - t * t * (3 - 2 * t));
+  return Math.max(rise, 0.04 * (1 - t * t * (3 - 2 * t)));
 }
 
 function feederReach(
@@ -488,7 +492,7 @@ function feederReach(
         width * scale,
         left ? ((left[0] + left[1] + center - width) * scale) / 2 : -land,
         right ? ((right[0] - right[1] + center + width) * scale) / 2 : land,
-        headwaterRise(x),
+        headwaterRise(x, floor, scale),
       );
     });
     previous.forEach((from, index) => {
@@ -568,7 +572,7 @@ function headwaters(
       [0.45, -0.008, 0.147],
       [0.5, 0, RIVER_PORT_HALF_WIDTH],
     ],
-    headwaterRise,
+    (x) => headwaterRise(x, floor, scale),
     scale,
   );
 }
@@ -595,7 +599,9 @@ function throughRiver(
       half * (1 + (envelope * spread) / RIVER_PORT_HALF_WIDTH),
     ];
   });
-  riverAlongAxis(floor, water, riverAxis(axis), profile);
+  riverAlongAxis(floor, water, riverAxis(axis), profile, (_, half) =>
+    streamRise(half),
+  );
 }
 
 const isHeadwater = (ports: number) =>
@@ -611,6 +617,7 @@ function separateBends(
   widths: number,
 ) {
   const land: GroundPoint[] = [];
+  const rises = new Map<GroundPoint, number>();
   for (let e = 0; e < 6; e++) {
     if (!bends.includes((e + 5) % 6)) land.push(HEX[e]);
     if (!bends.includes(e)) continue;
@@ -635,13 +642,19 @@ function separateBends(
         riverShelf(floor, outer[i - 1], a, lastBed[0], bed[0]);
         riverShelf(floor, b, inner[i - 1], bed[1], lastBed[1]);
       }
+      rises.set(a, streamRise(half)).set(b, streamRise(half));
       outer.push(a);
       inner.push(b);
       lastBed = bed;
     }
     land.push(...outer);
     shorelineSurface(floor, [corner, ...inner.slice().reverse()], floor.turf);
-    shorelineSurface(water, [...inner, ...outer.reverse()], PALETTE.riverWater);
+    shorelineSurface(
+      water,
+      [...inner, ...outer.reverse()],
+      PALETTE.riverWater,
+      rises,
+    );
   }
   shorelineSurface(floor, land, floor.turf);
 }
@@ -701,13 +714,14 @@ function shorelineSurface(
   builder: MeshBuilder,
   outline: readonly GroundPoint[],
   color: RGB | ((p: GroundPoint) => RGB),
+  rises?: ReadonlyMap<GroundPoint, number>,
 ) {
   const shade = typeof color === "function" ? color : () => color;
   const add = (a: GroundPoint, b: GroundPoint, c: GroundPoint) =>
     builder.triangle(
-      point(a),
-      point(c),
-      point(b),
+      point(a, rises?.get(a)),
+      point(c, rises?.get(c)),
+      point(b, rises?.get(b)),
       shade(a),
       shade(c),
       shade(b),
@@ -794,6 +808,7 @@ function curvedRiver(
 ) {
   const edges = HEX.flatMap((_, edge) => (ports & (1 << edge) ? [edge] : []));
   const outline: GroundPoint[] = [];
+  const rises = new Map<GroundPoint, number>();
   for (const [index, first] of edges.entries()) {
     const last = edges[(index + 1) % edges.length];
     const bank = curvedBank(first, last, BANK_SKEW[variant]);
@@ -808,7 +823,8 @@ function curvedRiver(
       const end = portHalfWidth(widths, last);
       bank.forEach((sample, i) => {
         const t = i / (bank.length - 1);
-        const scale = (start * (1 - t) + end * t) / RIVER_PORT_HALF_WIDTH;
+        const half = start * (1 - t) + end * t;
+        const scale = half / RIVER_PORT_HALF_WIDTH;
         // At junctions each bank faces a different branch. Pull it toward
         // the two radial axes, rounding the turn near the center.
         const axis = (edge: number) =>
@@ -820,6 +836,7 @@ function curvedRiver(
             : scaled(axis(last), 2 * t - 1);
         sample.rim = lerp(center, sample.rim, scale);
         sample.bed = lerp(center, sample.bed, scale);
+        rises.set(sample.rim, streamRise(half));
       });
     }
     const shore = bank.map(({ rim }) => rim);
@@ -841,7 +858,7 @@ function curvedRiver(
       riverShelf(floor, a.rim, b.rim, a.bed, b.bed);
     }
   }
-  shorelineSurface(water, outline, PALETTE.riverWater);
+  shorelineSurface(water, outline, PALETTE.riverWater, rises);
 }
 
 const mixColor = (a: RGB, b: RGB, t: number): RGB => [
@@ -1281,23 +1298,24 @@ function build(
       if (course === "source") {
         const edge = Math.log2(mask);
         const bend = variant ? 0.04 : -0.04;
+        const scale = portHalfWidth(widths, edge) / RIVER_PORT_HALF_WIDTH;
         riverAlongAxis(
           floor,
           water,
           riverAxis(edge),
           [
             [-0.5, 0, 0],
-            [-0.24, bend, 0],
-            [-0.16, bend, 0.02],
-            [-0.05, bend * 0.7, 0.045],
-            [0, -bend * 0.2, 0.055],
-            [0.13, -bend, 0.08],
-            [0.27, -bend, 0.108],
-            [0.41, 0, 0.135],
+            [-0.055, bend, 0],
+            [-0.041, bend, 0.059],
+            [0, bend * 0.85, 0.103],
+            [0.085, 0, 0.127],
+            [0.2, -bend, 0.134],
+            [0.31, -bend * 0.7, 0.139],
+            [0.42, 0, RIVER_PORT_HALF_WIDTH],
             [0.5, 0, RIVER_PORT_HALF_WIDTH],
           ],
-          headwaterRise,
-          portHalfWidth(widths, edge) / RIVER_PORT_HALF_WIDTH,
+          (x) => headwaterRise(x, floor, scale),
+          scale,
         );
       } else if (course) separateBends(floor, water, course, widths);
       else river(floor, water, mask, variant, widths);
@@ -1724,7 +1742,13 @@ export function damChannel(
     }
     surface(pool, [[0, 0, 0], point(left), point(right)], deep);
     const [l, r] = waterMouth(edge, lakeEdges, widths);
-    const mouth: RiverSection = [HEX[edge], l, r, HEX[i]];
+    const mouth: RiverSection = [
+      HEX[edge],
+      l,
+      r,
+      HEX[i],
+      streamRise(portHalfWidth(widths, edge)),
+    ];
     if (edge === outlet) {
       const wall = section(RESERVOIR_DAM_CUT, 0.15);
       riverStrip(floor, pool, start, wall, poolJoin(left, right));
