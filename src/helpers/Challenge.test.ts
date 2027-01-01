@@ -182,7 +182,7 @@ it("compares signed scores by scenario and difficulty across independent runs", 
       score: 2,
       challenge: { ...invitation, target: Number.MIN_SAFE_INTEGER },
     }),
-  ).toContain("9010T");
+  ).toContain("9007199254740993");
 });
 it.each(["bankrupt", "fired"] as const)(
   "shares a %s result without creating or winning a challenge",

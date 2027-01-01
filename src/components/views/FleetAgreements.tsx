@@ -11,7 +11,7 @@ import {
   agreementDate,
   dispatchOrderedAgreements,
 } from "../../helpers/PowerAgreements";
-import { formatWatts, formatWattsOfPeak } from "../../helpers/Format";
+import { formatSummaryWatts, formatWattsOfPeak } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import FacilityRowText from "../base/FacilityRowText";
 import FlowBar from "../base/FlowBar";
@@ -38,8 +38,8 @@ export default function FleetAgreements({
   const exportedW = tick?.exportedW ?? 0;
   const contractedW = tick?.entitlementImportedW ?? 0;
   const exchange = [
-    importedW > 0 ? `Importing ${formatWatts(importedW)}` : "",
-    exportedW > 0 ? `Exporting ${formatWatts(exportedW)}` : "",
+    importedW > 0 ? `Importing ${formatSummaryWatts(importedW)}` : "",
+    exportedW > 0 ? `Exporting ${formatSummaryWatts(exportedW)}` : "",
   ].filter(Boolean);
   const meteredW = tick?.agreementImportedW;
   // Older saves have energy readings for settled intervals. Use their shares of

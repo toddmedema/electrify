@@ -28,7 +28,7 @@ import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { isPaneLayout } from "../../Globals";
 import { EvidenceTargetType, GameType } from "../../Types";
 import EventCard from "../base/EventCard";
-import { formatWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/Format";
 import { getScenario } from "../../data/Scenarios";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";
@@ -690,11 +690,12 @@ export default function EventLog(props: Props): React.JSX.Element {
                 <Typography variant="body2">
                   {blackoutSummary.count}{" "}
                   {blackoutSummary.count === 1 ? "blackout" : "blackouts"} ·{" "}
-                  {formatWatts(blackoutSummary.peakShortfallW)} peak shortage
+                  {formatSummaryWatts(blackoutSummary.peakShortfallW)} peak
+                  shortage
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  First shortage {formatWatts(blackoutSummary.firstShortfallW)}{" "}
-                  ·{" "}
+                  First shortage{" "}
+                  {formatSummaryWatts(blackoutSummary.firstShortfallW)} ·{" "}
                   {blackoutSummary.ongoing
                     ? "Blackout ongoing"
                     : "Power restored"}

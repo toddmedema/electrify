@@ -7,7 +7,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { GameType, TickPresentFutureType } from "../../Types";
-import { formatWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/Format";
 import { useAppSelector } from "../../Store";
 import { currentTick } from "../../helpers/GameSelectors";
 
@@ -26,7 +26,7 @@ export default function PowerExchangeSummary({
   now: TickPresentFutureType;
 }) {
   const flow = (now.importedW || 0) - (now.exportedW || 0);
-  const { formatMoneyConcise } = useMoney(
+  const { formatSummaryRate } = useMoney(
     currencyForLocation(game.location, game.startingYear),
   );
   const direction =
@@ -93,11 +93,11 @@ export default function PowerExchangeSummary({
       <dl className="powerExchangeMetrics">
         <div>
           <dt>Power flowing</dt>
-          <dd>{formatWatts(Math.abs(flow))}</dd>
+          <dd>{formatSummaryWatts(Math.abs(flow))}</dd>
         </div>
         <div>
           <dt>Available capacity</dt>
-          <dd>{formatWatts(available)}</dd>
+          <dd>{formatSummaryWatts(available)}</dd>
         </div>
         <div>
           {/* With several lines this is what trade actually cost, weighted by each line's flow */}
@@ -106,7 +106,7 @@ export default function PowerExchangeSummary({
               ? "Average neighbor price"
               : "Neighbor price"}
           </dt>
-          <dd>{formatMoneyConcise(now.marketPricePerMWh || 0)}/MWh</dd>
+          <dd>{formatSummaryRate(now.marketPricePerMWh || 0)}/MWh</dd>
         </div>
       </dl>
       {weatherLimited && (
@@ -115,8 +115,8 @@ export default function PowerExchangeSummary({
           variant="body2"
           color="warning.main"
         >
-          Hot, sunny weather has reduced the lines from {formatWatts(nameplate)}{" "}
-          nameplate capacity.
+          Hot, sunny weather has reduced the lines from{" "}
+          {formatSummaryWatts(nameplate)} nameplate capacity.
         </Typography>
       )}
     </div>

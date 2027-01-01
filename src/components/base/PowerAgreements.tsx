@@ -18,7 +18,14 @@ import {
   powerAgreementQuote,
   utilityOwnedAt,
 } from "../../helpers/PowerAgreements";
-import { formatNumber, formatPercent, formatWatts } from "../../helpers/Format";
+import {
+  formatNumber,
+  formatSummaryPercent,
+  formatWatts,
+  formatSummaryNumber,
+  formatSummaryWatts,
+  formatDecimalNumber,
+} from "../../helpers/Format";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
@@ -70,10 +77,11 @@ export function agreementSummary(game: GameType, corridorId: string) {
       block.utilityId === utility &&
       powerAgreementQuote(game, block.id)?.direction === "buy",
   );
-  return `${formatWatts(coverage)} committed${replacement ? " · Replacement available" : ""}`;
+  return `${formatSummaryWatts(coverage)} committed${replacement ? " · Replacement available" : ""}`;
 }
-const monthlyEnergy = (value: number) =>
-  `${formatNumber(value, { maximumFractionDigits: 0 })} MWh/month`;
+const contractQuantity = (value: number) =>
+  formatDecimalNumber(value, { digits: 6, trim: true });
+const monthlyEnergy = (value: number) => `${contractQuantity(value)} MWh/month`;
 type AgreementSource = ReturnType<typeof connectionAgreements>[number];
 type AgreementQuote = NonNullable<ReturnType<typeof powerAgreementQuote>>;
 const years = (value: number) => {
@@ -91,7 +99,7 @@ function discountRate(price: number, marketPrice?: number) {
     !Number.isFinite(marketPrice)
   )
     return "Unavailable";
-  return `${formatNumber((1 - price / marketPrice) * 100, { maximumFractionDigits: 1 })}%`;
+  return `${formatSummaryNumber((1 - price / marketPrice) * 100)}%`;
 }
 function productMarketComparison(price: number, marketPrice?: number) {
   if (
@@ -105,7 +113,7 @@ function productMarketComparison(price: number, marketPrice?: number) {
   const difference = (price / marketPrice - 1) * 100;
   return Math.abs(difference) < 0.05
     ? "Same as spot"
-    : `Agreement is ${formatNumber(Math.abs(difference), { maximumFractionDigits: 1 })}% ${difference > 0 ? "higher" : "lower"}`;
+    : `Agreement is ${formatSummaryNumber(Math.abs(difference))}% ${difference > 0 ? "higher" : "lower"}`;
 }
 function marketComparison(price: number, marketPrice?: number) {
   if (
@@ -117,7 +125,7 @@ function marketComparison(price: number, marketPrice?: number) {
   const difference = (marketPrice / price - 1) * 100;
   return Math.abs(difference) < 0.05
     ? "About the same"
-    : `${formatNumber(Math.abs(difference), { maximumFractionDigits: 1 })}% ${difference > 0 ? "higher" : "lower"}`;
+    : `${formatSummaryNumber(Math.abs(difference))}% ${difference > 0 ? "higher" : "lower"}`;
 }
 function AgreementMetrics({
   capacityW,
@@ -275,9 +283,9 @@ function ActiveAgreementDetails({
               <DetailValue
                 value={
                   selling
-                    ? `${formatNumber(totals.useful, { maximumFractionDigits: 0 })} MWh sold · ${money(totals.payment)} earned`
+                    ? `${formatSummaryNumber(totals.useful)} MWh sold · ${money(totals.payment)} earned`
                     : totals.available > 0
-                      ? `${formatPercent(totals.useful / totals.available, 1)} used`
+                      ? `${formatSummaryPercent(totals.useful / totals.available)} used`
                       : "No available minimum"
                 }
                 caption={`Recorded since ${agreementDate(account.accountingStartMinute, false, startingYear)}`}
@@ -1099,7 +1107,7 @@ export default function PowerAgreements({
                     label={selling ? "Maximum delivery" : "Maximum supply"}
                     value={
                       <DetailValue
-                        value={`${formatNumber(review.deliverableW < 10e6 ? review.deliverableW / 1e6 : Math.round(review.deliverableW / 1e6))} MW`}
+                        value={`${contractQuantity(review.deliverableW / 1e6)} MW`}
                         caption={monthlyEnergy(review.maximumMWhPerMonth)}
                       />
                     }

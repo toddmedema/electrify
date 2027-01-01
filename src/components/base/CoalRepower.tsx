@@ -58,7 +58,7 @@ export function CoalRepowerReview({
 }) {
   const quote = coalRepowerQuote(facility, game, kind);
   const impact = useCoalRepowerImpact(game, facility.id, kind);
-  const { formatPricePerMWh } = useMoney();
+  const { formatSummaryRate } = useMoney();
   if (!quote || isStorage(facility)) return null;
 
   const { cost, durationMinutes, target } = quote;
@@ -99,7 +99,7 @@ export function CoalRepowerReview({
         {
           concept: "money",
           label: "Variable Costs",
-          value: `${formatPricePerMWh((facility.variableOperatingCostPerMWh ?? 0) * escalation)} → ${formatPricePerMWh(target.variableOperatingCostPerMWh ?? 0)}`,
+          value: `${formatSummaryRate((facility.variableOperatingCostPerMWh ?? 0) * escalation)}/MWh → ${formatSummaryRate(target.variableOperatingCostPerMWh ?? 0)}/MWh`,
         },
         {
           concept: "time",

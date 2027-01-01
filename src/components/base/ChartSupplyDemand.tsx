@@ -43,8 +43,6 @@ import {
 } from "../../helpers/DateTime";
 import {
   formatForecastWatts,
-  formatWatts,
-  formatNumber,
   formatForecastNumber,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
@@ -59,10 +57,7 @@ import {
   UnitSystemType,
 } from "../../Types";
 
-import {
-  formatForecastTemperature,
-  formatTemperature,
-} from "../../helpers/Units";
+import { formatForecastTemperature } from "../../helpers/Units";
 import { useUnits } from "./UnitsContext";
 
 type ChartData = Pick<
@@ -439,7 +434,6 @@ function buildOptions({
 export function productionWeather(
   tick: Pick<ChartData, "temperatureC" | "windKph">,
   units: UnitSystemType,
-  projected = true,
   hideWind = false,
 ): string[] {
   const conditions: string[] = [];
@@ -447,13 +441,13 @@ export function productionWeather(
     const label =
       tick.temperatureC <= 0 ? "Cold " : tick.temperatureC >= 30 ? "Hot " : "";
     conditions.push(
-      `${label}${(projected ? formatForecastTemperature : formatTemperature)(tick.temperatureC, units)}`,
+      `${label}${formatForecastTemperature(tick.temperatureC, units)}`,
     );
   }
   if (!hideWind && tick.windKph !== undefined) {
     const speed = units === "imperial" ? tick.windKph / 1.609344 : tick.windKph;
     conditions.push(
-      `${tick.windKph >= 30 ? "Windy" : "Wind"} ${(projected ? formatForecastNumber : formatNumber)(speed)} ${units === "imperial" ? "mph" : "km/h"}`,
+      `${tick.windKph >= 30 ? "Windy" : "Wind"} ${formatForecastNumber(speed)} ${units === "imperial" ? "mph" : "km/h"}`,
     );
   }
   return conditions;
@@ -480,14 +474,9 @@ export function formatProductionTooltip(
   const d = state.timeline[idx];
   const date = getDateFromMinute(minute, state.startingYear);
   const time = formatClockTime(date.minuteOfDay);
-  const projected = d.minute >= (state.minute ?? 0);
-  const watts = projected ? formatForecastWatts : formatWatts;
-  const weather = productionWeather(
-    d,
-    state.units ?? "metric",
-    projected,
-    state.hideWind,
-  );
+
+  const watts = formatForecastWatts;
+  const weather = productionWeather(d, state.units ?? "metric", state.hideWind);
   const loads: Array<[string, number | undefined]> = [
     ["Storage", storageChargingW(d)],
     [SOURCE_LEGEND.Interties, d.exportedW],
@@ -697,9 +686,7 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
         ariaLabel={`Chart of electricity supply and demand over the day. Day/night ribbon: ${describeDayNight(dayNight)}. Generation is grouped as Variable and Dispatchable. Storage discharge and imports add to supply; charging and exports use matching patterned bands above customer demand. The top load boundary includes charging and exports. Unfilled gaps between total load and supply show unused surplus. ${blackoutCount ? `${blackoutCount} blackout period${blackoutCount === 1 ? "" : "s"} shaded` : "No blackouts"}`}
         interactiveTooltip
         tooltipBelow={props.tooltipBelow}
-        formatSummaryValue={(value, _series, point) =>
-          (isForecast[point] ? formatForecastWatts : formatWatts)(value)
-        }
+        formatSummaryValue={formatForecastWatts}
         summaryRangeGroup={(_series, point) =>
           isForecast[point] ? "forecast" : "recorded"
         }

@@ -256,7 +256,7 @@ describe("reliability feedback", () => {
       context([month(0, { demandWh: 1000, supplyWh: 998.999 })]),
     );
     expect(result.importance).toBe("NOTABLE");
-    expect(result.message).toContain("99.9% (below threshold)");
+    expect(result.message).toContain("<100% (below threshold)");
   });
 
   it("supports a supplied reliability threshold and label", () => {

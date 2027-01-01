@@ -7,8 +7,7 @@ import { currentTick } from "../../helpers/GameSelectors";
 import {
   formatMoneyConcise,
   formatPurchasePrice,
-  formatNumber,
-  formatWatts,
+  formatSummaryNumber,
   formatForecastWatts,
 } from "../../helpers/Format";
 import { copyOfficialGame } from "../../testing/OfficialScenarioExecutionFixtures";
@@ -80,7 +79,7 @@ it.each(pricingTargets)(
     expect(
       screen.getByText(
         targetId === "valley-electric"
-          ? "90k → 249k (+177%)"
+          ? "90k → 250k (+180%)"
           : "90k → 140k (+56%)",
       ),
     ).toBeVisible();
@@ -120,14 +119,14 @@ it.each(pricingTargets)(
     ).toEqual(
       [...quote.facilities]
         .sort((a, b) => b.peakW - a.peakW)
-        .map((plant) => `${formatNumber(plant.ageYears)} years old`),
+        .map((plant) => `${formatSummaryNumber(plant.ageYears)} years old`),
     );
     const plants = within(
       within(assets).getByRole("region", { name: "Operating plants" }),
     );
     for (const plant of quote.facilities) {
       expect(plants.getByText(plant.name)).toBeVisible();
-      expect(plants.getByText(formatWatts(plant.peakW))).toBeVisible();
+      expect(plants.getByText(formatForecastWatts(plant.peakW))).toBeVisible();
     }
     for (const contract of quote.contracts)
       expect(within(assets).getByText(contract.name)).toBeVisible();
@@ -211,8 +210,8 @@ it("explains expired power rights from a 2025 purchase", () => {
 });
 
 it.each([
-  [50000, "50k → 209k (+319%)"],
-  [0, "0 → 159k"],
+  [50000, "50k → 210k (+320%)"],
+  [0, "0 → 160k"],
 ] as const)(
   "shows customer impact from an existing base of %i",
   (customers, value) => {

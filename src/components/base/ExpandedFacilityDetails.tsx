@@ -25,7 +25,7 @@ import {
 } from "../../helpers/Financials";
 import { coalRepowerInProgress } from "../../helpers/CoalRepower";
 import { isUpgradingAt, upgradeInProgress } from "../../helpers/Hazards";
-import { formatFacilitySize, formatPercent } from "../../helpers/Format";
+import { formatFacilitySize, formatSummaryPercent } from "../../helpers/Format";
 import { estimatedFacilityOnlineDate } from "../../helpers/FacilityConstructionReview";
 import { facilityActionIcon } from "../views/FacilityContextMenu";
 import { facilityOperatingStatus } from "./FacilityMapStatus";
@@ -186,7 +186,7 @@ function ConstructionReading({
             value={progress * 100}
             aria-label={project + " construction"}
           />
-          <span>{formatPercent(progress)} built</span>
+          <span>{formatSummaryPercent(progress)} built</span>
         </div>
       )}
     </>
@@ -365,7 +365,7 @@ export default function ExpandedFacilityDetails({
                 value={upgradeWork.progress * 100}
                 aria-label={upgradeWork.label}
               />
-              <span>{formatPercent(upgradeWork.progress)} complete</span>
+              <span>{formatSummaryPercent(upgradeWork.progress)} complete</span>
             </div>
           )}
           <div className="tileFacilityTools">

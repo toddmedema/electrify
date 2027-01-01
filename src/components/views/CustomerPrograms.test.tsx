@@ -20,7 +20,7 @@ import { ProgramsScreen } from "./CustomerPrograms";
 import { PolicyId } from "../../Types";
 import { GENERATORS } from "../../data/Facilities";
 import { POLICIES, POLICY_IDS } from "../../data/Policies";
-import { formatMoneyConcise } from "../../helpers/Format";
+import { formatSummaryMoney } from "../../helpers/Format";
 import { emptyPolicies, programCustomers } from "../../helpers/Policies";
 import { suggestedPolicyStartHour } from "../../helpers/PolicyWindow";
 
@@ -669,9 +669,9 @@ test("solar facts compare a same-size facility and distinguish annual energy fro
     [],
   ).find((g) => g.name === "Solar")!;
   expect(fact(comparable)).toBe(
-    formatMoneyConcise(quote.buildCost) +
+    formatSummaryMoney(quote.buildCost) +
       " upfront + " +
-      formatMoneyConcise(quote.annualOperatingCost / 12) +
+      formatSummaryMoney(quote.annualOperatingCost / 12) +
       "/mo",
   );
   expect(screen.getByLabelText(/^Available cash/)).not.toHaveTextContent(

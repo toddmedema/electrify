@@ -1,15 +1,14 @@
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import { DerivedHistoryType, UnitSystemType } from "../Types";
 import {
-  formatAbbreviatedNumber,
+  formatSummaryRate,
   formatCount,
-  formatNumber,
-  formatMoneyConcise,
-  formatPercent,
+  formatSummaryNumber,
+  formatSummaryMoney,
+  formatSummaryPercent,
   formatForecastPercent,
   withoutNegativeZero,
-  formatMoneyStable,
-  formatWattHours,
+  formatSummaryWattHours,
 } from "./Format";
 import {
   formatLargeMassValue,
@@ -66,15 +65,15 @@ export function historyMetrics(
   currency: CurrencyType = USD_CURRENCY,
 ): Record<HistoryMetricKeyType, HistoryMetricType> {
   const money = {
-    format: (value: number) => formatMoneyConcise(value, currency),
-    formatTable: (value: number) => formatMoneyStable(value, currency),
+    format: (value: number) => formatSummaryMoney(value, currency),
+    formatTable: (value: number) => formatSummaryMoney(value, currency),
   };
   return {
     profit: { label: "Profit", higherIsBetter: true, ...money },
     profitPerkWh: {
       label: "Profit per kWh",
       higherIsBetter: true,
-      ...money,
+      format: (value) => formatSummaryRate(value, currency),
       suffix: "/kWh",
       nesting: 1,
     },
@@ -82,25 +81,25 @@ export function historyMetrics(
     revenuePerkWh: {
       label: "Revenue per kWh",
       higherIsBetter: true,
-      ...money,
+      format: (value) => formatSummaryRate(value, currency),
       suffix: "/kWh",
       nesting: 1,
     },
     supplyWh: {
       label: "Electricity sold",
       higherIsBetter: true,
-      format: (n: number) => formatWattHours(n, 0),
+      format: (n: number) => formatSummaryWattHours(n),
       nesting: 1,
     },
     demandWh: {
       label: "Demand",
       higherIsBetter: true,
-      format: (n: number) => formatWattHours(n, 0),
+      format: (n: number) => formatSummaryWattHours(n),
     },
     customers: {
       label: "Customers",
       higherIsBetter: true,
-      format: formatAbbreviatedNumber,
+      format: formatSummaryNumber,
       nesting: 1,
     },
     expenses: { label: "Expenses", higherIsBetter: false, ...money },
@@ -131,7 +130,7 @@ export function historyMetrics(
     interestRate: {
       label: "Interest rate",
       higherIsBetter: false,
-      format: (n: number) => formatPercent(n, 2),
+      format: (n: number) => formatSummaryPercent(n),
       nesting: 2,
     },
     expensesCarbonFee: {
@@ -151,7 +150,7 @@ export function historyMetrics(
     kgco2ePerMWh: {
       label: "Emissions per MWh",
       higherIsBetter: false,
-      format: (n: number) => formatNumber(toDisplayMass(n, units)),
+      format: (n: number) => formatSummaryNumber(toDisplayMass(n, units)),
       suffix: `${massUnit(units)}/MWh`,
       nesting: 2,
     },
@@ -164,7 +163,7 @@ export function historyMetrics(
     },
     inflationRate: {
       label: "Inflation",
-      format: (n: number) => formatPercent(n, 1),
+      format: formatForecastPercent,
     },
   };
 }

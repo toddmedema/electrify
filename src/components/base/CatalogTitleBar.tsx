@@ -38,12 +38,12 @@ export default function CatalogTitleBar(
   props: CatalogTitleBarProps,
 ): React.JSX.Element {
   const dispatch = useAppDispatch();
-  const { formatMoneyStable } = useMoney();
+  const { formatSummaryMoney } = useMoney();
   const inGame = useAppSelector((state) => state.game.inGame);
   const speed = useAppSelector((state) => state.game.speed);
   const multiplayer = useAppSelector((state) => state.game.multiplayer);
   const clock = multiplayer?.clock;
-  const cash = formatMoneyStable(props.cash);
+  const cash = formatSummaryMoney(props.cash);
   return (
     <Toolbar
       className="constructionTitleBar"

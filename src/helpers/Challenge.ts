@@ -1,4 +1,4 @@
-import { formatNumber } from "./Format";
+import { formatSummaryPercent, formatRankedScore } from "./Format";
 import { ChallengeInvitation, VictoryType } from "../Types";
 import { validRunIdentity } from "./RunIdentity";
 import { challengeScenario, validInvitation } from "./ChallengeInvitation";
@@ -82,13 +82,13 @@ export function challengeShareContent(
   const reliability = victory.debrief;
   const story =
     reliability && (reliability.demandWh ?? 0) > 0
-      ? `I served ${formatNumber(Math.max(0, Math.min(reliability.reliability, 1)) * 100)}% of electricity demand`
+      ? `I served ${formatSummaryPercent(Math.max(0, Math.min(reliability.reliability, 1)))} of electricity demand`
       : "I finished a run";
   return {
     challenge: true,
     content: {
       title: `Challenge a friend: ${scenario.name}`,
-      text: `${story} in ${scenario.name} on ${DIFFICULTY_LABELS[victory.difficulty]}. My score: ${formatNumber(victory.score)}. Can you beat it?`,
+      text: `${story} in ${scenario.name} on ${DIFFICULTY_LABELS[victory.difficulty]}. My score: ${formatRankedScore(victory.score)}. Can you beat it?`,
       url,
     },
   };
@@ -107,6 +107,6 @@ export function challengeComparison(victory: VictoryType): string | undefined {
   return difference === BigInt(0)
     ? "You tied the shared score."
     : difference > BigInt(0)
-      ? `You beat the shared score by ${formatNumber(difference)} points.`
-      : `You finished ${formatNumber(-difference)} points below the shared score.`;
+      ? `You beat the shared score by ${difference} points.`
+      : `You finished ${-difference} points below the shared score.`;
 }

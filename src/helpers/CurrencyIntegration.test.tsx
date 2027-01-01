@@ -10,6 +10,7 @@ import { buildVictoryDebrief } from "./Debrief";
 import { EMPTY_HISTORY } from "./DateTime";
 import {
   formatMoneyConcise,
+  formatSummaryMoney,
   formatMoneyFull,
   formatRateCompact,
 } from "./Format";
@@ -39,7 +40,7 @@ test("mission, history, objectives and scoring use the run's currency without ch
   expect(cash.timing).toContain("Keep cash at or above ₹0 at month end");
   expect(cash.current).toContain("₹");
   const history = historyMetrics("metric", currency);
-  expect(history.cash.format(1e6)).toBe(formatMoneyConcise(1e6, currency));
+  expect(history.cash.format(1e6)).toBe(formatSummaryMoney(1e6, currency));
   expect(history.cash.formatTable!(1e6)).toContain("₹");
   expect(
     objectiveTargetText(

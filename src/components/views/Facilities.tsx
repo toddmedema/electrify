@@ -64,11 +64,11 @@ import {
 import { storyOutputMultiplier } from "../../helpers/Story";
 import {
   formatWattHoursOfPeak,
-  formatWatts,
+  formatSummaryWatts,
   formatWattsOfPeak,
   formatWattsInUnit,
   formatBuildMonths,
-  getWattUnit,
+  getSummaryWattUnit,
   formatDays,
 } from "../../helpers/Format";
 import ChartSupplyDemand from "../base/ChartSupplyDemand";
@@ -336,16 +336,25 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     ? (constructionFraction(facility) ?? 0)
     : upgradeWork?.progress;
   const builtFraction = progress ?? 1;
-  const unit = getWattUnit(effectivePeakW);
+  const unit = getSummaryWattUnit(effectivePeakW);
+  const limitedW = effectivePeakW * storyOutputMultiplier;
+  const digits =
+    storyOutputMultiplier < 1 &&
+    formatSummaryWatts(effectivePeakW) === formatSummaryWatts(limitedW)
+      ? 3
+      : 2;
   // Show the worn rating before applying any temporary event limit.
   const outputReading =
     storyOutputMultiplier < 1 ? (
       <>
         {formatWattsOfPeak(outputW, effectivePeakW).split("/")[0]}/
         <s>
-          {formatWattsInUnit(effectivePeakW, unit, 3).replace(/[^0-9.,]/g, "")}
+          {formatWattsInUnit(effectivePeakW, unit, 3, digits).replace(
+            /[^0-9.,]/g,
+            "",
+          )}
         </s>{" "}
-        {formatWattsInUnit(effectivePeakW * storyOutputMultiplier, unit, 3)}
+        {formatWattsInUnit(limitedW, unit, 3, digits)}
       </>
     ) : (
       formatWattsOfPeak(outputW, effectivePeakW)
@@ -1517,7 +1526,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     </div>
                   ) : (
                     <span className="facilitySectionFlow">
-                      {"Generating " + formatWatts(currentGenerationW(game))}
+                      {"Generating " +
+                        formatSummaryWatts(currentGenerationW(game))}
                     </span>
                   )}
                 </Typography>

@@ -12,7 +12,7 @@ export function withoutNegativeZero(formatted: string): string {
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
-/** Player-facing amounts are compact and never imply more than three significant digits. */
+/** Compact labels with up to three digits for the top bar and precision-sensitive controls. */
 export function formatNumber(
   value: number | bigint,
   options?: Intl.NumberFormatOptions,
@@ -39,9 +39,16 @@ export function formatNumber(
   return withoutNegativeZero(formatter.format(value)).replace(/K\b/g, "k");
 }
 
-/** Estimates use the same presentation rules, with a stricter two-digit ceiling. */
+/** Measured and estimated summaries share one display ceiling. */
+export function formatSummaryNumber(
+  value: number,
+  options?: Intl.NumberFormatOptions,
+): string {
+  return formatNumber(value, { ...options, maximumSignificantDigits: 2 });
+}
+
 export function formatForecastNumber(value: number): string {
-  return formatNumber(value, { maximumSignificantDigits: 2 });
+  return formatSummaryNumber(value);
 }
 
 /** Shift decimal text so ties retain the display formatter's Math.round convention. */
@@ -156,18 +163,17 @@ export function formatWatts(i: number, mantissa?: number): string {
   return formatWattsInUnit(i, getWattUnit(i), mantissa);
 }
 
-export function formatForecastWatts(i: number): string {
-  return formatWattsInUnit(
-    i,
-    getWattUnit(roundDisplaySignificant(i, 2)),
-    undefined,
-    2,
-  );
+export function formatSummaryWatts(i: number): string {
+  return formatWattsInUnit(i, getSummaryWattUnit(i), undefined, 2);
 }
+
+export const formatForecastWatts = formatSummaryWatts;
 
 export function formatForecastWattHours(i: number): string {
   return formatForecastWatts(i) + "h";
 }
+
+export const formatSummaryWattHours = formatForecastWattHours;
 
 export function formatForecastWattsAxis(i: number, _ticks: number[]): string {
   return formatForecastWatts(i);
@@ -262,6 +268,31 @@ export function formatForecastMoney(
     : NO_ESTIMATE;
 }
 
+export const formatSummaryMoney = formatForecastMoney;
+
+/** Per-unit values can be smaller than the smallest displayed coin. */
+export function formatSummaryRate(
+  value: number,
+  currency: CurrencyType = USD_CURRENCY,
+): string {
+  if (!Number.isFinite(value)) return NO_ESTIMATE;
+  const local = value * currency.unitsPerDollar;
+  return (
+    (local < 0 ? "-" : "") +
+    currency.symbol +
+    formatSummaryNumber(Math.abs(local))
+  );
+}
+
+export function formatSummaryRetailRate(
+  value: number,
+  currency: CurrencyType = USD_CURRENCY,
+): string {
+  return currency.code === "USD" && Number.isFinite(value)
+    ? formatSummaryNumber(value * 100) + "¢"
+    : formatSummaryRate(value, currency);
+}
+
 const exactMoneyFormats = new Map<number, Intl.NumberFormat>();
 
 /** Exact major-unit prices without abbreviation or the compact significant-digit ceiling. */
@@ -290,6 +321,10 @@ export function formatMoneyFull(
 export function currencyFormatters(currency: CurrencyType) {
   return {
     currency,
+    formatSummaryMoney: (value: number) => formatSummaryMoney(value, currency),
+    formatSummaryRate: (value: number) => formatSummaryRate(value, currency),
+    formatSummaryRetailRate: (value: number) =>
+      formatSummaryRetailRate(value, currency),
     formatMoneyConcise: (value: number) => formatMoneyConcise(value, currency),
     formatPurchasePrice: (value: number) =>
       formatPurchasePrice(value, currency),
@@ -435,17 +470,24 @@ export function formatWattHoursAxis(t: number, _ticks: number[]): string {
   return formatWattHours(t);
 }
 
-/** Share a suffix only when both values naturally use the same unit. */
+export function getSummaryWattUnit(value: number) {
+  return getWattUnit(roundDisplaySignificant(value, 2));
+}
+
+/** Share a suffix only when both rounded values use the same unit. */
 export function formatWattsOfPeak(current: number, peak: number): string {
   const value = Math.abs(current);
-  const peakUnit = getWattUnit(peak);
-  const currentUnit = getWattUnit(value);
+  const peakUnit = getSummaryWattUnit(peak);
+  const currentUnit = getSummaryWattUnit(value);
   const shared = value === 0 || currentUnit.divisor === peakUnit.divisor;
   return shared
-    ? formatWattsInUnit(value, peakUnit).replace(/[^0-9.,]/g, "") +
+    ? formatWattsInUnit(value, peakUnit, undefined, 2).replace(
+        /[^0-9.,]/g,
+        "",
+      ) +
         "/" +
-        formatWatts(peak)
-    : formatWatts(value) + "/" + formatWatts(peak);
+        formatSummaryWatts(peak)
+    : formatSummaryWatts(value) + "/" + formatSummaryWatts(peak);
 }
 
 export function formatWattHoursOfPeak(current: number, peak: number): string {
@@ -459,6 +501,11 @@ export function formatPercent(fraction: number, digits = 0): string {
 
 export function formatForecastPercent(fraction: number): string {
   return percentWithPrecision(fraction, 1, 2).replace(/\.0%$/, "%");
+}
+
+export function formatSummaryPercent(fraction: number): string {
+  const text = formatSummaryNumber(fraction * 100) + "%";
+  return fraction < 1 && text === "100%" ? "<100%" : text;
 }
 
 function percentWithPrecision(
@@ -508,8 +555,8 @@ export function formatFacilitySize(facility: {
 }): string {
   // The same test as isStorage, which can't narrow this structural shape
   return facility.peakWh !== undefined
-    ? formatWattHours(facility.peakWh)
-    : formatWatts(facility.peakW);
+    ? formatSummaryWattHours(facility.peakWh)
+    : formatSummaryWatts(facility.peakW);
 }
 
 /** A construction time in whole months: "18 mo" or "18 months". */
@@ -521,15 +568,20 @@ export function formatBuildMonths(
   return `${months} ${style === "short" ? "mo" : "months"}`;
 }
 
-/** A game score as a compact amount with at most three significant digits. */
-export function formatScore(score: number): string {
-  return formatCount(score);
+/** Preserve point differences when comparing ranked entries or a challenge target. */
+export function formatRankedScore(score: number): string {
+  return formatDecimalNumber(score);
 }
 
-/** Compact customer counts, with separate precision for chart axes and inspection. */
+/** A compact game score. Ranks and score comparisons use the underlying values. */
+export function formatScore(score: number): string {
+  return formatCount(score, 2);
+}
+
+/** Compact customer counts for axes and inspection. */
 export function formatCustomerCount(
   value: number,
-  significantDigits = 3,
+  significantDigits = 2,
 ): string {
   return formatNumber(value, {
     notation: "compact",

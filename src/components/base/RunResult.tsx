@@ -13,7 +13,8 @@ import ConceptIcon from "./ConceptIcon";
 import {
   formatCustomerCount,
   formatScore,
-  formatPercent,
+  formatRankedScore,
+  formatSummaryPercent,
 } from "../../helpers/Format";
 import { scoreLabel } from "../../helpers/Scoring";
 import { formatLargeMassSignificant } from "../../helpers/Units";
@@ -38,17 +39,22 @@ export function resultTitle(
 export function ResultScore({
   result,
 }: {
-  result: Pick<VictoryType, "score" | "breakdown">;
+  result: Pick<VictoryType, "score" | "breakdown"> &
+    Partial<Pick<VictoryType, "ranked" | "challenge">>;
 }): React.JSX.Element {
+  const total =
+    result.ranked || result.challenge
+      ? formatRankedScore(result.score)
+      : formatScore(result.score);
   return (
     <>
       <Typography
         className="victoryScore"
         variant="h4"
         component="p"
-        aria-label={`Final score ${formatScore(result.score)} points`}
+        aria-label={`Final score ${total} points`}
       >
-        {formatScore(result.score)} points
+        {total} points
       </Typography>
       <dl className="victoryScoreBreakdown">
         {Object.entries(result.breakdown).map(([category, points = 0]) => (
@@ -100,13 +106,9 @@ export function RunDebrief({
           scenario.startingYear,
         )
       : USD_CURRENCY;
-  const { currency, formatMoneyConcise, formatRateCompact } =
+  const { currency, formatSummaryMoney, formatSummaryRetailRate } =
     useMoney(scenarioCurrency);
-  const roundedReliability = formatPercent(debrief.reliability, 2);
-  const reliability =
-    debrief.reliability < 1 && roundedReliability === "100%"
-      ? "<100%"
-      : roundedReliability;
+  const reliability = formatSummaryPercent(debrief.reliability);
   const metrics = [
     ...(compact
       ? []
@@ -115,7 +117,7 @@ export function RunDebrief({
           {
             concept: "money" as const,
             label: "cash",
-            value: formatMoneyConcise(debrief.finalCash),
+            value: formatSummaryMoney(debrief.finalCash),
           },
         ]),
     {
@@ -132,11 +134,11 @@ export function RunDebrief({
       .map((metric) => {
         if (metric.dollars === undefined) return metric;
         return metric.rateYear === undefined
-          ? { ...metric, value: formatMoneyConcise(metric.dollars) }
+          ? { ...metric, value: formatSummaryMoney(metric.dollars) }
           : {
               ...metric,
               label: `lifetime rate · ${metric.rateYear} ${currency.code === "USD" ? "dollars" : currency.code}`,
-              value: `${formatRateCompact(metric.dollars)}/kWh`,
+              value: `${formatSummaryRetailRate(metric.dollars)}/kWh`,
             };
       })
       .filter(

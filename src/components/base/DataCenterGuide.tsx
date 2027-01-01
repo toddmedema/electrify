@@ -17,7 +17,7 @@ import { useAchievements } from "../../achievements/useAchievements";
 import { TUTORIALS } from "../../data/Scenarios";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { CardNameType } from "../../Types";
-import { formatWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/Format";
 import { navigate } from "../../reducers/Card";
 import { setSpeed } from "../../reducers/Game";
 import { delta as uiDelta } from "../../reducers/UI";
@@ -68,7 +68,7 @@ export default function DataCenterGuide() {
   >(() => {
     const goal = load
       ? load.peakW > 0
-        ? `New data centers add ${formatWatts(load.peakW)} of demand in ${load.startsYear}. `
+        ? `New data centers add ${formatSummaryWatts(load.peakW)} of demand in ${load.startsYear}. `
         : "This run has no added data-center demand. "
       : "";
     return [

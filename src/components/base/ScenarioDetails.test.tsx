@@ -123,7 +123,7 @@ it("shows the combined score, frozen losses, and the reason for each company at 
   const outlook = within(
     screen.getByRole("region", { name: "Team score outlook" }),
   );
-  expect(outlook.getByText("185")).toBeVisible();
+  expect(outlook.getByText("190")).toBeVisible();
   expect(outlook.getByText("290")).toBeVisible();
   expect(outlook.getByText("North (you) · Projected win")).toBeVisible();
   expect(outlook.getByText("Bay · Projected loss")).toBeVisible();

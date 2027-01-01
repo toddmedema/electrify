@@ -30,7 +30,7 @@ import * as GameReducer from "../../reducers/Game";
 import * as Facilities from "../../data/Facilities";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../../data/Scenarios";
-import { formatPurchasePrice } from "../../helpers/Format";
+import { formatSummaryMoney, formatPurchasePrice } from "../../helpers/Format";
 import {
   resilienceBuildOptions,
   withResilienceOptions,
@@ -913,9 +913,9 @@ it("shows natural-gas base, per-start, and daily-start estimated O&M", async () 
 
   const rows = screen.getAllByRole("row");
   for (const name of [
-    /Fixed cost.*\$2\.88M/,
-    /Variable cost.*\$1\.24\/MWh/,
-    /Startup cost.*\$23\.1k\/start/,
+    /Fixed cost.*\$2\.9M/,
+    /Variable cost.*\$1\.2\/MWh/,
+    /Startup cost.*\$23k\/start/,
     /Estimated annual upkeep.*\$12M\/yr/,
   ]) {
     const matches = rows.filter((row) => name.test(row.textContent || ""));
@@ -968,7 +968,7 @@ it.each([
   ["Solar", /direct emissions\s*None/],
   ["Wind", /direct emissions\s*None/],
   ["Natural Gas Peaker", /direct emissions\s*[\d.,]+\s*\w+\/MWh/],
-  ["Biomass", /direct emissions\s*1,210kg\/MWh/],
+  ["Biomass", /direct emissions\s*1,200kg\/MWh/],
 ])(
   "reports %s direct emissions as a rate, or None when it burns nothing",
   (name, emissions) => {
@@ -1024,7 +1024,7 @@ it("shows Coal's start charge without the representative-day breakdown", () => {
 
   expect(
     screen.getByRole("row", {
-      name: /Startup cost.*\$52\.7k\/start/,
+      name: /Startup cost.*\$53k\/start/,
     }),
   ).toBeInTheDocument();
   expect(screen.queryByText(/Representative-day charge/)).toBeNull();
@@ -1060,12 +1060,12 @@ it("shows Oil's fixed, variable, and expected-output O&M", () => {
 
   expect(
     screen.getByRole("row", {
-      name: /Fixed cost.*\$3\.09M\/yr/,
+      name: /Fixed cost.*\$3\.1M\/yr/,
     }),
   ).toBeInTheDocument();
   expect(
     screen.getByRole("row", {
-      name: /Variable cost.*\$25\.7\/MWh/,
+      name: /Variable cost.*\$26\/MWh/,
     }),
   ).toBeInTheDocument();
   expect(
@@ -2108,13 +2108,13 @@ it("updates quoted build costs when the local currency context changes", () => {
   const view = render(quote("JPY"));
   expect(
     screen.getByText(
-      formatPurchasePrice(generator.buildCost, currencyByCode("JPY")),
+      formatSummaryMoney(generator.buildCost, currencyByCode("JPY")),
     ),
   ).toBeInTheDocument();
   view.rerender(quote("ZMW"));
   expect(
     screen.getByText(
-      formatPurchasePrice(generator.buildCost, currencyByCode("ZMW")),
+      formatSummaryMoney(generator.buildCost, currencyByCode("ZMW")),
     ),
   ).toBeInTheDocument();
 });

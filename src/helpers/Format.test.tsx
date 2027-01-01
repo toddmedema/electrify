@@ -22,6 +22,10 @@ import {
   formatFacilitySize,
   formatBuildMonths,
   formatScore,
+  formatSummaryPercent,
+  formatSummaryRate,
+  formatSummaryRetailRate,
+  formatRankedScore,
 } from "./Format";
 
 describe("formatPercent", () => {
@@ -44,16 +48,16 @@ describe("formatCount", () => {
     expect(formatCount(7.5, 3, "standard")).toBe("8");
   });
 
-  it.each<[number, string]>([
-    [12349.6, "12.3k"],
-    [7.49, "7"],
-    [7.5, "8"],
-    [-7.5, "-7"],
+  it.each<[number, string, string]>([
+    [12349.6, "12.3k", "12k"],
+    [7.49, "7", "7"],
+    [7.5, "8", "8"],
+    [-7.5, "-7", "-7"],
   ])(
     "rounds %s once at the coarser whole-number precision",
-    (value, expected) => {
+    (value, expected, score) => {
       expect(formatCount(value)).toBe(expected);
-      expect(formatScore(value)).toBe(expected);
+      expect(formatScore(value)).toBe(score);
     },
   );
 });
@@ -205,11 +209,11 @@ describe("money formatting of values that are not numbers", () => {
 
 describe("formatCustomerCount", () => {
   it.each([
-    [1234, "1.2k", "1.23k"],
-    [123456, "120k", "123k"],
-    [9876543, "9.9M", "9.88M"],
+    [1234, "1.2k", "1.2k"],
+    [123456, "120k", "120k"],
+    [9876543, "9.9M", "9.9M"],
   ])(
-    "keeps two digits on axes and three on inspection for %s customers",
+    "keeps two digits on axes and on inspection for %s customers",
     (value, axis, tooltip) => {
       expect(formatCustomerCount(Number(value), 2)).toBe(axis);
       expect(formatCustomerCount(Number(value))).toBe(tooltip);
@@ -227,7 +231,7 @@ describe("zero signs in UI numbers", () => {
     expect(formatCount(-0.1)).toBe("0");
     expect(formatPercent(-0.00001, 1)).toBe("0.0%");
     expect(formatPercent(-0.01, 1)).toBe("-1.0%");
-    expect(formatCustomerCount(-0.00123)).toBe("-0.00123");
+    expect(formatCustomerCount(-0.00123)).toBe("-0.0012");
   });
 });
 
@@ -319,4 +323,17 @@ describe("historical quantity abbreviations", () => {
       expect(formatAbbreviatedNumber(value, { totalDigits: 2 })).toBe(expected);
     },
   );
+});
+
+it("keeps summary units, tiny rates and close comparisons readable", () => {
+  expect(formatWattsOfPeak(994e6, 995e6)).toBe("990MW/1GW");
+  expect(formatWattHoursOfPeak(995e6, 1234e6)).toBe("1/1.2GWh");
+  expect(formatSummaryRate(-0.001234)).toBe("-$0.0012");
+  expect(formatSummaryRate(-0)).toBe("$0");
+  expect(formatSummaryRetailRate(0.0001234)).toBe("0.012¢");
+  expect(formatSummaryPercent(0.996)).toBe("<100%");
+  expect(formatSummaryPercent(1)).toBe("100%");
+  expect(formatScore(1198)).toBe("1.2k");
+  expect(formatRankedScore(1198)).toBe("1,198");
+  expect(formatRankedScore(1199)).toBe("1,199");
 });

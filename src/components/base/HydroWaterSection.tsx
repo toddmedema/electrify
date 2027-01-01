@@ -5,9 +5,9 @@ import { Typography } from "@mui/material";
 import { MONTH_NAMES, MONTHS } from "../../Constants";
 import { MANUAL_ENTRY } from "./ManualEntries";
 import {
-  formatPercent,
+  formatSummaryPercent,
   formatForecastPercent,
-  formatWattHours,
+  formatSummaryWattHours,
   formatWattHoursOfPeak,
 } from "../../helpers/Format";
 import {
@@ -94,7 +94,7 @@ export default function HydroWaterSection(props: {
   // The combined level would contradict this dam's own Reservoir stat above, so it's only
   // shown for a lone dam
   const outlookLabels = [
-    fleet ? undefined : `Now ${formatPercent(values[0])}`,
+    fleet ? undefined : `Now ${formatSummaryPercent(values[0])}`,
     lowIndex > 0 && lowPoint
       ? `Low ${MONTHS[lowPoint.monthNumber - 1]} ${formatForecastPercent(lowPoint.fraction)}`
       : undefined,
@@ -119,7 +119,7 @@ export default function HydroWaterSection(props: {
           entry={MANUAL_ENTRY.HYDROPOWER}
           value={
             now
-              ? formatWattHours(
+              ? formatSummaryWattHours(
                   (facility.hydroWhPerMm || 0) * now.hydroRunoffMm,
                 )
               : "—"
@@ -181,7 +181,7 @@ export default function HydroWaterSection(props: {
                   baseline
                   lowMarker
                   stretch
-                  ariaLabel={`Reservoir forecast for the next ${values.length - 1} months: now ${formatPercent(values[0])}, lowest in ${MONTH_NAMES[lowPoint.monthNumber - 1]} at ${formatForecastPercent(lowPoint.fraction)}.`}
+                  ariaLabel={`Reservoir forecast for the next ${values.length - 1} months: now ${formatSummaryPercent(values[0])}, lowest in ${MONTH_NAMES[lowPoint.monthNumber - 1]} at ${formatForecastPercent(lowPoint.fraction)}.`}
                 />
               )}
             </dd>

@@ -69,7 +69,7 @@ import {
   formatForecastWatts,
   formatForecastWattHours,
   formatCustomerCount,
-  formatPercent,
+  formatSummaryPercent,
 } from "../../helpers/Format";
 import {
   getStorageJson,
@@ -1872,7 +1872,7 @@ export default class Insights extends React.Component<Props, State> {
                   title={
                     key === "inflationRate" ? "Inflation" : "Interest rate"
                   }
-                  format={(value) => formatPercent(value, 2)}
+                  format={(value) => formatSummaryPercent(value)}
                   formatProjected={formatForecastPercent}
                   startingYear={game.startingYear}
                   domain={projection.domain.x}

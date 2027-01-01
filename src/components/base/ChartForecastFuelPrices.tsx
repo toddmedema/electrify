@@ -13,10 +13,7 @@ import {
   yAxis,
 } from "./UPlotHelpers";
 import { formatMinuteAsTooltipHeader } from "../../helpers/DateTime";
-import {
-  formatForecastMoney as formatMoneyConcise,
-  formatForecastMoney as formatMoneyStable,
-} from "../../helpers/Format";
+import { formatSummaryRate } from "../../helpers/Format";
 import { PRICED_FUELS } from "../../Constants";
 import { TickPresentFutureType, PricedFuelNameType } from "../../Types";
 import { fuelColors, fuelDashArrays } from "../../Theme";
@@ -86,7 +83,7 @@ function buildOptions(
         splits: (_u, _axis, min, max) =>
           stepTicks(min, max, priceStep(min, max, getState().currency)),
         values: (_u, splits) =>
-          splits.map((t) => formatMoneyConcise(t, getState().currency)),
+          splits.map((t) => formatSummaryRate(t, getState().currency)),
       }),
     ],
     series: [
@@ -113,7 +110,7 @@ function tooltip(idx: number, state: State): string {
     header,
     ...state.fuels.map(
       (f, i) =>
-        `${f}: ${formatMoneyStable(state.prices[i][idx], state.currency)}`,
+        `${f}: ${formatSummaryRate(state.prices[i][idx], state.currency)}`,
     ),
   ].join("\n");
 }
@@ -154,7 +151,7 @@ export default class ChartForecastFuelPrices extends React.PureComponent<
       <div id="chartForecastFuelPrices">
         <UPlotChart<State>
           ariaLabel="Chart of predicted fuel prices"
-          formatSummaryValue={(value) => formatMoneyStable(value, currency)}
+          formatSummaryValue={(value) => formatSummaryRate(value, currency)}
           height={height}
           state={{
             prices,

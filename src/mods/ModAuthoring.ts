@@ -4,7 +4,11 @@ import {
   currencyForLocation,
 } from "../helpers/Currency";
 import { DIFFICULTY_IDS, MONTHS, difficultyLabel } from "../Constants";
-import { formatNumber, formatWatts } from "../helpers/Format";
+import {
+  formatNumber,
+  formatSummaryWatts,
+  formatSummaryNumber,
+} from "../helpers/Format";
 import { getScenario } from "../data/Scenarios";
 import { POLICIES } from "../data/Policies";
 import { combineStoryEffects } from "../data/WorldEvents";
@@ -383,7 +387,7 @@ function facts(
         },
         {
           label: "Starting customers",
-          value: number(mod.parameters.startingCustomers),
+          value: formatSummaryNumber(mod.parameters.startingCustomers),
         },
         {
           label: "Starting peak demand",
@@ -392,7 +396,7 @@ function facts(
               ? "Preparing baseline forecast…"
               : author
                 ? `${number(peak / 1e6)} MW`
-                : formatWatts(peak),
+                : formatSummaryWatts(peak),
         },
         {
           label: "Starting cash and billed rate",

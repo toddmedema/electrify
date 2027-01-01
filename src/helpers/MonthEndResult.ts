@@ -8,7 +8,7 @@ import type { GameType, VictoryType } from "../Types";
 import { currencyForLocation } from "./Currency";
 import { summarizeHistory } from "./DateTime";
 import { buildVictoryDebrief } from "./Debrief";
-import { formatMoneyConcise, formatRateCompact } from "./Format";
+import { formatSummaryMoney, formatSummaryRetailRate } from "./Format";
 import { isCompletedLegacyCampaign } from "./LegacyCampaign";
 import {
   gameObjectiveResults,
@@ -95,9 +95,9 @@ export function scoredMonthEnd(
           : `lifetime rate · ${state.startingYear} ${currency.code === "USD" ? "dollars" : currency.code}`,
       value:
         scenario.ownership === "Investor"
-          ? formatMoneyConcise(summary.netWorth, currency)
+          ? formatSummaryMoney(summary.netWorth, currency)
           : lifetimeRate !== undefined
-            ? `${formatRateCompact(lifetimeRate, currency)}/kWh`
+            ? `${formatSummaryRetailRate(lifetimeRate, currency)}/kWh`
             : "No electricity supplied",
     },
     ...(outcome === "completed"

@@ -258,7 +258,7 @@ test("reduced output stays inline beside capacity and fuel history shares the gr
     "Current max output",
   );
   const output = operation.getByRole("definition").nth(1);
-  await expect(output).toHaveText("259MW (<100%)");
+  await expect(output).toHaveText("260MW (<100%)");
   expect(
     await output.evaluate((element) => {
       const range = document.createRange();
@@ -612,11 +612,11 @@ test("Fleet shows worn lithium energy separately from battery power and lifetime
   const row = page.locator(
     '.facilities:visible .facilityRow[data-facility="Battery"]',
   );
-  await expect(row).toContainText("/124MWh");
+  await expect(row).toContainText("/120MWh");
   await row.locator(".facilityDisclosure").click();
   const operation = row.getByRole("region", { name: "Operation" });
   await expect(operation).toContainText("33MW");
-  await expect(operation).toContainText("Usable capacity124MWh");
+  await expect(operation).toContainText("Usable capacity120MWh");
   await expect(operation).toContainText("Lifetime cycles");
   expect(
     await operation.evaluate((el) => el.scrollWidth - el.clientWidth),

@@ -18,7 +18,8 @@ import {
 import {
   formatCount,
   formatNumber,
-  formatPercent,
+  formatSummaryNumber,
+  formatSummaryPercent,
   formatWatts,
   formatForecastWatts,
 } from "../../helpers/Format";
@@ -137,7 +138,7 @@ export default function AcquisitionReviewDialog({
   const customersAfter = customersBefore + offer.customers;
   const customerGrowth =
     customersBefore > 0 && offer.customers > 0
-      ? ` (+${formatPercent(offer.customers / customersBefore)})`
+      ? ` (+${formatSummaryPercent(offer.customers / customersBefore)})`
       : "";
   const unavailable = !quote || !onAcquire;
   const cashMonthly = offer.cashMonthlyDebtService + offer.networkOMPerMonth;
@@ -175,7 +176,7 @@ export default function AcquisitionReviewDialog({
         {
           concept: "customers",
           label: "Customers",
-          value: `${formatCount(customersBefore)} → ${formatCount(customersAfter)}${customerGrowth}`,
+          value: `${formatCount(customersBefore, 2)} → ${formatCount(customersAfter, 2)}${customerGrowth}`,
         },
         {
           concept: "supply",
@@ -235,8 +236,8 @@ export default function AcquisitionReviewDialog({
                       .map((facility) => ({
                         concept: "supply",
                         label: facility.name,
-                        value: formatWatts(facility.peakW),
-                        detail: `${formatNumber(facility.ageYears)} years old`,
+                        value: formatForecastWatts(facility.peakW),
+                        detail: `${formatSummaryNumber(facility.ageYears)} years old`,
                       }))}
                   />
                 </>

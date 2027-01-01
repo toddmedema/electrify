@@ -12,11 +12,25 @@ import DecisionImpactPreview, {
 import { purchaseTerms } from "../../helpers/Financials";
 import {
   formatMoneyConcise,
+  formatMoneyFull,
   formatNumber,
   formatPurchasePrice,
 } from "../../helpers/Format";
 import { LOAN_MONTHS } from "../../Constants";
 import { useBuildCash } from "./useBuildCash";
+
+function cashWarning(
+  cash: number,
+  due: number,
+  currency: CurrencyType,
+  purpose: string,
+) {
+  const price = formatPurchasePrice(due, currency);
+  const balance = formatMoneyConcise(cash, currency);
+  return price === balance
+    ? `Need ${formatMoneyFull(due, currency)} ${purpose} · you have ${formatMoneyFull(cash, currency)}`
+    : `Need ${price} ${purpose} · you have ${balance}`;
+}
 
 /**
  * The one warning a purchase card shows when the loan's down payment is out of reach, or
@@ -29,7 +43,7 @@ export function financingShortfallText(
 ): string | undefined {
   return cash >= downpayment
     ? undefined
-    : `Need ${formatPurchasePrice(downpayment, currency)} down payment · you have ${formatMoneyConcise(cash, currency)}`;
+    : cashWarning(cash, downpayment, currency, "down payment");
 }
 
 /** Keep balance changes local to this text instead of redrawing the quote's metrics and chart. */
@@ -48,7 +62,7 @@ export function BuildCashWarning({
     <>
       {cashOnly
         ? available < downpayment &&
-          `Need ${formatPurchasePrice(downpayment, currency)} cash · you have ${formatMoneyConcise(available, currency)}`
+          cashWarning(available, downpayment, currency, "cash")
         : financingShortfallText(available, downpayment, currency)}
     </>
   );
@@ -125,7 +139,8 @@ export function LivePurchaseReviewDialog(
 export default function PurchaseReviewDialog(
   props: PurchaseReviewDialogProps,
 ): React.JSX.Element {
-  const { formatMoneyConcise, formatPurchasePrice } = useMoney();
+  const { formatMoneyConcise, formatPurchasePrice, formatSummaryMoney } =
+    useMoney();
   const {
     open,
     cash,
@@ -232,8 +247,8 @@ export default function PurchaseReviewDialog(
             label: props.upkeepLabel ?? "Estimated upkeep",
             value:
               props.upkeepBeforePerMonth === undefined
-                ? `${formatMoneyConcise(props.upkeepPerMonth)}/mo`
-                : `${formatMoneyConcise(props.upkeepBeforePerMonth)}/mo → ${formatMoneyConcise(props.upkeepPerMonth)}/mo`,
+                ? `${formatSummaryMoney(props.upkeepPerMonth)}/mo`
+                : `${formatSummaryMoney(props.upkeepBeforePerMonth)}/mo → ${formatSummaryMoney(props.upkeepPerMonth)}/mo`,
             detail: props.upkeepDetail,
           },
         ]),

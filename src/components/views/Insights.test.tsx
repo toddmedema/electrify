@@ -1,6 +1,6 @@
 import * as Forecast from "../../engine/Forecast";
 import { currencyForLocation } from "../../helpers/Currency";
-import { formatMoneyConcise, formatForecastMoney } from "../../helpers/Format";
+import { formatSummaryMoney, formatForecastMoney } from "../../helpers/Format";
 import { configureStore, createNextState } from "@reduxjs/toolkit";
 import {
   act,
@@ -2367,12 +2367,12 @@ describe("Insights layers", () => {
     expect(expand).toHaveFocus();
   });
 
-  it("gives the customer chart two significant digits on axes and three on inspection", () => {
+  it("gives the customer chart two significant digits on axes and on inspection", () => {
     localStorage.setItem("insightsLayers", JSON.stringify(["customers"]));
     renderInsights();
     const chart = screen.getByTestId("chartInsightsCustomersPlot");
     expect(chart).toHaveAttribute("data-axis-value", "120k");
-    expect(chart).toHaveAttribute("data-inspected-value", "123k");
+    expect(chart).toHaveAttribute("data-inspected-value", "120k");
   });
 
   it("applies presets and gives every chart the shared cursor key", async () => {
@@ -2819,7 +2819,7 @@ it("binds finance table and chart metadata to the game's local currency", async 
   const chart = screen.getByTestId("chartInsightsCashPlot");
   expect(chart).toHaveAttribute(
     "data-inspected-value",
-    formatMoneyConcise(123456, currency),
+    formatSummaryMoney(123456, currency),
   );
   expect(chart).toHaveAttribute(
     "data-projected-value",

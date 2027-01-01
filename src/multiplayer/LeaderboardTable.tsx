@@ -10,7 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import { DIFFICULTY_LABELS } from "../Constants";
-import { formatScore } from "../helpers/Format";
+import { formatRankedScore } from "../helpers/Format";
 import type { CoopScoreBoard, CoopScoreEntry } from "./Leaderboard";
 import { readScoreEntries, subscribeCoopScores } from "./Leaderboard";
 import { coopControls } from "./Registry";
@@ -104,7 +104,9 @@ export default function CoopLeaderboard({
               >
                 {entry.companies.join(" · ")}
               </TableCell>
-              <TableCell align="right">{formatScore(entry.score)}</TableCell>
+              <TableCell align="right">
+                {formatRankedScore(entry.score)}
+              </TableCell>
             </TableRow>
           ))}
           {(failed || !entries?.length) && (

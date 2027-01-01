@@ -61,7 +61,7 @@ export default function FinishedObjective({
         : objective.checkpoint
           ? `${target} by ${window}`
           : `${target} · ${window}`;
-  const observed = objectiveObservedText(result, currency);
+  const observed = objectiveObservedText(result, currency, 2);
   const reason =
     result.reason && !leadMessage?.includes(result.reason)
       ? result.reason

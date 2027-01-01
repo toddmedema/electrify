@@ -195,6 +195,12 @@ describe("PurchaseReviewDialog", () => {
 
 describe("financingShortfallText", () => {
   it("names the down payment and the cash on hand only when short", () => {
+    expect(financingShortfallText(999999, 1000000)).toBe(
+      "Need $1M down payment · you have $999k",
+    );
+    expect(financingShortfallText(1000000, 1000001)).toBe(
+      "Need $1,000,001.00 down payment · you have $1,000,000.00",
+    );
     expect(financingShortfallText(100, 50)).toBeUndefined();
     expect(financingShortfallText(0, 2000000)).toBe(
       `Need ${formatPurchasePrice(2000000)} down payment · you have ${formatMoneyConcise(0)}`,

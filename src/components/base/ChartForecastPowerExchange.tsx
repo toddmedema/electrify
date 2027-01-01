@@ -21,10 +21,8 @@ import {
   MINUTES_PER_MONTH,
 } from "../../helpers/DateTime";
 import {
-  formatForecastMoney,
-  formatMoneyConcise,
+  formatSummaryRate,
   formatForecastWatts,
-  formatWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
 import { chartPalette } from "../../Theme";
@@ -213,7 +211,7 @@ function tooltip(idx: number, state: State): string {
   const point = state.points[idx];
   const projected =
     state.nowMinute !== undefined && point.minute >= state.nowMinute;
-  const watts = projected ? formatForecastWatts : formatWatts;
+  const watts = formatForecastWatts;
   let header: string;
   if (state.monthly) {
     const date = getDateFromMinute(point.minute, state.startingYear);
@@ -228,7 +226,7 @@ function tooltip(idx: number, state: State): string {
     header,
     `Imports: ${watts(point.importedW)}`,
     `Exports: ${watts(point.exportedW)}`,
-    `Neighbor price: ${(projected ? formatForecastMoney : formatMoneyConcise)(point.pricePerMWh, state.currency)}/MWh`,
+    `Neighbor price: ${formatSummaryRate(point.pricePerMWh, state.currency)}/MWh`,
     `Line capacity: ${watts(point.capacityW)}`,
   ].join("\n");
 }
@@ -343,11 +341,7 @@ export default class ChartForecastPowerExchange extends React.PureComponent<
         <UPlotChart<State>
           id="chartForecastPowerExchange"
           ariaLabel="Chart of predicted imports and exports over your interties. Imports plot above zero and exports below zero"
-          formatSummaryValue={(value, _series, point) =>
-            (currentMinute !== undefined && minutes[point] >= currentMinute
-              ? formatForecastWatts
-              : formatWatts)(value)
-          }
+          formatSummaryValue={formatForecastWatts}
           summaryRangeGroup={(_series, point) =>
             currentMinute !== undefined && minutes[point] >= currentMinute
               ? "forecast"

@@ -38,11 +38,11 @@ import {
   facilityPermanentlyShutdown,
 } from "../../helpers/Financials";
 import {
-  formatPercent,
-  formatNumber,
-  formatWattHours,
+  formatSummaryPercent,
+  formatSummaryNumber,
+  formatSummaryWattHours,
   formatWattHoursOfPeak,
-  formatWatts,
+  formatSummaryWatts,
   formatCount,
   formatDays,
 } from "../../helpers/Format";
@@ -352,8 +352,8 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
   const { facility, date, seed, location } = props;
   const {
     formatMoneyConcise,
-    formatMoneyStable,
-    formatPricePerMWh,
+    formatSummaryRate,
+    formatSummaryMoney,
     formatPurchasePrice,
     formatMoneyFull,
   } = useMoney(currencyForLocation(location, props.game?.startingYear));
@@ -447,7 +447,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
   const maxOutputPercent =
     maxOutputFactor < 1 && Math.round(maxOutputFactor * 100) === 100
       ? "<100%"
-      : formatPercent(maxOutputFactor);
+      : formatSummaryPercent(maxOutputFactor);
 
   const deliveredBiomassPrice =
     fuel === "Biomass" && props.game
@@ -477,6 +477,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
       ? trend[trend.length - 1] / trend[0] - 1
       : 0;
 
+  const trendMagnitude = formatSummaryNumber(Math.abs(trendChange) * 100);
   const { game, onRetrofit } = props;
   const cash = game ? currentCash(game) : 0;
   const gas =
@@ -529,13 +530,13 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               label="Capacity"
               entry={MANUAL_ENTRY.POWER_AND_ENERGY}
               concept="supply"
-              value={formatWatts(facility.peakW)}
+              value={formatSummaryWatts(facility.peakW)}
             />
             {storage && (
               <Stat
                 label="Energy capacity"
                 entry={MANUAL_ENTRY.POWER_AND_ENERGY}
-                value={formatWattHours(storage.peakWh)}
+                value={formatSummaryWattHours(storage.peakWh)}
               />
             )}
             <Stat
@@ -568,7 +569,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               label="Capacity"
               entry={MANUAL_ENTRY.POWER_AND_ENERGY}
               concept="supply"
-              value={formatWatts(facility.peakW)}
+              value={formatSummaryWatts(facility.peakW)}
             />
             {(!storage || outputFactor < 1 || renewalProject) &&
               maxOutputFactor < 1 && (
@@ -582,7 +583,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                         ? MANUAL_ENTRY.WEATHER_DAMAGE
                         : MANUAL_ENTRY.OUTPUT_DEGRADATION
                   }
-                  value={`${formatWatts(facility.peakW * maxOutputFactor)} (${maxOutputPercent})`}
+                  value={`${formatSummaryWatts(facility.peakW * maxOutputFactor)} (${maxOutputPercent})`}
                 />
               )}
             {renewalProject && (
@@ -595,7 +596,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
             <Stat
               label="Age"
               entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
-              value={`${formatNumber(ageYears)} / ${facility.lifespanYears} yr`}
+              value={`${formatSummaryNumber(ageYears)} / ${facility.lifespanYears} yr`}
             />
             <Stat
               // Capacity factor is the generator's word for it; a battery isn't producing
@@ -605,20 +606,20 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               value={
                 lifetime.capacityFactor === undefined
                   ? "—"
-                  : formatPercent(lifetime.capacityFactor)
+                  : formatSummaryPercent(lifetime.capacityFactor)
               }
             />
             {resource && (
               <Stat
                 label={resource.label}
                 entry={MANUAL_ENTRY.CAPACITY_FACTOR}
-                value={formatPercent(resource.fraction)}
+                value={formatSummaryPercent(resource.fraction)}
               />
             )}
             <Stat
               label="Delivered"
               entry={MANUAL_ENTRY.POWER_AND_ENERGY}
-              value={formatWattHours(lifetime.wh)}
+              value={formatSummaryWattHours(lifetime.wh)}
             />
             {storage && (
               <Stat
@@ -636,42 +637,44 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 <Stat
                   label="Lifetime cycles"
                   entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
-                  value={formatCount(equivalentCycles)}
+                  value={formatCount(equivalentCycles, 2)}
                 />
               )}
             {storage?.annualEnergyDegradation && (
               <Stat
                 label="Usable capacity"
                 entry={MANUAL_ENTRY.OUTPUT_DEGRADATION}
-                value={formatWattHours(usableStorageWh(storage, date.minute))}
+                value={formatSummaryWattHours(
+                  usableStorageWh(storage, date.minute),
+                )}
               />
             )}
             {fuelUseIncreased && (
               <Stat
                 label="Fuel per kWh"
                 entry={MANUAL_ENTRY.OUTPUT_DEGRADATION}
-                value={formatNumber(heatRate * 1000) + " Btu"}
+                value={formatSummaryNumber(heatRate * 1000) + " Btu"}
               />
             )}
             {minimumStableOutput !== undefined && (
               <Stat
                 label="Minimum output"
                 entry={MANUAL_ENTRY.RAMP_RATE}
-                value={`${formatPercent(minimumStableOutput)} · ${formatWatts(normalCapacity * minimumStableOutput)}`}
+                value={`${formatSummaryPercent(minimumStableOutput)} · ${formatSummaryWatts(normalCapacity * minimumStableOutput)}`}
               />
             )}
             {facility.tracksStarts && (
               <Stat
                 label="Starts"
                 entry={MANUAL_ENTRY.OPERATING_COSTS}
-                value={formatCount(facility.lifetimeStarts || 0)}
+                value={facility.lifetimeStarts || 0}
               />
             )}
             {storage && (
               <Stat
                 label="Efficiency"
                 entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
-                value={formatPercent(storage.roundTripEfficiency)}
+                value={formatSummaryPercent(storage.roundTripEfficiency)}
               />
             )}
             {hazard && (
@@ -681,7 +684,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 concept="severeWeather"
                 value={
                   <span className="facilityStatWarning">
-                    {formatPercent(hazard.availableFraction)} available
+                    {formatSummaryPercent(hazard.availableFraction)} available
                     <span className="facilityStatNote">
                       {hazard.daysLeft !== undefined
                         ? `${formatDays(hazard.daysLeft)} to repair`
@@ -717,23 +720,25 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 ) : (
                   <>
                     <DialogContentText>
-                      Runs at {formatPercent(RENEWAL_OUTPUT_FRACTION)} of normal
-                      capacity (
-                      {formatWatts(normalCapacity * RENEWAL_OUTPUT_FRACTION)}{" "}
+                      Runs at {formatSummaryPercent(RENEWAL_OUTPUT_FRACTION)} of
+                      normal capacity (
+                      {formatSummaryWatts(
+                        normalCapacity * RENEWAL_OUTPUT_FRACTION,
+                      )}{" "}
                       maximum) for one month, until {finishMonth}.{" "}
                       {lowestReserve !== undefined &&
                         Number.isFinite(lowestReserve) &&
-                        `Lowest reserve this month without retrofit: ${formatWatts(lowestReserve)}.`}
+                        `Lowest reserve this month without retrofit: ${formatSummaryWatts(lowestReserve)}.`}
                       {facility.paused &&
                         " Remains paused until you resume it."}
                     </DialogContentText>
                     <DialogContentText>
                       Then {isHydro ? "turbine" : "its"} age resets from{" "}
-                      {formatNumber(ageYears)} years to zero.{" "}
+                      {formatSummaryNumber(ageYears)} years to zero.{" "}
                       {outputFactor < 1 &&
-                        `This restores ${formatWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
+                        `This restores ${formatSummaryWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
                       {storage?.annualEnergyDegradation &&
-                        `Usable capacity returns to ${formatWattHours(storage.peakWh)}. Stored energy stays the same. `}
+                        `Usable capacity returns to ${formatSummaryWattHours(storage.peakWh)}. Stored energy stays the same. `}
                       {fuelUseIncreased &&
                         "Fuel use per MWh returns to its original level. "}
                       {isHydro && "Sediment stays in the reservoir. "}
@@ -772,13 +777,13 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               value={
                 lifetime.costPerMWh === undefined
                   ? "—"
-                  : formatPricePerMWh(lifetime.costPerMWh)
+                  : formatSummaryRate(lifetime.costPerMWh) + "/MWh"
               }
             />
             <Stat
               label="Lifetime profit"
               entry={MANUAL_SECTION.PROFIT}
-              value={`${lifetime.profit > 0 ? "+" : ""}${formatMoneyConcise(lifetime.profit)}`}
+              value={`${lifetime.profit > 0 ? "+" : ""}${formatSummaryMoney(lifetime.profit)}`}
               tone={
                 lifetime.profit < 0
                   ? "bad"
@@ -791,7 +796,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               <Stat
                 label="Loan balance"
                 entry={MANUAL_ENTRY.INTEREST_RATES}
-                value={formatMoneyConcise(loanBalance)}
+                value={formatSummaryMoney(loanBalance)}
               />
             )}
             {/* Every operating facility pays this, whether or not it also pays per MWh: solar,
@@ -803,8 +808,8 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 entry={MANUAL_ENTRY.OPERATING_COSTS}
                 value={
                   facility.paused
-                    ? `${formatMoneyConcise(facility.annualOperatingCost / 2)}/yr · half rate while paused`
-                    : `${formatMoneyConcise(facility.annualOperatingCost)}/yr`
+                    ? `${formatSummaryMoney(facility.annualOperatingCost / 2)}/yr · half rate while paused`
+                    : `${formatSummaryMoney(facility.annualOperatingCost)}/yr`
                 }
               />
             )}
@@ -813,7 +818,9 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 <Stat
                   label="Variable"
                   entry={MANUAL_ENTRY.OPERATING_COSTS}
-                  value={formatPricePerMWh(variableOperatingCostPerMWh)}
+                  value={
+                    formatSummaryRate(variableOperatingCostPerMWh) + "/MWh"
+                  }
                 />
               )}
             {facility.costPerStart !== undefined &&
@@ -821,7 +828,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                 <Stat
                   label="Startup cost"
                   entry={MANUAL_ENTRY.OPERATING_COSTS}
-                  value={`${formatMoneyConcise(facility.costPerStart)}/start`}
+                  value={`${formatSummaryMoney(facility.costPerStart)}/start`}
                 />
               )}
             {facility.maintenanceObligation && (
@@ -849,7 +856,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
               <Stat
                 label="Delivered biomass price"
                 entry={MANUAL_ENTRY.FUEL_COSTS}
-                value={`${formatMoneyStable(deliveredBiomassPrice)}/MMBtu`}
+                value={`${formatSummaryRate(deliveredBiomassPrice)}/MMBtu`}
               />
             )}
             {trend.length > 1 && trendFuel && (
@@ -882,19 +889,19 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                         date.monthNumber -
                         1 -
                         (trend.length - 1 - index);
-                      return `${MONTHS[absolute % 12]} ${Math.floor(absolute / 12)}: ${formatMoneyStable(trend[index])}/MMBtu`;
+                      return `${MONTHS[absolute % 12]} ${Math.floor(absolute / 12)}: ${formatSummaryRate(trend[index])}/MMBtu`;
                     }}
                     defaultCaption={
                       <span
                         className={`facilityStatValue${trendChange > 0 ? " bad" : trendChange < 0 ? " good" : ""}`}
                       >
-                        {trendChange > 0 ? "+" : ""}
-                        {formatPercent(trendChange)}
+                        {trendChange > 0 ? "+" : trendChange < 0 ? "-" : ""}
+                        {trendMagnitude}%
                       </span>
                     }
                     values={trend}
                     color={accentColor}
-                    ariaLabel={`${trendFuel} price over the last ${trend.length} months, ${trendChange === 0 ? "unchanged" : `${trendChange > 0 ? "up" : "down"} ${formatNumber(Math.abs(Math.round(trendChange * 100)))} percent`}`}
+                    ariaLabel={`${trendFuel} price over the last ${trend.length} months, ${trendChange === 0 ? "unchanged" : `${trendChange > 0 ? "up" : "down"} ${trendMagnitude} percent`}`}
                   />
                 </dd>
               </div>

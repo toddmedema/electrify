@@ -53,7 +53,7 @@ describe("the customer forecast", () => {
 it("does not display negative zero in customer changes or inflation", () => {
   expect(formatCustomerChange(-0.001, 1000000)).toBe("0 (0%)");
   expect(formatCustomerChange(-1, 1000000)).toBe("-1 (0%)");
-  expect(historyMetrics("metric").inflationRate.format(-0.00001)).toBe("0.0%");
+  expect(historyMetrics("metric").inflationRate.format(-0.00001)).toBe("0%");
 });
 
 it("uses the same two digits for measured chart and table values", () => {

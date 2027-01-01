@@ -19,13 +19,13 @@ export default connect(
       if (!closed)
         return { text: "Compare the closed month with its opening forecast." };
 
-      const { formatForecastMoney, formatMoneyConcise } = currencyFormatters(
+      const { formatForecastMoney, formatSummaryMoney } = currencyFormatters(
         currencyOverride(settings?.displayCurrency) ??
           currencyForLocation(game.location, game.startingYear),
       );
       const month = MONTH_NAMES[closed.month - 1];
       const opening = game.tutorialFinanceOpeningProfit;
-      const actual = formatMoneyConcise(deriveExpandedSummary(closed).profit);
+      const actual = formatSummaryMoney(deriveExpandedSummary(closed).profit);
       const earlier =
         opening === undefined
           ? ""

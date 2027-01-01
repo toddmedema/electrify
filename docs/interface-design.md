@@ -35,3 +35,17 @@ Guidance for UI work in Electrify, referenced from [AGENTS.md](../AGENTS.md#inte
   in the button’s accessible name and link the visible message to the button as its description
   and tap target. Mark snackbar view actions with `actionPlacement: "view"` instead of inferring
   their appearance from the destination wording. Place text actions first, then the eye, then Close.
+
+## Number display
+
+Use at most two significant digits for measured summaries and estimates. For example,
+173 MW reads as 170MW and $52.70 per MWh reads as $53/MWh. Use the same precision
+for cards, historical and forecast series, hover text, chart inspection and accessible
+names. Use the summary or forecast helpers in `src/helpers/Format.tsx`. Round only
+when rendering, after converting units and currency.
+
+Keep the top bar and its status readouts at their existing precision. Preserve exact
+dates, durations, discrete counts, ranks and identifiers. Keep enough precision to
+distinguish editable values, contract terms, settlements, affordability, limits and
+close comparisons. A rounded reading must never imply a goal was met or a larger
+offer is valid. Keep the existing conservative rounding for build limits.

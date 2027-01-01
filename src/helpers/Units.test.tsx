@@ -43,7 +43,7 @@ describe("Units", () => {
       expect(formatTemperature(100, "imperial")).toBe("212°F");
       expect(formatTemperature(-40, "imperial")).toBe("-40°F");
       expect(toDisplayMass(0.45359237, "imperial")).toBeCloseTo(1, 9);
-      expect(formatMass(450, "imperial")).toBe("992lb");
+      expect(formatMass(450, "imperial")).toBe("990lb");
       // Short tons, not tonnes: 10% apart, which is why the metric one is spelled "tonnes"
       expect(toDisplayLargeMass(907.18474, "imperial")).toBeCloseTo(1, 9);
       expect(formatLargeMass(907184.74, "imperial")).toBe("1k tons");
@@ -51,7 +51,7 @@ describe("Units", () => {
   });
 
   it.each<[number, "metric" | "imperial", string]>([
-    [1180, "metric", "1,180kg"],
+    [1180, "metric", "1,200kg"],
     [999.6, "metric", "1,000kg"],
     [1180, "imperial", "2,600lb"],
     [-1005, "metric", "-1,000kg"],
@@ -82,15 +82,15 @@ it("does not show negative zero for a per-ton price rounded to zero", () => {
   expect(formatPricePerLargeMass(-0.001, "metric")).toBe("$-1/tonne");
 });
 
-it("rounds a headline mass to three significant digits with k/M/B", () => {
+it("rounds a headline mass to two significant digits with k/M/B", () => {
   expect(formatLargeMassSignificant(0, "metric")).toBe("0 tonnes");
-  expect(formatLargeMassSignificant(523000, "metric")).toBe("523 tonnes");
-  expect(formatLargeMassSignificant(5234000, "metric")).toBe("5.23k tonnes");
-  expect(formatLargeMassSignificant(12345000, "metric")).toBe("12.3k tonnes");
-  expect(formatLargeMassSignificant(123456000, "metric")).toBe("123k tonnes");
-  expect(formatLargeMassSignificant(1234567000, "metric")).toBe("1.23M tonnes");
+  expect(formatLargeMassSignificant(523000, "metric")).toBe("520 tonnes");
+  expect(formatLargeMassSignificant(5234000, "metric")).toBe("5.2k tonnes");
+  expect(formatLargeMassSignificant(12345000, "metric")).toBe("12k tonnes");
+  expect(formatLargeMassSignificant(123456000, "metric")).toBe("120k tonnes");
+  expect(formatLargeMassSignificant(1234567000, "metric")).toBe("1.2M tonnes");
   expect(formatLargeMassSignificant(1200000000, "metric")).toBe("1.2M tonnes");
-  expect(formatLargeMassSignificant(1.234e12, "metric")).toBe("1.23B tonnes");
+  expect(formatLargeMassSignificant(1.234e12, "metric")).toBe("1.2B tonnes");
   // Rounding up past a prefix boundary promotes it instead of printing 1000k
   expect(formatLargeMassSignificant(999600000, "metric")).toBe("1M tonnes");
   expect(formatLargeMassSignificant(907184740, "imperial")).toBe("1M tons");
@@ -98,9 +98,9 @@ it("rounds a headline mass to three significant digits with k/M/B", () => {
 });
 
 it("preserves mass precision and compact unit thresholds in both systems", () => {
-  expect(formatLargeMassValue(1234500, "metric", 2)).toBe("1.23k");
-  expect(formatLargeMassValue(-1005, "metric", 2)).toBe("-1.01");
-  expect(formatLargeMassValueConcise(499000, "metric")).toBe("499");
+  expect(formatLargeMassValue(1234500, "metric", 2)).toBe("1.2k");
+  expect(formatLargeMassValue(-1005, "metric", 2)).toBe("-1");
+  expect(formatLargeMassValueConcise(499000, "metric")).toBe("500");
   expect(formatLargeMassValueConcise(500000, "metric")).toBe("500");
-  expect(formatLargeMassValueConcise(1111111111, "imperial")).toBe("1.22M");
+  expect(formatLargeMassValueConcise(1111111111, "imperial")).toBe("1.2M");
 });

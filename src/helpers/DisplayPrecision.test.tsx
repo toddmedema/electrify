@@ -17,14 +17,14 @@ import { formatLargeMassValue } from "./Units";
 import { objectiveValueText } from "./ObjectivePresentation";
 import type { CompiledRuleObjective } from "../data/ScenarioRules";
 
-it("caps observed amounts at three digits, including legacy requests for more precision", () => {
+it("keeps three digits for precision-sensitive labels and two for summaries", () => {
   expect(formatCount(561952)).toBe("562k");
-  expect(formatScore(561952)).toBe("562k");
+  expect(formatScore(561952)).toBe("560k");
   expect(formatNumber(561952, { maximumSignificantDigits: 12 })).toBe("562k");
   expect(formatWatts(1521, 6)).toBe("1.52kW");
   expect(formatMoneyConcise(561952)).toBe("$562k");
-  expect(formatLargeMassValue(561952000, "metric")).toBe("562k");
-  expect(formatLargeMassValue(561952000 * 0.90718474, "imperial")).toBe("562k");
+  expect(formatLargeMassValue(561952000, "metric")).toBe("560k");
+  expect(formatLargeMassValue(561952000 * 0.90718474, "imperial")).toBe("560k");
 });
 
 it.each([1, -1])(

@@ -1,6 +1,6 @@
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import { UnitSystemType } from "../Types";
-import { formatCount, formatNumber, formatForecastNumber } from "./Format";
+import { formatCount, formatForecastNumber } from "./Format";
 
 /**
  * Everything the player reads is converted from metric at the last moment; nothing upstream of
@@ -71,7 +71,7 @@ export function toDisplayMass(kg: number, units: UnitSystemType): number {
 
 export function formatMass(kg: number, units: UnitSystemType): string {
   // Keep the stated unit explicit: compact numbers would turn 1,180 kg into "1.18kkg".
-  return `${formatCount(toDisplayMass(kg, units), 3, "standard")}${massUnit(units)}`;
+  return `${formatCount(toDisplayMass(kg, units), 2, "standard")}${massUnit(units)}`;
 }
 
 /**
@@ -92,7 +92,7 @@ export function formatLargeMassValue(
   units: UnitSystemType,
   _mantissa = 0,
 ): string {
-  return formatNumber(toDisplayLargeMass(kg, units));
+  return formatForecastNumber(toDisplayLargeMass(kg, units));
 }
 
 /**
@@ -112,8 +112,8 @@ export function formatLargeMass(kg: number, units: UnitSystemType): string {
 }
 
 /**
- * A total in k/M/B of the player's ton, rounded to three significant digits ("12.3k tonnes",
- * "1.23B tonnes"), for a headline figure whose last few digits are noise. Rounding comes first so
+ * A total in k/M/B of the player's ton, rounded to two significant digits ("12k tonnes",
+ * "1.2B tonnes"), for a headline figure whose last few digits are noise. Rounding comes first so
  * 999,600 reads "1M" rather than "1000k".
  */
 export function formatLargeMassSignificant(

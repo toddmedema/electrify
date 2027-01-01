@@ -9,7 +9,7 @@ import {
   facilityRatedW,
 } from "../../helpers/Financials";
 import {
-  formatPercent,
+  formatSummaryPercent,
   formatWattsOfPeak,
   formatWattHoursOfPeak,
 } from "../../helpers/Format";
@@ -268,7 +268,7 @@ export default function TileWorkspaceSurface({
             <span className="tileFacilityOutput">
               {formatWattsOfPeak(outputW, ratedW)}
               {!storage &&
-                ` · ${formatPercent(Math.min(1, Math.abs(outputFraction)))}`}
+                ` · ${formatSummaryPercent(Math.min(1, Math.abs(outputFraction)))}`}
             </span>
             {" · "}
             <span className="tileFacilityStatus">{status.label}</span>
