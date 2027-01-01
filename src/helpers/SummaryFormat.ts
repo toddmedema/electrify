@@ -235,20 +235,44 @@ function capacityReadings(capacity: number, ...flows: number[]) {
   const summary = labels(2);
   if (!summary.lostMagnitude && !summary.readings.some((r) => r.qualified))
     return summary;
+  // One flow can force a more precise limit. Keep the other flow short
+  // only if it compares correctly with both its original and the new limit.
+  const sharedLimit = (
+    final: typeof summary,
+    ...earlier: (typeof summary)[]
+  ) => {
+    if (flows.length === 1) return final;
+    final.readings.forEach((_, i) => {
+      for (const { limit, readings } of earlier) {
+        const reading = readings[i];
+        if (reading.qualified || (capacity > 0 && limit.watts === 0)) continue;
+        const { watts } = reading.value;
+        if (flows[i] > 0 && watts === 0) continue;
+        if (
+          Math.sign(watts - final.limit.watts) ===
+          Math.sign(flows[i] - capacity)
+        ) {
+          final.readings[i] = reading;
+          break;
+        }
+      }
+    });
+    return final;
+  };
   const detail = labels(3);
   if (
     !detail.lostMagnitude &&
     (detail.limit.watts === capacity ||
       !detail.readings.some((r) => r.qualified))
   )
-    return detail;
+    return sharedLimit(detail, summary);
   const fractional = labels("fractional");
   // Keep suppressing redundant utilization when fractional digits replace
   // a qualifier. A slash alone does not imply that percentages are useful.
   fractional.readings.forEach((reading, i) => {
     reading.qualified ||= detail.readings[i].qualified;
   });
-  return fractional;
+  return sharedLimit(fractional, summary, detail);
 }
 
 function flowText({
