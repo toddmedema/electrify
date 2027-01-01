@@ -424,6 +424,41 @@ describe("the fleet list", () => {
     },
   );
 
+  it.each([
+    [199.9e6, "<100% of 200MW"],
+    [199e6, "199/200MW · <100%"],
+    [200e6, "200/200MW · 100%"],
+    [100e6, "100/200MW · 50%"],
+  ] as const)(
+    "keeps generator utilization consistent with its output (%d W)",
+    (currentW, expected) => {
+      const state = createGame({ scenarioId: 104, seed: 61 });
+      Object.assign(state.facilities[0], {
+        peakW: 200e6,
+        currentW,
+        minuteOperational: state.date.minute,
+      });
+      renderFacilities(state, null);
+      expect(rows()[0]).toHaveTextContent(expected);
+      if (currentW < 200e6) expect(rows()[0]).not.toHaveTextContent(" · 100%");
+    },
+  );
+
+  it("does not announce a partial charge as full when the rounded meter would reach 100", () => {
+    const state = createGame({ scenarioId: 100, seed: 61 });
+    Object.assign(state.facilities[0], {
+      name: "Battery",
+      peakWh: 200e6,
+      currentWh: 199.9e6,
+      currentW: 0,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    const meter = screen.getByRole("meter", { name: "Stored energy" });
+    expect(meter).toHaveAttribute("aria-valuetext", "<100% of 200MWh");
+    expect(Number(meter.getAttribute("aria-valuenow"))).toBeCloseTo(99.95);
+  });
+
   it("storage meter preserves the remaining room below its limit", () => {
     const state = createGame({ scenarioId: 100, seed: 61 });
     const battery = state.facilities[0];
@@ -526,6 +561,7 @@ describe("the fleet list", () => {
   });
 
   it.each([
+    [200e6, 0.98, "<196/200 196MW", "200", 195.9e6],
     [200e6, 0.98, "196/200 196MW", "200", 196e6],
     [300e6, 0, "0/300 0MW", "300"],
     [300e6, 0.98, "0/300 290MW", "300"],

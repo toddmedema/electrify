@@ -14,6 +14,7 @@ import {
 } from "./Format";
 import {
   formatScore,
+  formatPeakReading,
   formatWattsOfPeak,
   formatWattHoursOfPeak,
   formatSummaryRate,
@@ -124,5 +125,23 @@ it.each([
   (value, peak, text) => {
     expect(formatWattsOfPeak(value, peak)).toBe(text);
     expect(formatWattHoursOfPeak(value, peak)).toBe(text.replace(/W/g, "Wh"));
+  },
+);
+
+it.each([
+  [999.9e6, 1e9, "<100% of 1GW", "less than 100% of 1GW"],
+  [-999.9e3, 1e6, "<100% of 1MW", "less than 100% of 1MW"],
+  [1e9, 999.9e6, ">100% of 1GW", "more than 100% of 1GW"],
+  [999.9e9, 1e12, "<100% of 1TW", "less than 100% of 1TW"],
+  [999.9, 1000, "<100% of 1kW", "less than 100% of 1kW"],
+  [999e6, 1e9, "999MW/1GW", "999MW of 1GW"],
+  [-1e9, 1e9, "1/1GW", "1GW of 1GW"],
+] as const)(
+  "keeps displayed comparisons meaningful across unit boundaries (%s of %s)",
+  (current, peak, reading, spoken) => {
+    expect(formatPeakReading(current, peak)).toMatchObject({ reading, spoken });
+    expect(formatWattHoursOfPeak(current, peak)).toBe(
+      reading.replace(/W/g, "Wh"),
+    );
   },
 );
