@@ -153,3 +153,7 @@ export function portWidths(
   }
   return widths;
 }
+
+export function riverChannels<T extends WaterTile>(tiles:readonly T[], survey?:RiverSurvey, projection?:RegionalProjection){
+ return new Map(tiles.map(t=>[key(t),{...t,bends:undefined as number[]|undefined}]))
+}

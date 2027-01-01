@@ -12,7 +12,7 @@ import { getSimLocation } from "../../../testing/SimData";
 import { createGame } from "../../../testing/Simulator";
 import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { HEX_NEIGHBORS, waterPorts } from "../../../helpers/HexNeighbors";
-import { portWidths, readRiverSurvey, riverClass } from "./RiverWidths";
+import { riverChannels, portWidths, readRiverSurvey, riverClass } from "./RiverWidths";
 import { portHalfWidth } from "./WaterSurface";
 import { getTerrainModel } from "./TerrainModels";
 
@@ -163,4 +163,19 @@ it("keeps a lake join and a charted sea passage open beside a thin stream", () =
   expect(portHalfWidth(widths, 2)).toBe(0.035);
   const channel = { q: 0, r: 0, terrain: "ocean" };
   expect(portWidths(channel, [0], new Map())).toBe(0);
+});
+
+it("keeps Pittsburgh's three rivers continuous with separate channels where a bend revisits a tile", () => {
+  const geo = geography("PIT");
+  const tiles = regionalHexes(8).map(c => ({...c,terrain:geo.terrainAt(c),waterMask:geo.waterMaskAt!(c)}));
+  const channels = riverChannels(tiles, survey, regionalProjection(geo.center));
+  const at = (q:number,r:number) => channels.get(q+","+r);
+  expect(at(-3,-2)?.waterMask).toBe(33);
+  expect(at(-2,-3)?.waterMask).toBe(10);
+  expect(at(0,0)?.waterMask).toBe(37);
+  expect(at(1,-1)?.waterMask).toBe(12);
+  expect(at(2,-1)?.waterMask).toBe(9);
+  expect(at(1,0)?.bends).toEqual([2,5]);
+  expect(at(0,1)?.bends).toEqual([1,5]);
+  expect(at(-1,4)?.waterMask).toBe(5);
 });
