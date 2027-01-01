@@ -26,7 +26,10 @@ import {
   loadSimData,
   simLocationIds,
 } from "../../../testing/SimData";
-import { multiplayerTerritoryViews } from "../../../helpers/MultiplayerTerritory";
+import {
+  multiplayerTerritoryProjection,
+  multiplayerTerritoryViews,
+} from "../../../helpers/MultiplayerTerritory";
 import { newMatchSpec } from "../../../multiplayer/WorkerProtocol";
 import { createWorld, roomView } from "../../../multiplayer/World";
 import { regionalMapViews } from "../../../helpers/RegionalMap";
@@ -2699,8 +2702,9 @@ it("shows the changing reservoir level to both the owner and a co-op peer", () =
   );
   const world = createWorld(spec, coopSeats(2), "folsom-reservoir", "opening");
   const centers = world.seats.map(({ id }) => {
-    const views = multiplayerTerritoryViews(roomView(world, id).game!);
-    const projection = views[0].waterProjection!;
+    const projection = multiplayerTerritoryProjection(
+      roomView(world, id).game!,
+    )!;
     return projection.coordinates({ q: 0, r: 0 });
   });
   expect(centers[0]).toEqual(centers[1]);

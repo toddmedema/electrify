@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   regionalMapCenter,
   regionalProjection,
+  type RegionalProjection,
 } from "../../../data/RegionalProjection";
 import { readRiverSurvey, type RiverSurvey } from "./RiverWidths";
 import surveyUrl from "./RiverWidths.bin";
@@ -69,6 +70,7 @@ export default function TerritoryScene3D({
   boardViews,
   tiles,
   location,
+  sharedProjection,
   cityGrowth,
   ownership,
   ownerPalette,
@@ -92,6 +94,7 @@ export default function TerritoryScene3D({
   boardViews: readonly TerritoryTileView[];
   tiles: readonly TerritoryTileDefinition[];
   location: LocationType;
+  sharedProjection?: RegionalProjection;
   cityGrowth: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>;
   ownership: readonly Pick<
     TerritoryTileView,
@@ -151,10 +154,9 @@ export default function TerritoryScene3D({
     [graphicsQuality],
   );
   const survey = useRiverSurvey();
-  const shared = boardViews[0]?.waterProjection;
   const projection = React.useMemo(
-    () => shared ?? regionalProjection(regionalMapCenter(location)),
-    [shared, location],
+    () => sharedProjection ?? regionalProjection(regionalMapCenter(location)),
+    [sharedProjection, location],
   );
   const downstream = regionalDrainage(location);
   const scene = React.useMemo(

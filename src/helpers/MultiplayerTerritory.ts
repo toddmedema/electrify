@@ -1059,7 +1059,7 @@ function grown(game: GameType, board: Board): Board {
   return result;
 }
 
-function territories(game: GameType) {
+function openingBoard(game: GameType) {
   const state = game.multiplayer?.territorial;
   if (!state) return undefined;
   const openings = state.regionalOpening ?? state.openingSites;
@@ -1077,7 +1077,17 @@ function territories(game: GameType) {
     };
     boardsByOpening.set(openings, board);
   }
-  return grown(game, board.map);
+  return board.map;
+}
+
+/** Opening retries can refine the projection. Claims never change it. */
+export function multiplayerTerritoryProjection(game: GameType) {
+  return openingBoard(game)?.projection;
+}
+
+function territories(game: GameType) {
+  const board = openingBoard(game);
+  return board && grown(game, board);
 }
 
 const damTiles = new WeakMap<InheritedDam, BoardTile>();
@@ -1488,7 +1498,6 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   )?.name;
   const groundClimate = regionalGroundClimate(game.location);
   const tiles = multiplayerTerritoryTiles(game);
-  const waterProjection = territories(game)?.projection;
   const routes = claimRoutes(game, tiles);
   const fade = territoryFade(tiles.filter(({ id }) => own.has(id)));
   return tiles.map((tile) => {
@@ -1503,7 +1512,6 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
         ? { ...tile, city: { ...tile.city, size: homeSize } }
         : tile,
       groundClimate: tile.groundClimate ?? groundClimate,
-      waterProjection,
       ownerKey: owned ? "you" : owner && `peer:${owner.seat}`,
       ownerName: owned
         ? (owner?.name ?? ownName ?? "")
