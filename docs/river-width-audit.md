@@ -95,7 +95,7 @@ Residual uncertainty includes absent tributaries, channels leaving a cropped boa
 | Quito                |           217 | 11/8/0/0/0     | 52/126/28/15/0   | 1/0/0/4/4       | 11/2/0/41/67    | [Highland drainage](regional-geography-audit.md#shard-08)         |
 | Guayaquil            |           217 | 4/30/12/6/0    | 9/90/12/6/1      | 5/1/0/10/19     | 10/4/0/22/39    | [Tidal Guayas](regional-geography-audit.md#shard-08)              |
 | Lima                 |           217 | 4/5/0/0/0      | 4/14/0/0/0       | 0/0/0/2/4       | 0/0/0/3/5       | [Rímac](regional-geography-audit.md#shard-08)                     |
-| LaPaz                |           217 | 11/9/0/0/0     | 31/89/43/0/4     | 1/0/0/4/6       | 9/1/0/23/46     | [Mountain drainage](regional-geography-audit.md#shard-08)         |
+| LaPaz                |           217 | 11/9/0/0/0     | 30/90/43/0/4     | 1/0/0/4/6       | 9/1/0/23/46     | [Mountain drainage](regional-geography-audit.md#shard-08)         |
 | Santiago             |           271 | 4/38/3/0/0     | 26/95/15/0/5     | 3/0/0/7/11      | 6/0/0/20/33     | [Mapocho and Maipo](regional-geography-audit.md#shard-09)         |
 | BuenosAires          |           331 | 11/1/4/17/0    | 27/42/13/32/0    | 1/0/0/7/9       | 8/2/0/16/30     | [Río de la Plata](regional-geography-audit.md#shard-09)           |
 | Cordoba              |           217 | 25/0/0/0/3     | 51/0/0/0/3       | 1/0/0/4/1       | 1/0/0/6/14      | [Urban reach](regional-geography-audit.md#shard-09)               |

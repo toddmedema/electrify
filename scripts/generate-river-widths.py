@@ -68,14 +68,18 @@ steps = [(1, -1), (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1)]
 corners = [(0, -2), (1, -1), (1, 1), (0, 2), (-1, 1), (-1, -1)]
 
 
-def pairs(lat, lon, q, r):
+def footprint(lat, lon, q, r):
     # Clockwise from north, as in Projection.ts. Intersecting the whole
     # reach keeps distinct visits to a hex separate, including hairpins.
     scale = 10 / 111.195
     east = scale / math.cos(math.radians(lat))
     hexagon = Polygon([(lon + (q + r/2 + x/2) * east,
                         lat - (3*r + z) * scale / math.sqrt(12)) for x, z in corners])
-    faces = [LineString(hexagon.exterior.coords[i:i+2]) for i in range(6)]
+    return hexagon, [LineString(hexagon.exterior.coords[i:i+2]) for i in range(6)]
+
+
+def pairs(lat, lon, q, r):
+    hexagon, faces = footprint(lat, lon, q, r)
 
     def face(xy):
         point = Point(xy)
@@ -186,6 +190,25 @@ def gaps(lat, lon, codes, masks):
                             for prior in path[max(0, i-3):i])):
                 return arm, target
 
+    def follow_corner(line, a, b):
+        # Rounding can skip a sliver of a mapped bend. Follow the
+        # surveyed face through that arm instead of leaving a spur.
+        def crosses(x, y):
+            edge = face(x, y)
+            return edge and line.crosses(footprint(lat, lon, *x)[1][edge.bit_length()-1])
+
+        if not crosses(a, b):
+            for tip, trunk in ((a, b), (b, a)):
+                if masks[tip].bit_count() != 1:
+                    continue
+                dq, dr = steps[masks[tip].bit_length()-1]
+                bend = tip[0]+dq, tip[1]+dr
+                if (masks.get(bend) == face(bend, tip)
+                        and not masks[trunk] & face(trunk, bend)
+                        and crosses(bend, trunk)):
+                    return bend, trunk
+        return a, b
+
     def adjacent(index, path):
         # Short reaches between confluences can occupy just two cells.
         # Require the traced crossing itself. At a branch, also confirm
@@ -213,7 +236,7 @@ def gaps(lat, lon, codes, masks):
                 continue
             skipped = detour(a, before, 2*index) + detour(b, after, 2*index+1)
             if degrees[1] == 1 or skipped <= 2:
-                yield tuple(sorted((a, b)))
+                yield tuple(sorted(follow_corner(lines[index], a, b)))
 
     result = set()
     crossings = set()
