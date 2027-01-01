@@ -278,10 +278,17 @@ export default function ProjectBuild({
     const details = latest?.facility
       ? projectReview(initial.game, latest, financed, readAvailableCash())
       : undefined;
+    // A solo tick can settle revenue or costs before React paints the new
+    // balance. Still check the live funds and every term of the displayed offer.
+    const clockAdvanced =
+      !initial.game.multiplayer && initial.game.date.minute > game.date.minute;
     if (
       !shown ||
       !details ||
-      details.key !== shown.key ||
+      details.buildKey !== shown.buildKey ||
+      !latest?.facility ||
+      latest.connection?.quoteKey !== ready?.connection?.quoteKey ||
+      (!clockAdvanced && details.availableCash !== shown.availableCash) ||
       details.remaining < 0
     ) {
       setMessage("Project changed. Check the updated costs before paying.");
@@ -300,7 +307,6 @@ export default function ProjectBuild({
       );
     };
     try {
-      if (!latest?.facility) return;
       setProgress(startingGrid ? "Building…" : "Starting construction…");
       const result = await dispatch(
         purchaseFacility(
