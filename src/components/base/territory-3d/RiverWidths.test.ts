@@ -44,13 +44,12 @@ it("withdraws both faces when a Wuhan crossing loses its only continuation", () 
   }));
   const channels = riverChannels(board, survey, regionalProjection(geo.center));
   // Face 1 at -6,6 depends on face 0, which the upstream tile rejects.
-  const endpoints = [
-    { q: -6, r: 6 },
-    { q: -5, r: 6 },
-  ];
-  expect(
-    endpoints.map(({ q, r }) => channels.get(q + "," + r)?.waterMask),
-  ).toEqual(endpoints.map((cell) => geo.waterMaskAt!(cell)));
+  // Keep the original arms (2 and 3) and allow the surveyed gap to
+  // -6,5 (face 5), without the unsupported 1/4 crossing between them.
+  expect([
+    channels.get("-6,6")?.waterMask,
+    channels.get("-5,6")?.waterMask,
+  ]).toEqual([(1 << 2) | (1 << 5), 1 << 3]);
 });
 
 it("matches the audited catalog and renders reciprocal crossings through ring 18", () => {
