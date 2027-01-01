@@ -88,6 +88,17 @@ function powerLabel(number: string, unit: ReturnType<typeof getWattUnit>) {
   };
 }
 
+function fractionalLabel(value: number, unit = getWattUnit(value)) {
+  return powerLabel(
+    formatDecimalNumber(value / unit.divisor, {
+      digits: 3,
+      trim: true,
+      group: false,
+    }),
+    unit,
+  );
+}
+
 // Fleet can share a unit after the struck rating. First choose independently
 // rounded readings, then share only if the displayed quantity is unchanged.
 function powerLimits(
@@ -102,14 +113,7 @@ function powerLimits(
     const label = (value: number, unit = unitFor(value)) => {
       const result =
         precision === "fractional"
-          ? powerLabel(
-              formatDecimalNumber(value / unit.divisor, {
-                digits: 3,
-                trim: true,
-                group: false,
-              }),
-              unit,
-            )
+          ? fractionalLabel(value, unit)
           : wattLabel(value, unit, precision, 3);
       // At the smallest unit there is no smaller suffix to fall back to.
       return unit.divisor === 1 && value > 0 && result.watts === 0
@@ -199,14 +203,18 @@ export function formatExchangePower(
   return powerLimits(flow, nameplate, available, false);
 }
 
-// Compare every flow with the same displayed capacity. If summary rounding
-// hides a difference, show the whole group at three significant digits.
+// Compare every flow with the same displayed capacity. Whole MW can still
+// hide a difference after the ordinary three-significant-digit pass.
 function capacityReadings(capacity: number, ...flows: number[]) {
-  const labels = (digits: 2 | 3) => {
-    const label = (watts: number) =>
-      digits === 2
-        ? wattLabel(roundToSignificantDigits(watts, 2))
-        : wattLabel(watts, getWattUnit(watts), 3, 3);
+  const labels = (precision: 2 | 3 | "fractional") => {
+    const label = (watts: number) => {
+      if (precision === 2) return wattLabel(roundToSignificantDigits(watts, 2));
+      if (precision === 3) return wattLabel(watts, getWattUnit(watts), 3, 3);
+      const result = fractionalLabel(watts);
+      return watts > 0 && result.watts === 0
+        ? powerLabel(String(roundToSignificantDigits(watts, 3)), result.unit)
+        : result;
+    };
     const limit = label(capacity);
     const readings = flows.map((flow) => {
       const value = label(flow);
@@ -214,17 +222,40 @@ function capacityReadings(capacity: number, ...flows: number[]) {
         Math.sign(flow - capacity) !== Math.sign(value.watts - limit.watts);
       const relation = ambiguous
         ? flow < capacity
-          ? "Below capacity"
-          : "Above capacity"
+          ? "below capacity"
+          : "above capacity"
         : undefined;
-      return { value, relation };
+      return { value, relation, qualified: ambiguous };
     });
-    return { limit, readings };
+    const lostMagnitude =
+      (capacity > 0 && limit.watts === 0) ||
+      readings.some(({ value }, i) => flows[i] > 0 && value.watts === 0);
+    return { limit, readings, lostMagnitude };
   };
   const summary = labels(2);
-  return summary.readings.some(({ relation }) => relation)
-    ? labels(3)
-    : summary;
+  if (!summary.lostMagnitude && !summary.readings.some((r) => r.qualified))
+    return summary;
+  const detail = labels(3);
+  if (
+    !detail.lostMagnitude &&
+    (detail.limit.watts === capacity ||
+      !detail.readings.some((r) => r.qualified))
+  )
+    return detail;
+  const fractional = labels("fractional");
+  // Keep suppressing redundant utilization when fractional digits replace
+  // a qualifier. A slash alone does not imply that percentages are useful.
+  fractional.readings.forEach((reading, i) => {
+    reading.qualified ||= detail.readings[i].qualified;
+  });
+  return fractional;
+}
+
+function flowText({
+  value,
+  relation,
+}: ReturnType<typeof capacityReadings>["readings"][number]) {
+  return relation ? `≈${value.text} (${relation})` : value.text;
 }
 
 export function formatExchangeReadings(
@@ -233,9 +264,7 @@ export function formatExchangeReadings(
   capacity: number,
 ) {
   const { limit, readings } = capacityReadings(capacity, imported, exported);
-  const [imports, exports] = readings.map(
-    ({ value, relation }) => relation ?? value.text,
-  );
+  const [imports, exports] = readings.map(flowText);
   return { imports, exports, capacity: limit.text };
 }
 
@@ -243,14 +272,15 @@ export function formatPeakReading(current: number, peak: number) {
   const amount = Math.abs(current);
   const {
     limit,
-    readings: [{ value, relation }],
+    readings: [flow],
   } = capacityReadings(peak, amount);
+  const { value, relation, qualified } = flow;
   if (relation) {
     // An inequality can cite the displayed capacity only when it is exact.
     if (limit.watts !== peak || peak === 0)
       return {
-        reading: relation,
-        spoken: relation.toLowerCase(),
+        reading: flowText(flow),
+        spoken: `about ${value.text}, ${relation}`,
         qualified: true,
       };
     const below = amount < peak;
@@ -264,7 +294,7 @@ export function formatPeakReading(current: number, peak: number) {
   return {
     reading: `${shared ? value.number : value.text}/${limit.text}`,
     spoken: `${value.text} of ${limit.text}`,
-    qualified: false,
+    qualified,
   };
 }
 
