@@ -259,7 +259,7 @@ it("keeps a lake join and a charted sea passage open beside a thin stream", () =
 
 it("keeps Pittsburgh's three rivers continuous with separate channels where a bend revisits a tile", () => {
   const geo = geography("PIT");
-  const tiles = regionalHexes(8).map((c) => ({
+  const tiles = regionalHexes(18).map((c) => ({
     ...c,
     terrain: geo.terrainAt(c),
     waterMask: geo.waterMaskAt!(c),
@@ -281,6 +281,10 @@ it("keeps Pittsburgh's three rivers continuous with separate channels where a be
 });
 
 it.each([
+  ["Nashville", 0, -1, 4],
+  ["HoChiMinhCity", -6, 6, 18],
+  ["NewOrleans", -13, -1, 36],
+  ["Vilnius", -6, -4, 9],
   ["Geneva", 1, 0, 20],
   ["Geneva", 0, 0, 19],
   ["Rome", 1, 0, 18],
@@ -292,7 +296,7 @@ it.each([
   ["Chittagong", 5, -2, 15],
 ] as const)("shows the surveyed course in %s at %i,%i", (id, q, r, mask) => {
   const geo = geography(id);
-  const tiles = regionalHexes(8).map((c) => ({
+  const tiles = regionalHexes(18).map((c) => ({
     ...c,
     terrain: geo.terrainAt(c),
     waterMask: geo.waterMaskAt!(c),
