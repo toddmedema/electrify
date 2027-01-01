@@ -290,3 +290,51 @@ it("draws the same channels regardless of board enumeration order", () => {
   for (const [id, tile] of forward)
     expect(reversed.get(id)?.waterMask).toEqual(tile.waterMask);
 });
+
+it.each([
+  [
+    "Madrid",
+    [
+      [0, 1, 36],
+      [0, 2, 37],
+    ],
+  ],
+  [
+    "PIT",
+    [
+      [-2, 5, 10],
+      [-3, 6, 5],
+      [1, 5, 24],
+      [0, 6, 3],
+    ],
+  ],
+  [
+    "PIT",
+    [
+      [0, 4, 5],
+      [1, 3, 40],
+      [1, 2, 36],
+      [1, 1, 52],
+      [0, 3, 24],
+    ],
+  ],
+] as const)(
+  "connects the surveyed %s course %j without changing the board",
+  (id, expected) => {
+    const geo = geography(id);
+    const scenario = createDataCenterScenario(getSimLocation(id)!, 2025, 5e6);
+    const tiles = regionalMapViews(
+      createGame({ scenarioId: scenario.id, scenario, seed: 931 }),
+    ).map(({ tile }) => tile);
+    const before = tiles.map((t) => [t.terrain, t.waterMask]);
+    const channels = riverChannels(
+      tiles,
+      survey,
+      regionalProjection(geo.center),
+    );
+    expect(
+      expected.map(([q, r]) => channels.get(q + "," + r)?.waterMask),
+    ).toEqual(expected.map(([, , mask]) => mask));
+    expect(tiles.map((t) => [t.terrain, t.waterMask])).toEqual(before);
+  },
+);
