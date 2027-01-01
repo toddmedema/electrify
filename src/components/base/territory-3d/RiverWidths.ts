@@ -323,6 +323,20 @@ function joinGaps(
   routes: Link[][],
 ) {
   const board = new Map(tiles.map((t) => [key(t), t]));
+  // Never shortcut an existing meander. Treat split cells as connected
+  // here so that an ambiguous shortcut is rejected conservatively.
+  function connected(from: string, to: string) {
+    const visit = new Set([channels.get(from)!]);
+    for (const t of visit) {
+      if (key(t) === to) return true;
+      for (const e of HEX_NEIGHBORS.keys()) {
+        if (!((t.waterMask ?? 0) & (1 << e))) continue;
+        const next = neighbor(channels, t, e);
+        if (next?.terrain === "river") visit.add(next);
+      }
+    }
+    return false;
+  }
   for (const route of routes) {
     let source = false;
     const additions: RiverChannel[] = [];
@@ -342,18 +356,6 @@ function joinGaps(
         const rest = old & (old - 1);
         if (!rest) source = true;
         else if (t.siteKind === "hydro" || rest & (rest - 1)) break;
-        // Reject a short cut across an existing bend.
-        const edge = Math.log2(mask);
-        const other = neighbor(channels, t, edge);
-        if (
-          other &&
-          [1, 5].some(
-            (d) =>
-              old & (1 << ((edge + d) % 6)) &&
-              (other.waterMask ?? 0) & (1 << ((edge + 2 * d) % 6)),
-          )
-        )
-          break;
       } else if (
         (t.terrain !== "forest" && t.terrain !== "plains") ||
         t.city ||
@@ -367,7 +369,11 @@ function joinGaps(
         waterMask: (t.waterMask ?? 0) | mask,
       });
     }
-    if (source && additions.length === route.length)
+    if (
+      source &&
+      additions.length === route.length &&
+      !connected(route[0].id, route[route.length - 1].id)
+    )
       for (const t of additions) channels.set(key(t), t);
   }
 }

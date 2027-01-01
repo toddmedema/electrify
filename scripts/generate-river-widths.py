@@ -8,6 +8,7 @@ import struct
 import sys
 
 import shapefile
+from shapely.affinity import scale
 from shapely import LineString, box, Point, Polygon, STRtree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,7 +135,8 @@ def gaps(lat, lon, codes, masks):
 
     def trace(index):
         path = []
-        for x, y in lines[index].coords:
+        # Densify sparse segments before rounding to avoid jumping a cell.
+        for x, y in lines[index].segmentize(.02).coords:
             r = (lat-y) * 11.1195 / math.sqrt(.75)
             q = (x-lon) * east - r/2
             u, v, w = round(q), round(r), round(-r-q)
@@ -150,14 +152,48 @@ def gaps(lat, lon, codes, masks):
         step = b[0]-a[0], b[1]-a[1]
         return 1 << steps.index(step) if step in steps else 0
 
+    def confluence(index, side, path):
+        # Near a confluence the last arm may cross a tiny corner of
+        # a third tile or double back. Keep the actual junction cell.
+        # Require the preceding mapped neighbor on the same reach.
+        target = path[-1]
+        if masks.get(target, 0).bit_count() not in (1, 2):
+            return
+        if 2*index+side not in junctions:
+            # A supplemental tributary may end on the interior of a
+            # trunk. Check the endpoint against the unsimplified line.
+            if index < len(widths):
+                return
+            point = Point(lines[index].coords[-side])
+            # Coarser supplemental coordinates can miss the trunk by
+            # part of a source pixel. Allow 200 m in local kilometres.
+            def distance(k):
+                return scale(lines[k], xfact=east*10, yfact=111.195,
+                             origin=point).distance(point)
+            if not any(k != index and distance(k) <= .2
+                       for k in tree.query(point.buffer(.02))):
+                return
+        for i in range(len(path)-2, max(0, len(path)-5), -1):
+            arm = path[i]
+            mask = masks.get(arm, 0)
+            if (mask.bit_count() == 1 and face(arm, target)
+                    and not masks[target] & face(target, arm)
+                    and mask != face(arm, target)
+                    and any(mask == face(arm, prior)
+                            for prior in path[max(0, i-3):i])):
+                return arm, target
+
     result = set()
     window = box(lon-20/east, lat-1.8, lon+20/east, lat+1.8)
     for index in sorted(tree.query(window)):
-        if index >= len(widths):
-            continue
         path = trace(index)
         for side in range(2):
             path.reverse()
+            join = confluence(index, side, path)
+            if join and join[::-1] not in result:
+                result.add(join)
+            if index >= len(widths):
+                continue
             mate = seams.get(2*index+side)
             extension = []
             if mate is not None:
@@ -191,7 +227,8 @@ def gaps(lat, lon, codes, masks):
                             continue
                     elif mate is not None or 2*index+side not in junctions:
                         continue
-                    if len(route) > 1 or j >= len(path):
+                    if (len(route) > 1 or j >= len(path) or
+                            (j == i+1 and j+1 < len(chain) and masks[cell].bit_count() <= 2)):
                         # Contract shallow detours between adjacent ends.
                         bridge = (start, cell) if face(start, cell) else tuple(route + [cell])
                         if bridge[::-1] not in result:
