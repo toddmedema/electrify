@@ -86,7 +86,7 @@ import {
   UnitSystemType,
 } from "../../Types";
 import {
-  formatLargeMassValueConcise,
+  formatLargeMassValue,
   formatMass,
   largeMassUnit,
 } from "../../helpers/Units";
@@ -380,7 +380,7 @@ function IntertieBuildItem(props: {
             )}
             <BuildDetailRow
               label="Construction emissions"
-              value={`${formatLargeMassValueConcise(corridor.constructionKgco2eTotal, units)} ${largeMassUnit(units)}`}
+              value={`${formatLargeMassValue(corridor.constructionKgco2eTotal, units)} ${largeMassUnit(units)}`}
               entry={MANUAL_ENTRY.EMISSIONS}
             />
           </BuildDetails>

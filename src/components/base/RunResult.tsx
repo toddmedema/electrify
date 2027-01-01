@@ -17,7 +17,7 @@ import {
   formatSummaryPercent,
 } from "../../helpers/SummaryFormat";
 import { scoreLabel } from "../../helpers/Scoring";
-import { formatLargeMassSignificant } from "../../helpers/Units";
+import { formatLargeMass } from "../../helpers/Units";
 import { useUnits } from "./UnitsContext";
 import FinishedObjective from "./FinishedObjective";
 
@@ -128,7 +128,7 @@ export function RunDebrief({
     {
       concept: "danger" as const,
       label: "emissions",
-      value: formatLargeMassSignificant(debrief.kgco2e, units),
+      value: formatLargeMass(debrief.kgco2e, units),
     },
     ...(debrief.scenarioMetrics || [])
       .map((metric) => {

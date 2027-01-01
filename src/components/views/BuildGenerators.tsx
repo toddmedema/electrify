@@ -111,7 +111,7 @@ import {
 } from "../../helpers/ExpectedOutput";
 import { MANUAL_ENTRY, MANUAL_SECTION } from "../base/ManualEntries";
 import {
-  formatLargeMassValueConcise,
+  formatLargeMassValue,
   formatMass,
   largeMassUnit,
 } from "../../helpers/Units";
@@ -1043,7 +1043,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
             {!startingGrid && (
               <BuildDetailRow
                 label="Construction emissions"
-                value={`${formatLargeMassValueConcise(
+                value={`${formatLargeMassValue(
                   constructionKgco2eTotal,
                   units,
                 )} ${largeMassUnit(units)}`}

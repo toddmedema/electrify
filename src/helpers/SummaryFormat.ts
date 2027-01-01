@@ -77,51 +77,104 @@ function wattLabel(
   return { text, number, watts: Number(number) * unit.divisor, unit };
 }
 
-/** All three numbers in a derated row must use the same precision. */
-export function formatLimitedOutput(
+// Fleet shares the rated unit after the struck nameplate. The exchange shows
+// three independent readings, each of which needs its own unit.
+function powerLimits(
   current: number,
   rated: number,
   limit: number,
+  shared: boolean,
 ) {
   const amount = Math.abs(current);
   const labels = (digits: 2 | 3) => {
     const unitFor = digits === 3 ? getWattUnit : getSummaryWattUnit;
     const unit = unitFor(rated);
+    const available = wattLabel(
+      limit,
+      shared ? unit : unitFor(limit),
+      digits,
+      3,
+    );
     return {
       output: wattLabel(
         amount,
-        amount === 0 ? unit : unitFor(amount),
+        shared && amount === 0 ? unit : unitFor(amount),
         digits,
         3,
       ),
       nameplate: wattLabel(rated, unit, digits, 3),
-      available: wattLabel(limit, unit, digits, 3),
+      available,
     };
   };
-  const summary = labels(2);
-  const { output, nameplate, available } =
-    summary.nameplate.watts === summary.available.watts ||
-    (amount !== limit && summary.output.watts === summary.available.watts)
-      ? labels(3)
-      : summary;
-  const derated = limit < rated && available.watts === nameplate.watts;
-  const qualifier =
-    amount !== limit && output.watts === available.watts
-      ? amount < limit
-        ? "<"
-        : ">"
-      : derated && amount < rated && output.watts === nameplate.watts
-        ? "<"
-        : "";
+  let { output, nameplate, available } = labels(2);
+  const hitsLimit = () => amount !== limit && output.watts === available.watts;
+  const hitsRating = () =>
+    limit !== rated && available.watts === nameplate.watts;
+  if (hitsLimit() || hitsRating() || (limit > 0 && !available.watts)) {
+    ({ output, nameplate, available } = labels(3));
+  }
+  if (limit > 0 && !available.watts)
+    available = wattLabel(limit, getWattUnit(limit), 3, 3);
+
+  // A raw 196.7 exceeds a 196.588 limit, but neither is above 197.
+  // If the bound itself rounded, expose the fractional amounts first.
+  if (
+    (hitsLimit() && limit !== available.watts) ||
+    (hitsRating() && rated !== nameplate.watts)
+  ) {
+    const precise = (value: number, { unit }: ReturnType<typeof wattLabel>) => {
+      const number = formatDecimalNumber(value / unit.divisor, {
+        digits: 3,
+        trim: true,
+        group: false,
+      });
+      return {
+        number,
+        text: number + unit.suffix + "W",
+        unit,
+        watts: Number(number) * unit.divisor,
+      };
+    };
+    output = precise(amount, output);
+    nameplate = precise(rated, nameplate);
+    available = precise(limit, available);
+  }
+  const qualifier = (value: number, displayed: number) =>
+    value < displayed ? "<" : value > displayed ? ">" : "";
+  const cap =
+    hitsRating() || (limit > 0 && !available.watts)
+      ? qualifier(limit, available.watts)
+      : "";
+  const flow =
+    hitsLimit() || (cap && output.watts === nameplate.watts)
+      ? qualifier(amount, output.watts)
+      : "";
+  const sameUnit = available.unit.divisor === nameplate.unit.divisor;
   return {
     output:
-      qualifier +
-      (output.unit.divisor === nameplate.unit.divisor
+      flow +
+      (shared && sameUnit && output.unit.divisor === nameplate.unit.divisor
         ? output.number
         : output.text),
-    nameplate: nameplate.number,
-    available: (derated ? "<" : "") + available.text,
+    nameplate: shared && sameUnit ? nameplate.number : nameplate.text,
+    available: cap + available.text,
   };
+}
+
+export function formatLimitedOutput(
+  current: number,
+  rated: number,
+  limit: number,
+) {
+  return powerLimits(current, rated, limit, true);
+}
+
+export function formatExchangePower(
+  flow: number,
+  available: number,
+  nameplate: number,
+) {
+  return powerLimits(flow, nameplate, available, false);
 }
 
 /** Use extra precision only when rounding would turn a partial reading into a full one.

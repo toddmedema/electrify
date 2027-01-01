@@ -95,40 +95,23 @@ export function formatLargeMassValue(
   return formatForecastNumber(toDisplayLargeMass(kg, units));
 }
 
-/**
- * The same value as formatLargeMassValue, but rounded to k/M/B rather than spelled out to the
- * kilogram - for the chart and its sparkline tile, which have room for a compact amount
- * and not the seven a full tonne count runs to.
- */
+/** Company results keep three digits so players can compare their emissions. */
 export function formatLargeMassValueConcise(
   kg: number,
   units: UnitSystemType,
 ): string {
-  return formatLargeMassValue(kg, units);
+  return formatNumber(toDisplayLargeMass(kg, units));
 }
 
 export function formatLargeMass(kg: number, units: UnitSystemType): string {
   return `${formatLargeMassValue(kg, units)} ${largeMassUnit(units)}`;
 }
 
-/** Company results keep three digits so players can compare their emissions. */
-export function formatCompanyEmissions(
-  kg: number,
-  units: UnitSystemType,
-): string {
-  return `${formatNumber(toDisplayLargeMass(kg, units))} ${largeMassUnit(units)}`;
-}
-
-/**
- * A total in k/M/B of the player's ton, rounded to two significant digits ("12k tonnes",
- * "1.2B tonnes"), for a headline figure whose last few digits are noise. Rounding comes first so
- * 999,600 reads "1M" rather than "1000k".
- */
 export function formatLargeMassSignificant(
   kg: number,
   units: UnitSystemType,
 ): string {
-  return formatLargeMass(kg, units);
+  return `${formatLargeMassValueConcise(kg, units)} ${largeMassUnit(units)}`;
 }
 
 /**

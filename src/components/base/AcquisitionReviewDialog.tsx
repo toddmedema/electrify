@@ -21,10 +21,7 @@ import {
   formatWatts,
   formatForecastWatts,
 } from "../../helpers/Format";
-import {
-  formatSummaryNumber,
-  formatSummaryPercent,
-} from "../../helpers/SummaryFormat";
+import { formatSummaryPercent } from "../../helpers/SummaryFormat";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
   acquisitionMarketFor,
@@ -239,7 +236,7 @@ export default function AcquisitionReviewDialog({
                         concept: "supply",
                         label: facility.name,
                         value: formatForecastWatts(facility.peakW),
-                        detail: `${formatSummaryNumber(facility.ageYears)} years old`,
+                        detail: `${formatNumber(facility.ageYears)} years old`,
                       }))}
                   />
                 </>

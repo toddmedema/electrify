@@ -37,7 +37,7 @@ import {
   effectiveHeatRate,
   facilityPermanentlyShutdown,
 } from "../../helpers/Financials";
-import { formatCount, formatDays } from "../../helpers/Format";
+import { formatCount, formatDays, formatNumber } from "../../helpers/Format";
 import {
   formatSummaryPercent,
   formatSummaryNumber,
@@ -595,7 +595,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
             <Stat
               label="Age"
               entry={MANUAL_ENTRY.ACCOUNTING_LIFETIME}
-              value={`${formatSummaryNumber(ageYears)} / ${facility.lifespanYears} yr`}
+              value={`${formatNumber(ageYears)} / ${facility.lifespanYears} yr`}
             />
             <Stat
               // Capacity factor is the generator's word for it; a battery isn't producing
@@ -733,7 +733,7 @@ export default function FacilityDetails(props: Props): React.JSX.Element {
                     </DialogContentText>
                     <DialogContentText>
                       Then {isHydro ? "turbine" : "its"} age resets from{" "}
-                      {formatSummaryNumber(ageYears)} years to zero.{" "}
+                      {formatNumber(ageYears)} years to zero.{" "}
                       {outputFactor < 1 &&
                         `This restores ${formatSummaryWatts(facility.peakW * (1 - outputFactor))} lost to aging. `}
                       {storage?.annualEnergyDegradation &&

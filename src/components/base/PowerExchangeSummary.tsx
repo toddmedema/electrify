@@ -7,7 +7,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { GameType, TickPresentFutureType } from "../../Types";
-import { formatSummaryWatts } from "../../helpers/SummaryFormat";
+import { formatExchangePower } from "../../helpers/SummaryFormat";
 import { useAppSelector } from "../../Store";
 import { currentTick } from "../../helpers/GameSelectors";
 
@@ -63,6 +63,7 @@ export default function PowerExchangeSummary({
     (sum, line) => sum + line.capacityW,
     0,
   );
+  const readings = formatExchangePower(flow, available, nameplate);
   const weatherLimited = available + 1 < nameplate;
 
   return (
@@ -93,11 +94,11 @@ export default function PowerExchangeSummary({
       <dl className="powerExchangeMetrics">
         <div>
           <dt>Power flowing</dt>
-          <dd>{formatSummaryWatts(Math.abs(flow))}</dd>
+          <dd>{readings.output}</dd>
         </div>
         <div>
           <dt>Available capacity</dt>
-          <dd>{formatSummaryWatts(available)}</dd>
+          <dd>{readings.available}</dd>
         </div>
         <div>
           {/* With several lines this is what trade actually cost, weighted by each line's flow */}
@@ -115,8 +116,8 @@ export default function PowerExchangeSummary({
           variant="body2"
           color="warning.main"
         >
-          Hot, sunny weather has reduced the lines from{" "}
-          {formatSummaryWatts(nameplate)} nameplate capacity.
+          Hot, sunny weather has reduced the lines from {readings.nameplate}{" "}
+          nameplate capacity.
         </Typography>
       )}
     </div>

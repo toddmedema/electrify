@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import { useAppSelector } from "../Store";
 import { formatPercent } from "../helpers/Format";
-import { formatCompanyEmissions } from "../helpers/Units";
+import { formatLargeMassValueConcise, largeMassUnit } from "../helpers/Units";
 import FinishedObjective from "../components/base/FinishedObjective";
 import { KeepModCopy } from "../components/views/CoopModPreview";
 import { getScenario } from "../data/Scenarios";
@@ -152,7 +152,8 @@ export default function CoopResult({
                         {formatPercent(result.reliability, 1)}
                       </TableCell>
                       <TableCell align="right">
-                        {formatCompanyEmissions(result.kgco2e, units)}
+                        {formatLargeMassValueConcise(result.kgco2e, units)}{" "}
+                        {largeMassUnit(units)}
                       </TableCell>
                       <TableCell align="right">
                         {formatMoneyConcise(result.cash)}

@@ -72,10 +72,7 @@ import BuildPurchaseReviewDialog, {
   type FacilityPurchaseSubmission,
 } from "../base/BuildPurchaseReviewDialog";
 import BuildMetric from "../base/BuildMetric";
-import {
-  formatLargeMassValueConcise,
-  largeMassUnit,
-} from "../../helpers/Units";
+import { formatLargeMassValue, largeMassUnit } from "../../helpers/Units";
 import { useUnits } from "../base/UnitsContext";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
 import useBuildRowReveal from "../base/useBuildRowReveal";
@@ -425,7 +422,7 @@ export function StorageBuildItem(
             {!startingGrid && (
               <BuildDetailRow
                 label="Construction emissions"
-                value={`${formatLargeMassValueConcise(
+                value={`${formatLargeMassValue(
                   (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
                   units,
                 )} ${largeMassUnit(units)}`}

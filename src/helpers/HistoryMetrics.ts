@@ -14,7 +14,7 @@ import {
 } from "./SummaryFormat";
 import {
   formatLargeMassValue,
-  formatLargeMassValueConcise,
+  formatLargeMassValue as formatLargeMassValueConcise,
   largeMassUnit,
   massUnit,
   toDisplayMass,
