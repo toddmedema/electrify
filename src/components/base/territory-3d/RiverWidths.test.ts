@@ -435,3 +435,82 @@ it("rejects the whole Youghiogheny detour when an intermediate site is reserved"
   expect(channels.get("1,3")?.terrain).not.toBe("river");
   expect(channels.get("1,1")?.waterMask).toBe(48);
 });
+
+it.each([
+  ["Asuncion", 1, -2, 1, 0],
+  ["Asuncion", 1, -2, 2, 0],
+  ["Asuncion", 2, -2, 0, 0],
+  ["Atlanta", -4, 2, 0, 2],
+  ["Christchurch", 1, -1, 5, 3],
+] as const)(
+  "keeps a measured bend visible in %s at %i,%i face %i",
+  (id, q, r, e, size) => {
+    const geo = geography(id),
+      projection = regionalProjection(geo.center);
+    const tiles = riverChannels(
+      regionalHexes(18).map((c) => ({
+        ...c,
+        terrain: geo.terrainAt(c),
+        waterMask: geo.waterMaskAt!(c),
+      })),
+      survey,
+      projection,
+    );
+    const width = (q: number, r: number, edge: number) =>
+      (portWidths(tiles.get(q + "," + r)!, [edge], tiles, survey, projection) >>
+        (edge * 2)) &
+      3;
+    const [dq, dr] = HEX_NEIGHBORS[e];
+    expect([width(q, r, e), width(q + dq, r + dr, (e + 3) % 6)]).toEqual([
+      size,
+      size,
+    ]);
+  },
+);
+
+it.each([
+  ["Detroit", ["-2,2", "-2,3", "-3,4"], [5, 40, 15], "lake", 0],
+  ["Alexandria", ["6,-3", "6,-4"], [36, 4], "ocean", 3],
+] as const)(
+  "carries the surveyed mouth into open water at %s",
+  (id, path, masks, basin, size) => {
+    const geo = geography(id),
+      projection = regionalProjection(geo.center);
+    const board = regionalHexes(18).map((c) => ({
+      ...c,
+      terrain: geo.terrainAt(c),
+      waterMask: geo.waterMaskAt!(c),
+    }));
+    const tiles = riverChannels(board, survey, projection);
+    expect(path.map((k) => tiles.get(k)?.waterMask)).toEqual(masks);
+    const terrain = new Map([...tiles].map(([k, t]) => [k, t.terrain]));
+    expect(terrain.get(path[path.length - 1])).toBe(basin);
+    for (let i = 1; i < path.length; i++) {
+      const a = tiles.get(path[i - 1])!,
+        b = tiles.get(path[i])!;
+      const e = HEX_NEIGHBORS.findIndex(
+        ([x, y]) => a.q + x === b.q && a.r + y === b.r,
+      );
+      for (const [tile, edge] of [
+        [a, e],
+        [b, (e + 3) % 6],
+      ] as const) {
+        expect(waterPorts(tile, terrain)).toContain(edge);
+        expect(
+          (portWidths(tile, [edge], tiles, survey, projection) >> (2 * edge)) &
+            3,
+        ).toBe(size);
+      }
+    }
+    for (const denied of [
+      board.filter((t) => t.q + "," + t.r !== path.at(-1)),
+      board.map((t) =>
+        t.q + "," + t.r === path[1] ? { ...t, landmark: "plant" } : t,
+      ),
+    ]) {
+      expect(
+        riverChannels(denied, survey, projection).get(path[0])!.waterMask,
+      ).toBe(id === "Detroit" ? 1 : 4);
+    }
+  },
+);
