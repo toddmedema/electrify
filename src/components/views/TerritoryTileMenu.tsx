@@ -1,3 +1,4 @@
+import { borderCapacityLabels } from "../base/BorderCapacity";
 import { terrainLabel } from "../../data/TerrainLabels";
 import { utilityOffer } from "../../helpers/Expansion";
 import { facilityExpansionQuote } from "../../helpers/FacilityExpansion";
@@ -101,6 +102,7 @@ export default function TerritoryTileMenu({
       detail:
         [
           // One click buys the whole route.
+          ...borderCapacityLabels(game, quote),
           quote.purchases.length > 1 && `${quote.purchases.length} tiles`,
           quote.price > availableCash &&
             `${formatMoneyConcise(quote.price - availableCash)} more cash needed.`,

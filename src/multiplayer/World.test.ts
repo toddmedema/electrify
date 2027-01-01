@@ -1,3 +1,5 @@
+import { isStorage } from "../Types";
+import { preparePeerPlan } from "../engine/DispatchPlan";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { retrofitCost } from "../helpers/Retrofit";
 import "../Store";
@@ -1595,4 +1597,224 @@ test("selling instant Hydro leaves no retired reservoir during shared setup", ()
   expect(
     hydrateWorld(checkpointWorld(world)).grids[0].commissionedHydroSiteIds,
   ).not.toContain(dam.hydroSiteId);
+});
+
+test("a contract settles at the agreed price even with spot trading off", () => {
+  const world = tradingWorld();
+  const line = world.edges[0];
+  const trade = (player: number, payload: unknown) =>
+    command(world, player, {
+      kind: "action",
+      name: "seasonalAgreement",
+      payload,
+    });
+  expect(
+    trade(1, {
+      action: "offer",
+      edgeId: line.id,
+      seller: "a",
+      mw: 1,
+      usd: 65,
+      start: 0,
+      end: 1,
+    }),
+  ).toBeUndefined();
+  expect(
+    trade(0, { action: "accept", edgeId: line.id, id: line.season!.id }),
+  ).toBeUndefined();
+  world.grids[0].transmission!.sellingRule = "NONE";
+  world.grids[1].transmission!.buyingRule = "NONE";
+  stepWorld(world);
+  const delivered = line.season!.deliveredMWh;
+  expect(delivered).toBeGreaterThan(0);
+  expect(currentTick(world.grids[0])!.revenueExports).toBeCloseTo(
+    delivered * 65,
+    4,
+  );
+  expect(currentTick(world.grids[1])!.expensesImports).toBeCloseTo(
+    delivered * 65,
+    4,
+  );
+});
+
+test("a complete seasonal miss transfers twice the price even with no flow", () => {
+  const world = tradingWorld();
+  const line = world.edges[0];
+  line.season = {
+    id: 1,
+    seller: "a",
+    proposer: "b",
+    mw: 1,
+    usd: 95,
+    start: 0,
+    end: 1,
+    accepted: true,
+    promisedMWh: 0,
+    deliveredMWh: 0,
+  };
+  world.grids[0].transmission!.lines[0].paused = true;
+  const control = hydrateWorld(checkpointWorld(world));
+  delete control.edges[0].season;
+  stepWorld(control);
+  stepWorld(world);
+  const penalty = (190 * GAME_TO_REAL_YEARS) / TICKS_PER_HOUR;
+  expect(line.flowW).toBe(0);
+  expect(hydrateWorld(checkpointWorld(world)).edges[0]).toEqual(line);
+  for (const i of [0, 1]) {
+    const difference =
+      currentTick(world.grids[i])!.cash - currentTick(control.grids[i])!.cash;
+    expect(Math.abs(difference - (i === 0 ? -penalty : penalty))).toBeLessThan(
+      1,
+    );
+  }
+});
+
+test("surplus-only spot sales never ramp plants, while contracts can use headroom before optional charging", () => {
+  const game = create(2).grids[0];
+  const now = { ...currentTick(game)!, demandW: 100e6 };
+  const generator = game.facilities.find((f) => f.fuel === "Natural Gas")!;
+  if (isStorage(generator)) throw new Error("Expected gas generator");
+  const plan = (storageChargeW: number) =>
+    preparePeerPlan(game, now, {
+      peerHeadroom: [{ generator, watts: 40e6, costPerMWh: 1 }],
+      storageChargeW,
+      supply: 100e6,
+      charge: 0,
+      entitlementDeliveredW: 0,
+      entitlementCapacityW: 0,
+      entitlementOffers: [],
+    }).plan;
+  game.transmission!.sellingRule = "SURPLUS";
+  expect(plan(0).offerW).toBe(0);
+  expect(plan(1e6).contractOfferW).toBe(38e6);
+  game.transmission!.sellingRule = "PROFITABLE";
+  expect(plan(0).offerW).toBe(38e6);
+});
+
+test("priority follows signing order when an earlier proposal is accepted later", () => {
+  const world = create(3);
+  const offer = (buyer: number) =>
+    command(world, buyer, {
+      kind: "action",
+      name: "seasonalAgreement",
+      payload: {
+        action: "offer",
+        edgeId: world.edges[buyer - 1].id,
+        seller: "a",
+        mw: 1,
+        usd: 95,
+        start: 0,
+        end: 1,
+      },
+    });
+  const accept = (buyer: number) =>
+    command(world, 0, {
+      kind: "action",
+      name: "seasonalAgreement",
+      payload: {
+        action: "accept",
+        edgeId: world.edges[buyer - 1].id,
+        id: world.edges[buyer - 1].season!.id,
+      },
+    });
+  expect(offer(1)).toBeUndefined();
+  expect(offer(2)).toBeUndefined();
+  expect(accept(2)).toBeUndefined();
+  expect(accept(1)).toBeUndefined();
+  expect(world.edges[1].season!.id).toBeLessThan(world.edges[0].season!.id);
+
+  const seller = world.grids[0];
+  const gas = seller.facilities.find((g) => g.fuel === "Natural Gas")!;
+  // The seeded opening needs 35.26 MW plus reserve. Less than 1 MW remains.
+  gas.peakW = gas.currentW = 36.75e6;
+  seller.facilities = [gas];
+  seller.transmission!.sellingRule = "NONE";
+  for (const buyer of world.grids.slice(1)) buyer.facilities = [];
+  world.seats.forEach((_, i) => command(world, i, { kind: "ready" }));
+  stepWorld(world);
+  const [later, first] = world.edges.map((edge) => edge.season!);
+  expect(later.promisedMWh).toBeGreaterThan(0);
+  expect(first.deliveredMWh).toBeGreaterThan(0);
+  expect(first.deliveredMWh).toBeLessThan(first.promisedMWh);
+  expect(later.deliveredMWh).toBe(0);
+});
+
+test("profitable spot exports ramp supply without taking the native storage charge", () => {
+  const world = create(2);
+  expect(
+    command(world, 0, {
+      kind: "action",
+      name: "buildFacility",
+      payload: { facility: { name: "Battery", peakWh: 50e6 }, financed: false },
+    }),
+  ).toBeUndefined();
+  world.seats.forEach((_, i) => command(world, i, { kind: "ready" }));
+  const seller = world.grids[0];
+  const gas = seller.facilities.find((g) => g.fuel === "Natural Gas")!;
+  const battery = seller.facilities.find(isStorage)!;
+  // Slow ramp-down leaves enough native surplus to fill the 12.5 MW charge budget.
+  gas.currentW = gas.peakW = 65e6;
+  gas.spinMinutes = 60;
+  gas.minimumStableOutput = 0;
+  battery.yearsToBuildLeft = 0;
+  battery.currentWh = 0;
+  seller.facilities = [gas, battery];
+  seller.transmission!.buyingRule = "SHORTAGES_AND_STORAGE";
+  seller.transmission!.sellingRule = "PROFITABLE";
+  world.grids[1].facilities = [];
+  const control = cloneDeep(world);
+  control.grids[0].transmission!.sellingRule = "NONE";
+  const signed = cloneDeep(control);
+  signed.edges[0].season = {
+    id: 1,
+    proposer: "b",
+    seller: "a",
+    mw: 5,
+    usd: 80,
+    start: 0,
+    end: 1,
+    accepted: true,
+    promisedMWh: 0,
+    deliveredMWh: 0,
+  };
+  stepWorld(signed);
+  stepWorld(control);
+  stepWorld(world);
+  const before = currentTick(control.grids[0])!;
+  const delivery = currentTick(signed.grids[0])!;
+  expect(delivery.exportedW).toBe(5e6);
+  expect(delivery.storageChargeW).toBeLessThan(before.storageChargeW!);
+  const after = currentTick(seller)!;
+  expect(before.storageChargeW).toBeGreaterThan(0);
+  expect(after.exportedW).toBeGreaterThan(1e6);
+  expect(after.storageChargeW).toBeCloseTo(before.storageChargeW!, 3);
+  expect(after.supplyByFuel["Natural Gas"]).toBeGreaterThan(
+    before.supplyByFuel["Natural Gas"]!,
+  );
+});
+
+test("spot emissions include the gas ramp when native wind is reserved for storage", () => {
+  const game = create(2).grids[0];
+  const generator = game.facilities.find((g) => g.fuel === "Natural Gas")!;
+  if (isStorage(generator)) throw new Error("Expected gas generator");
+  for (const plant of game.facilities)
+    plant.currentW = plant.fuel === "Wind" ? 50e6 : 0;
+  game.transmission!.sellingRule = "PROFITABLE";
+  const plan = (storageChargeW: number) =>
+    preparePeerPlan(
+      game,
+      { ...currentTick(game)!, demandW: 40e6 },
+      {
+        peerHeadroom: [{ generator, watts: 10e6, costPerMWh: 1 }],
+        storageChargeW,
+        supply: 50e6,
+        charge: 0,
+        entitlementDeliveredW: 0,
+        entitlementCapacityW: 0,
+        entitlementOffers: [],
+      },
+    ).plan;
+  expect(plan(0).emissionsAt(5e6)).toBe(0);
+  expect(plan(10e6).offerW).toBeGreaterThan(5e6);
+  expect(plan(10e6).emissionsAt(5e6)).toBeGreaterThan(0);
 });

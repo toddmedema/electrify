@@ -27,8 +27,17 @@ import {
 } from "./couch-fixture";
 import type { CouchFixture } from "./couch-fixture";
 import type { World } from "../src/multiplayer/Types";
-import { panToTerritoryMapTile } from "./layout";
-import { multiplayerTerritoryTiles } from "../src/helpers/MultiplayerTerritory";
+import {
+  panToTerritoryMapTile,
+  selectTerritoryMapTile,
+  closeTileSurface,
+} from "./layout";
+import {
+  multiplayerTerritoryTiles,
+  multiplayerClaimQuotes,
+  borderCapacityChanges,
+  multiplayerTerritoryTile,
+} from "../src/helpers/MultiplayerTerritory";
 import {
   claimToPeerBorder,
   solarConnectionPlot,
@@ -2223,6 +2232,21 @@ test("TV couch tile connections open trade instantly during grid setup", async (
   ).toBeVisible();
   const minute = (await readP1()).date.minute;
   await claimToPeerBorder(p1, "local-p2", readP1);
+  const connected = await readP1();
+  const upgrade = multiplayerClaimQuotes(connected).find((quote) =>
+    borderCapacityChanges(connected, quote.purchases).some(
+      (change) => change.fromW > 0,
+    ),
+  );
+  expect(upgrade).toBeDefined();
+  await selectTerritoryMapTile(
+    p1,
+    multiplayerTerritoryTile(connected, upgrade!.tileId)!,
+    territorialMap(p1),
+  );
+  const preview = p1.locator(".tileWorkspaceInspector:visible");
+  await expect(preview).toContainText(/Line to .* → .* MW/);
+  await closeTileSurface(preview);
   for (const seat of [p1, p2]) {
     await seat.getByRole("button", { name: "Agreements", exact: true }).click();
     await expect(seat.getByText("Connected", { exact: true })).toBeVisible();
@@ -2233,6 +2257,13 @@ test("TV couch tile connections open trade instantly during grid setup", async (
       seat.getByRole("button", { name: "Ready?", exact: true }),
     ).toBeVisible();
   }
+  await p1.getByRole("button", { name: "Propose seasonal trade" }).click();
+  await p1.getByRole("button", { name: "Send offer" }).click();
+  await expect(p1.getByText("Awaiting reply")).toBeVisible();
+  await expect(p2.getByText("Incoming offer", { exact: true })).toBeVisible();
+  await p2.getByRole("button", { name: "Accept", exact: true }).click();
+  for (const seat of [p1, p2])
+    await expect(seat.getByText("Scheduled", { exact: true })).toBeVisible();
   expect((await readP1()).date.minute).toBe(minute);
 });
 

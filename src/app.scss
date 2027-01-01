@@ -4247,8 +4247,7 @@ $sizemap: (
 $homeSmokeCycle: 5.6s;
 
 .homeSmokePuff {
-  // DANGER: the smoke is the logo's own blue on each palette (logo-home(-dark).svg), the
-  // same --interactive-blue the CTAs use. Do not give it a color of its own.
+  // The pause menu retains the blue wordmark.
   fill: var(--interactive-blue);
   animation:
     homeSmokeDrift $homeSmokeCycle cubic-bezier(0.8, 0.4, 0.25, 0.3) infinite,
@@ -4305,7 +4304,6 @@ $homeSmokeCycle: 5.6s;
   flex-direction: column;
   justify-content: safe center;
   overflow: auto;
-  background: var(--bg-primary);
   color: var(--font-color-primary);
   text-align: center;
   font-family: var(--font-family);
@@ -6939,29 +6937,29 @@ option {
 
 // The home menu has one fixed palette over the moving valley. Put contrast on
 // the controls themselves, never on a wash over the scene.
+#appStartup,
 .base_main #menuCard {
-  --home-surface: #1c232c;
-  --home-hover: #343e49;
   --home-ink: #fff9eb;
   --home-primary: #ffc661;
-  --home-primary-ink: #21180b;
-  --home-primary-hover: #ffda93;
-  --home-focus-gap: 2px;
 
-  html[data-controller-input="true"] & {
-    --home-focus-gap: #{focus.$guide-ring-gap};
-  }
-
-  .homeWordmark {
-    filter: brightness(0) invert(98%) sepia(13%) saturate(410%)
-      drop-shadow(0 1px 1px #141b24);
-  }
   .homeSmokePuff {
     fill: var(--home-ink);
   }
   .homeEnergyPulse {
     stroke: var(--home-primary);
     filter: none;
+  }
+}
+
+.base_main #menuCard {
+  --home-surface: #1c232c;
+  --home-hover: #343e49;
+  --home-primary-ink: #21180b;
+  --home-primary-hover: #ffda93;
+  --home-focus-gap: 2px;
+
+  html[data-controller-input="true"] & {
+    --home-focus-gap: #{focus.$guide-ring-gap};
   }
 
   :is(.MuiButtonBase-root, .homeExplore a) {

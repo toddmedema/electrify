@@ -125,6 +125,7 @@ export const MANUAL_ENTRY = {
 
 // Subsections share their parent's manual page, but can be opened alone in contextual help.
 export const MANUAL_SECTION = {
+  TRADING_ORDER: "Trading order",
   SUPPLY_DEMAND: "Supply & Demand",
   LOWEST_RESERVE: "Lowest reserve",
   POWER_EXCHANGE: "Agreements in Insights",
@@ -1250,6 +1251,24 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <NeighborPowerSources />
       </div>
     ),
+    sections: [
+      {
+        title: MANUAL_SECTION.TRADING_ORDER,
+        entry: (
+          <div>
+            <p>
+              In co-op, your grid serves local demand first, then fulfills
+              seasonal trades and other agreements. Spot trades on the open
+              market come last.
+            </p>
+            <p>
+              Seasonal trades take priority in the order players accept them.
+              Your buying and selling settings only affect spot trades.
+            </p>
+          </div>
+        ),
+      },
+    ],
   },
   {
     title: MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY,

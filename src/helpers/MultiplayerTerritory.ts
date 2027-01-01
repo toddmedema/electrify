@@ -1328,35 +1328,97 @@ export function withMultiplayerProjectClaims(
   };
 }
 
+/** Maximum bipartite matching. A new border may free another pair by
+ * switching which neighbor an existing tile connects to. */
+export function borderPairs(
+  here: readonly FrontierTerritoryId[],
+  there: ReadonlySet<string>,
+) {
+  const matches = new Map<FrontierTerritoryId, FrontierTerritoryId>();
+  const pair = (
+    id: FrontierTerritoryId,
+    seen: Set<FrontierTerritoryId>,
+  ): boolean => {
+    const cell = frontierCoordinates(id);
+    if (!cell) return false;
+    for (const next of neighbors(cell).sort()) {
+      if (!there.has(next) || seen.has(next)) continue;
+      seen.add(next);
+      const previous = matches.get(next);
+      if (previous === undefined || pair(previous, seen)) {
+        matches.set(next, id);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const id of [...here].sort()) pair(id, new Set());
+  return Array.from(matches, ([b, a]) => ({ a, b }));
+}
+
+export function borderCapacityW(baseW: number, pairs: number) {
+  return pairs ? baseW * (1 + (pairs - 1) / 2) : 0;
+}
+
+export function multiplayerBorderPairs(
+  gameA: GameType,
+  gameB: GameType,
+  completedBy?: number,
+) {
+  const eligible = (game: GameType) => {
+    const state = game.multiplayer?.territorial;
+    if (!state) return [];
+    if (completedBy === undefined) return multiplayerOwnedTileIds(game);
+    return [
+      ...state.startingTileIds,
+      ...state.claims
+        .filter((c) => claimConnectionMinute(c, game.difficulty) <= completedBy)
+        .map((c) => c.tileId),
+    ];
+  };
+  return borderPairs(eligible(gameA), new Set(eligible(gameB)));
+}
+
 export function multiplayerBorderConnection(
   gameA: GameType,
   gameB: GameType,
   completedBy?: number,
 ) {
-  const board = territories(gameA);
-  if (!board || !gameB.multiplayer?.territorial) return undefined;
-  const eligible = (game: GameType) => {
-    if (completedBy === undefined) return multiplayerOwnedTileIds(game);
-    const { startingTileIds, claims } = game.multiplayer!.territorial!;
+  return multiplayerBorderPairs(gameA, gameB, completedBy)[0];
+}
 
+/** Compare completed routes, including already purchased construction on both sides. */
+export function borderCapacityChanges(
+  game: GameType,
+  purchases: readonly { tileId: FrontierTerritoryId }[],
+) {
+  const mp = game.multiplayer;
+  if (!mp?.territorial || !mp.tileOwners || !purchases.length) return [];
+  const here = multiplayerOwnedTileIds(game);
+  const after = [...here, ...purchases.map((step) => step.tileId)];
+  const owners = Object.entries(mp.tileOwners);
+  return (mp.peers ?? []).flatMap((peer) => {
+    if (peer.retired) return [];
+    const there = new Set(
+      owners.flatMap(([id, owner]) => (owner?.seat === peer.id ? [id] : [])),
+    );
+    const before = borderPairs(here, there).length;
+    const count = borderPairs(after, there).length;
+    if (count <= before) return [];
+    const base = peer.trading?.baseCapacityW ?? peer.corridor.capacityW;
     return [
-      ...startingTileIds,
-      ...claims
-        .filter((c) => claimConnectionMinute(c, game.difficulty) <= completedBy)
-        .map((c) => c.tileId),
+      {
+        name: peer.name,
+        pending: owners.some(
+          ([, owner]) =>
+            owner?.connection &&
+            (owner.seat === peer.id || owner.seat === mp.seat),
+        ),
+        fromW: borderCapacityW(base, before),
+        toW: borderCapacityW(base, count),
+      },
     ];
-  };
-  const ownedB = new Set(eligible(gameB));
-  const ownedA = eligible(gameA).sort();
-  for (const id of ownedA) {
-    const tile = board.byId.get(id);
-    if (!tile) continue;
-    const there = neighbors(tile)
-      .sort()
-      .find((neighbor) => ownedB.has(neighbor));
-    if (there) return { a: id, b: there };
-  }
-  return undefined;
+  });
 }
 
 export function multiplayerHydroAvailability(
