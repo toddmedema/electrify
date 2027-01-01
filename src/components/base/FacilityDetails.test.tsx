@@ -754,6 +754,18 @@ it("hides retrofit actions after permanent shutdown", () => {
   ).not.toBeInTheDocument();
 });
 
+it("shows fractional plant age in operation and retrofit decisions", () => {
+  const game = createGame({ scenarioId: 104, seed: 4242 });
+  const oil = game.facilities.find((f) => f.fuel === "Oil")!;
+  oil.minuteOperational = game.date.minute - 182 * MINUTES_PER_MONTH;
+  render(details(game, oil, jest.fn(), { onRenew: jest.fn() }));
+  expect(screen.getByText(`15.2 / ${oil.lifespanYears} yr`)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Retrofit" }));
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+    /age resets from 15.2 years to zero/,
+  );
+});
+
 it("requires a new review if the retrofit price changes while the dialog is open", () => {
   const game = createGame({ scenarioId: 104, seed: 4242 });
   const oil = game.facilities.find((f) => f.fuel === "Oil")!;

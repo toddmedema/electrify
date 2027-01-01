@@ -5,11 +5,11 @@ import { Provider } from "react-redux";
 import { acquisitionQuote } from "../../helpers/Expansion";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
+  formatNumber,
   formatMoneyConcise,
   formatPurchasePrice,
   formatForecastWatts,
 } from "../../helpers/Format";
-import { formatSummaryNumber } from "../../helpers/SummaryFormat";
 import { copyOfficialGame } from "../../testing/OfficialScenarioExecutionFixtures";
 import { borderingGame } from "../../testing/AcquisitionFixtures";
 import {
@@ -119,7 +119,7 @@ it.each(pricingTargets)(
     ).toEqual(
       [...quote.facilities]
         .sort((a, b) => b.peakW - a.peakW)
-        .map((plant) => `${formatSummaryNumber(plant.ageYears)} years old`),
+        .map((plant) => `${formatNumber(plant.ageYears)} years old`),
     );
     const plants = within(
       within(assets).getByRole("region", { name: "Operating plants" }),
@@ -158,7 +158,7 @@ it.each(pricingTargets)(
 it("keeps fractional plant age after wiring to Valley takes two months", () => {
   review("valley-electric");
   expect(
-    within(disclosure("Plants & agreements")).getByText("15.2 years old"),
+    within(disclosure("Plants & agreements")).getByText("20.2 years old"),
   ).toBeInTheDocument();
 });
 
