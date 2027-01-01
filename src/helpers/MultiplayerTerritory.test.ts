@@ -26,6 +26,7 @@ import { HEX_NEIGHBORS } from "./HexNeighbors";
 import {
   createMultiplayerTerritory,
   multiplayerBorderConnection,
+  borderPairs,
   multiplayerBuildAvailability,
   multiplayerClaimQuote,
   multiplayerClaimQuotes,
@@ -558,3 +559,14 @@ test.each([8, 28])(
     ).toEqual(grids.map(multiplayerOwnedTileIds));
   },
 );
+
+it("counts distinct endpoints on both sides and can reassign the first pairing", () => {
+  const a = "frontier:0:0",
+    b = "frontier:1:0",
+    x = "frontier:0:1",
+    y = "frontier:0:-1";
+  expect(borderPairs([a, b], new Set([x]))).toHaveLength(1);
+  expect(borderPairs([a], new Set([x, y]))).toHaveLength(1);
+  expect(borderPairs([a, b], new Set([x, y]))).toHaveLength(2);
+  expect(borderPairs([x, y], new Set([a, b]))).toHaveLength(2);
+});

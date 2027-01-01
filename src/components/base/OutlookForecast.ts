@@ -1,3 +1,8 @@
+import { PEER_CORRIDOR_DERATE } from "../../data/Multiplayer";
+import { getRawSolarIrradianceWM2, hasWeather } from "../../data/Weather";
+import { createWeatherForecast } from "../../helpers/WeatherForecast";
+import { transmissionRatingFactor } from "../../helpers/Transmission";
+import { tradeSeasons } from "../../helpers/TradeSeasons";
 import {
   GAME_TO_REAL_YEARS,
   MONTHS,
@@ -212,6 +217,17 @@ export interface CoalRepowerImpactRequest {
 }
 
 export interface OutlookResults {
+  seasonalTrade:
+    | Record<
+        number,
+        {
+          marginW: number;
+          cost: number;
+          mwh: number;
+          lineLowW: Record<string, number>;
+        }
+      >
+    | undefined;
   financeClosingCash: number | undefined;
   buildImpact: BuildImpactForecast | undefined;
   buildComparison: ReturnType<typeof previewBuildComparison> | undefined;
@@ -237,6 +253,59 @@ export type OutlookReply = {
   error?: boolean;
 };
 
+function addSeasonalLineRatings(
+  game: GameType,
+  windows: ReturnType<typeof tradeSeasons>,
+  seasons: NonNullable<OutlookResults["seasonalTrade"]>,
+) {
+  // The minimum of the two endpoint minima is the line's seasonal low.
+  // Sample every dispatch tick so short midday dips survive the hourly outlook.
+  const peers = game.multiplayer?.peers?.filter((peer) => peer.connected) ?? [];
+  const lows = new Map<string, Record<number, number>>();
+  for (const location of [
+    game.location,
+    ...peers.map((p) => p.trading?.remoteLocation),
+  ]) {
+    if (!location || lows.has(location.id) || !hasWeather(location)) continue;
+    const weather = createWeatherForecast(game.date, game.seed, location.id);
+    const factors: Record<number, number> = {};
+    for (const { start, end } of windows) {
+      let low = 1;
+      for (
+        let minute = Math.max(game.date.minute, start * MINUTES_PER_MONTH);
+        minute < (end + 1) * MINUTES_PER_MONTH;
+        minute += TICK_MINUTES
+      ) {
+        const date = getDateFromMinute(minute, game.startingYear);
+        const conditions = weather(date);
+        low = Math.min(
+          low,
+          transmissionRatingFactor(PEER_CORRIDOR_DERATE, {
+            temperatureC: conditions.TEMP_C,
+            solarIrradianceWM2: getRawSolarIrradianceWM2(
+              date,
+              location,
+              conditions.CLOUD_PCT,
+            ),
+          }),
+        );
+      }
+      factors[end] = low;
+    }
+    lows.set(location.id, factors);
+  }
+  const local = lows.get(game.location.id);
+  for (const peer of peers) {
+    const remote = lows.get(peer.locationId);
+    if (!local || !remote) continue;
+    for (const { end } of windows) {
+      if (seasons[end])
+        seasons[end].lineLowW[peer.id] =
+          peer.corridor.capacityW * Math.min(local[end], remote[end]);
+    }
+  }
+}
+
 export function computeOutlook<K extends OutlookKind>(
   kind: K,
   game: GameType,
@@ -248,6 +317,59 @@ export function computeOutlook<K extends OutlookKind>(
 ): OutlookResults[K] {
   const now = currentTick(game);
   if (!now) return undefined;
+  if (kind === "seasonalTrade") {
+    // No simulated neighbor can promise future supply. Measure the tightest
+    // hourly local margin for each season before any discretionary trading.
+    const windows = tradeSeasons(game);
+    const end =
+      ((windows.at(-1)?.end ?? game.date.monthsElapsed) + 1) *
+      MINUTES_PER_MONTH;
+    const hourly = generateForecastTimeline(
+      {
+        ...game,
+        transmission: game.transmission && {
+          ...game.transmission,
+          buyingRule: "NONE",
+          sellingRule: "NONE",
+          lines: [],
+        },
+      },
+      now.cash,
+      now.customers,
+      Math.ceil((end - game.date.minute) / 60),
+      60,
+    );
+    const seasons: NonNullable<OutlookResults["seasonalTrade"]> = {};
+    for (const tick of hourly) {
+      const month = Math.floor(tick.minute / MINUTES_PER_MONTH);
+      const window = windows.find((w) => month >= w.start && month <= w.end);
+      if (!window) continue;
+      const margin =
+        tick.supplyW < tick.demandW
+          ? tick.supplyW - tick.demandW
+          : supplyMargin(tick);
+      const totals = (seasons[window.end] ??= {
+        lineLowW: {},
+        marginW: Infinity,
+        cost: 0,
+        mwh: 0,
+      });
+      totals.marginW = Math.min(totals.marginW, margin);
+      // Each forecast hour represents one hour on every day of the month.
+      // Count local generation once, excluding imports and storage discharge.
+      totals.mwh +=
+        (Object.values(tick.supplyByFuel).reduce<number>(
+          (sum, w) => sum + (w ?? 0),
+          0,
+        ) *
+          GAME_TO_REAL_YEARS) /
+        1e6;
+      totals.cost +=
+        tick.expensesFuel + tick.expensesOM + tick.expensesCarbonFee;
+    }
+    addSeasonalLineRatings(game, windows, seasons);
+    return seasons as OutlookResults[K];
+  }
   if (kind === "financeClosingCash") {
     return forecastMonthClosingCashAtCustomerRate(
       game,

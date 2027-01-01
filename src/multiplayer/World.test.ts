@@ -1,3 +1,5 @@
+import { isStorage } from "../Types";
+import { preparePeerPlan } from "../engine/DispatchPlan";
 import { MINUTES_PER_MONTH } from "../helpers/DateTime";
 import { retrofitCost } from "../helpers/Retrofit";
 import "../Store";
@@ -1595,4 +1597,129 @@ test("selling instant Hydro leaves no retired reservoir during shared setup", ()
   expect(
     hydrateWorld(checkpointWorld(world)).grids[0].commissionedHydroSiteIds,
   ).not.toContain(dam.hydroSiteId);
+});
+
+test("a contract settles at the agreed price even with spot trading off", () => {
+  const world = tradingWorld();
+  const line = world.edges[0];
+  const trade = (player: number, payload: unknown) =>
+    command(world, player, {
+      kind: "action",
+      name: "seasonalAgreement",
+      payload,
+    });
+  expect(
+    trade(1, {
+      action: "offer",
+      edgeId: line.id,
+      seller: "a",
+      mw: 1,
+      usd: 65,
+      start: 0,
+      end: 1,
+    }),
+  ).toBeUndefined();
+  expect(
+    trade(0, { action: "accept", edgeId: line.id, id: line.season!.id }),
+  ).toBeUndefined();
+  world.grids[0].transmission!.sellingRule = "NONE";
+  world.grids[1].transmission!.buyingRule = "NONE";
+  stepWorld(world);
+  const delivered = line.season!.deliveredMWh;
+  expect(delivered).toBeGreaterThan(0);
+  expect(currentTick(world.grids[0])!.revenueExports).toBeCloseTo(
+    delivered * 65,
+    4,
+  );
+  expect(currentTick(world.grids[1])!.expensesImports).toBeCloseTo(
+    delivered * 65,
+    4,
+  );
+});
+
+test("a complete seasonal miss transfers twice the price even with no flow", () => {
+  const world = tradingWorld();
+  const line = world.edges[0];
+  line.season = {
+    id: 1,
+    seller: "a",
+    proposer: "b",
+    mw: 1,
+    usd: 95,
+    start: 0,
+    end: 1,
+    accepted: true,
+    promisedMWh: 0,
+    deliveredMWh: 0,
+  };
+  world.grids[0].transmission!.lines[0].paused = true;
+  const control = hydrateWorld(checkpointWorld(world));
+  delete control.edges[0].season;
+  stepWorld(control);
+  stepWorld(world);
+  const penalty = (190 * GAME_TO_REAL_YEARS) / TICKS_PER_HOUR;
+  expect(line.flowW).toBe(0);
+  expect(hydrateWorld(checkpointWorld(world)).edges[0]).toEqual(line);
+  for (const i of [0, 1]) {
+    const difference =
+      currentTick(world.grids[i])!.cash - currentTick(control.grids[i])!.cash;
+    expect(Math.abs(difference - (i === 0 ? -penalty : penalty))).toBeLessThan(
+      1,
+    );
+  }
+});
+
+test("surplus-only spot sales never ramp plants, while contracts can use headroom before optional charging", () => {
+  const game = create(2).grids[0];
+  const now = { ...currentTick(game)!, demandW: 100e6 };
+  const generator = game.facilities.find((f) => f.fuel === "Natural Gas")!;
+  if (isStorage(generator)) throw new Error("Expected gas generator");
+  const plan = (storageChargeW: number) =>
+    preparePeerPlan(game, now, {
+      peerHeadroom: [{ generator, watts: 40e6, costPerMWh: 1 }],
+      storageChargeW,
+      supply: 100e6,
+      charge: 0,
+      entitlementDeliveredW: 0,
+      entitlementCapacityW: 0,
+      entitlementOffers: [],
+    }).plan;
+  game.transmission!.sellingRule = "SURPLUS";
+  expect(plan(0).offerW).toBe(0);
+  expect(plan(1e6).contractOfferW).toBe(38e6);
+  game.transmission!.sellingRule = "PROFITABLE";
+  expect(plan(0).offerW).toBe(38e6);
+});
+
+test("priority follows signing order when an earlier proposal is accepted later", () => {
+  const world = create(3);
+  const offer = (buyer: number) =>
+    command(world, buyer, {
+      kind: "action",
+      name: "seasonalAgreement",
+      payload: {
+        action: "offer",
+        edgeId: world.edges[buyer - 1].id,
+        seller: "a",
+        mw: 1,
+        usd: 95,
+        start: 0,
+        end: 1,
+      },
+    });
+  const accept = (buyer: number) =>
+    command(world, 0, {
+      kind: "action",
+      name: "seasonalAgreement",
+      payload: {
+        action: "accept",
+        edgeId: world.edges[buyer - 1].id,
+        id: world.edges[buyer - 1].season!.id,
+      },
+    });
+  expect(offer(1)).toBeUndefined();
+  expect(offer(2)).toBeUndefined();
+  expect(accept(2)).toBeUndefined();
+  expect(accept(1)).toBeUndefined();
+  expect(world.edges[1].season!.id).toBeLessThan(world.edges[0].season!.id);
 });

@@ -1675,7 +1675,10 @@ export interface PolicyChangeType {
 }
 /** One co-op grid's tick offer or need, planned before any grid settles the shared tick. */
 export interface PeerPlan {
+  retired?: boolean;
   offerW: number;
+  /** Deliverable surplus including running generation above the spot price. */
+  contractOfferW?: number;
   shortageW: number;
   /** Optional utility-storage charging, always subordinate to customer shortages. */
   storageChargeW?: number;
@@ -1710,6 +1713,11 @@ export interface CompanyResultType extends CompanyOutcomeType {
 }
 /** What the shared market delivered to one grid this tick. */
 export interface PeerSettlement {
+  /** Dollars transferred this tick, independent of physical power flow. */
+  penaltyPaid?: number;
+  penaltyReceived?: number;
+  /** Contract price difference from spot, in W times dollars per MWh. */
+  contractAdjustment?: number;
   importedW: number;
   /** The part of importedW consumed by utility storage rather than customers. */
   storageImportedW?: number;
@@ -1917,6 +1925,13 @@ export interface GameType {
       ratingW?: number;
       /** Host projection of both completed, operating endpoints of this peer link. */
       connected?: boolean;
+      trading?: {
+        remoteLocation?: LocationType;
+        baseCapacityW: number;
+        edgeId: string;
+        side: "a" | "b";
+        season?: import("./multiplayer/Seasonal").Season;
+      };
       border?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
       endpoints?: { here: FrontierTerritoryId; there: FrontierTerritoryId };
       /** This neighbor's run ended, so its link no longer carries power. */

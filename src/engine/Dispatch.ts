@@ -619,7 +619,8 @@ export function* supplyFacilitiesFinancesPhases(
             break;
         }
         if (
-          (transmission.sellingRule === "PROFITABLE" ||
+          (peerSettlement ||
+            transmission.sellingRule === "PROFITABLE" ||
             customerChargeRequestW > 0) &&
           !hydro &&
           !WEATHER_DEPENDENT_FUELS.includes(g.fuel) &&
@@ -648,7 +649,7 @@ export function* supplyFacilitiesFinancesPhases(
               ) - g.currentW,
             ),
           };
-          if (transmission.sellingRule === "PROFITABLE")
+          if (peerSettlement || transmission.sellingRule === "PROFITABLE")
             peerHeadroom.push(headroom);
           if (customerChargeHeadroom && headroom.watts > 0)
             customerChargeHeadroom.push(headroom);
@@ -858,8 +859,6 @@ export function* supplyFacilitiesFinancesPhases(
       remaining -= draw;
     }
   };
-  if (peerSettlement && transmission.buyingRule === "SHORTAGES_AND_STORAGE")
-    chargeStorage(Math.max(0, supply - charge - now.demandW));
   let peer: PeerSettlement | undefined;
   if (peerSettlement) {
     const { plan, peerExportHeadroom, surplusW, exportSurplusW } =
@@ -893,10 +892,9 @@ export function* supplyFacilitiesFinancesPhases(
       extra -= delivered;
     }
     supply += (peer?.importedW || 0) - (peer?.exportedW || 0);
-    if (transmission.buyingRule !== "SHORTAGES_AND_STORAGE")
-      chargeStorage(
-        Math.max(0, supply - charge - now.demandW - (peer?.importedW || 0)),
-      );
+    chargeStorage(
+      Math.max(0, supply - charge - now.demandW - (peer?.importedW || 0)),
+    );
   }
   transmission.lines.forEach((line) => {
     if (ownedUtilityConnection(state, line.corridorId)) line.currentFlowW = 0;
@@ -1134,6 +1132,8 @@ export function* supplyFacilitiesFinancesPhases(
   });
   importCostPerHour += (peer?.importedW || 0) * peerTradePrice(state, now);
   exportRevenuePerHour += (peer?.exportedW || 0) * peerTradePrice(state, now);
+  if (peer?.importedW) importCostPerHour += peer.contractAdjustment ?? 0;
+  if (peer?.exportedW) exportRevenuePerHour += peer.contractAdjustment ?? 0;
   const agreementSettlements: import("../Types").PowerAgreementSettlement[] =
     [];
   for (const [index, offer] of entitlementOffers.entries()) {
@@ -1398,8 +1398,15 @@ export function* supplyFacilitiesFinancesPhases(
       (total, event) => total + Number(event.attributes.cost || 0),
       (now.expensesRenewal ?? 0) + (now.expensesRetrofit ?? 0),
     );
+  // Contract compensation is a non-sale transfer. Keep physical imports,
+  // export revenue and facility earnings independent of any missed delivery.
+  const compensation = peer?.penaltyReceived ?? 0;
+  const penalty = peer?.penaltyPaid ?? 0;
   const revenue =
-    customerRevenue + revenueExports + (rebookingFrame ? 0 : choiceGrant);
+    customerRevenue +
+    revenueExports +
+    compensation +
+    (rebookingFrame ? 0 : choiceGrant);
 
   // Attribute sales proportionally to gross local output and imports. Using net supply
   // after charging or exports would credit local facilities with more than the company earned.
@@ -1490,6 +1497,7 @@ export function* supplyFacilitiesFinancesPhases(
     prev.cash +
       revenue -
       expensesImports -
+      penalty -
       expensesOM -
       expensesFuel -
       expensesCarbonFee -
@@ -1508,9 +1516,9 @@ export function* supplyFacilitiesFinancesPhases(
   );
   now.revenue = revenue + (rebookingFrame ? choiceGrant : 0);
   now.revenueExports = revenueExports;
-  now.revenueGrants = choiceGrant;
+  now.revenueGrants = choiceGrant + compensation;
   now.expensesImports = expensesImports;
-  now.expensesOM = expensesOM + (rebookingFrame ? immediateCosts : 0);
+  now.expensesOM = expensesOM + penalty + (rebookingFrame ? immediateCosts : 0);
   now.expensesFuel = expensesFuel;
   now.expensesCarbonFee = expensesCarbonFee;
   // Closing reuses the last frame. Cash already paid the earlier interval,

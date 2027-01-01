@@ -1,4 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import {
+  getRecordedWeatherRows,
+  initWeatherFromRows,
+} from "../../data/Weather";
+import { tradeSeasons, tradeSeasonLabel } from "../../helpers/TradeSeasons";
+import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
+import { applyCommand, roomView } from "../../multiplayer/World";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { store } from "../../Store";
 import type { GameType } from "../../Types";
@@ -46,4 +53,209 @@ it("shows trade rules only once both tiles are connected", () => {
   rerender(show(true));
   expect(screen.getByLabelText("Buying")).toBeVisible();
   expect(screen.getByLabelText("Selling")).toBeVisible();
+});
+
+it("reviews the same winter offer from each side and only bills delivered power", () => {
+  const world = createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch");
+  let seat = "0";
+  const show = () => view(roomView(world, seat).game!);
+  registerMultiplayerRuntime({
+    command: (command) => {
+      expect(
+        applyCommand(world, seat, {
+          command,
+          sequence: 1,
+          matchId: "match",
+          epoch: "epoch",
+        }),
+      ).toBeUndefined();
+    },
+    submit: jest.fn(),
+    activity: jest.fn(),
+    leave: jest.fn(),
+  });
+  try {
+    const { rerender } = render(show());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Propose seasonal trade" }),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Season" }), {
+      target: { value: "13" },
+    });
+    expect(screen.getByText(/Dec .* – Feb/)).toBeVisible();
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Power/ }), {
+      target: { value: "5" },
+    });
+    expect(
+      screen.getByText("Pay up to $290k/mo at full delivery"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Sell" }));
+    expect(
+      screen.getByText("Earn up to $290k/mo at full delivery"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Buy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send offer" }));
+    rerender(show());
+    expect(screen.getByText(/You buy up to 5 MW/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    seat = "1";
+    rerender(show());
+    expect(screen.getByText(/You sell up to 5 MW/)).toBeVisible();
+    expect(screen.getByText(/You pay/)).toHaveTextContent(
+      "You pay $160 per missing MWh (2×)",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    rerender(show());
+    expect(world.edges[0].season).toMatchObject({
+      accepted: true,
+      start: 11,
+      end: 13,
+      mw: 5,
+      usd: 80,
+    });
+    expect(screen.getByText(/You pay/)).toHaveTextContent(
+      "You pay $160 per missing MWh (2×)",
+    );
+    const season = world.edges[0].season!;
+    season.promisedMWh = 10;
+    season.deliveredMWh = 8;
+    for (seat of ["0", "1"]) {
+      const game = roomView(world, seat).game!;
+      game.date = { ...game.date, monthsElapsed: 11 };
+      rerender(view(game));
+      expect(screen.getByText("Delivered 8 of 10 MWh needed")).toBeVisible();
+      expect(
+        screen.getByText(
+          seat === "0" ? "Penalty received · $320" : "Penalty paid · $320",
+        ),
+      ).toBeVisible();
+    }
+  } finally {
+    registerMultiplayerRuntime(undefined);
+  }
+});
+
+it("shows the local shortage and no cost estimate for an empty fleet, then reprices against spot", async () => {
+  const game = roomView(
+    createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
+    "0",
+  ).game!;
+  game.facilities = [];
+  game.multiplayer!.pricePerMWh = 80;
+  const { rerender } = render(view(game));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Propose seasonal trade" }),
+  );
+  expect(await screen.findByText("Peak shortage")).toBeVisible();
+  expect(screen.getByText("No generation")).toBeVisible();
+  const input = screen.getByRole("spinbutton", { name: /USD/ });
+  expect(input).toHaveValue(80);
+  expect(screen.getByText(/You receive/)).toHaveTextContent(
+    "You receive $160 per missing MWh (2×)",
+  );
+  expect(screen.getByText("Spot $80")).toBeVisible();
+  expect(screen.getByText(/priority over spot trades/)).toBeVisible();
+  fireEvent.change(screen.getByRole("spinbutton", { name: /USD/ }), {
+    target: { value: "99" },
+  });
+  expect(screen.getByText("Spot $80 · +$19")).toBeVisible();
+  game.multiplayer!.pricePerMWh = 91.2;
+  rerender(view(game));
+  expect(input).toHaveValue(99);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Propose seasonal trade" }),
+  );
+  expect(screen.getByRole("spinbutton", { name: /USD/ })).toHaveValue(92);
+});
+
+it("clips the current and last seasons to the game and reverses seasons south of the equator", () => {
+  const game = {
+    ...opening,
+    startingYear: 2027,
+    customScenario: { ...opening.customScenario!, durationMonths: 7 },
+  };
+  expect(tradeSeasons(game)).toEqual([
+    { start: 0, end: 1 },
+    { start: 2, end: 4 },
+    { start: 5, end: 6 },
+  ]);
+  expect(tradeSeasonLabel(game, 11, 13)).toEqual({
+    name: "Winter ’27",
+    dates: "Dec 2027 – Feb 2028",
+  });
+  expect(
+    tradeSeasonLabel(
+      { ...game, location: { ...game.location, lat: -33 } },
+      11,
+      13,
+    ).name,
+  ).toBe("Summer ’27");
+});
+
+it("warns only above the seasonal forecast and still allows the full rated line", async () => {
+  const game = roomView(
+    createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
+    "0",
+  ).game!;
+  game.multiplayer!.peers![0].corridor.capacityW = 100e6;
+  render(view(game));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Propose seasonal trade" }),
+  );
+  const input = screen.getByRole("spinbutton", { name: /Power/ });
+  const low = await screen.findByText(/Lowest line capacity/);
+  const limit = () => Number(low.textContent!.match(/[\d.]+/)![0]);
+  expect(limit()).toBeLessThan(100);
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(input, { target: { value: String(Math.floor(limit())) } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(input, { target: { value: "100" } });
+  expect(screen.getByRole("alert")).toHaveTextContent("less than 100 MW");
+  fireEvent.click(screen.getByRole("button", { name: "Sell" }));
+  expect(screen.getByRole("alert")).toHaveTextContent(/penalty/i);
+  expect(screen.getByRole("button", { name: "Send offer" })).toBeEnabled();
+  const spring = limit();
+  fireEvent.change(screen.getByRole("combobox", { name: "Season" }), {
+    target: { value: "13" },
+  });
+  expect(limit()).not.toBe(spring);
+  fireEvent.change(input, { target: { value: "101" } });
+  expect(screen.getByRole("button", { name: "Send offer" })).toBeDisabled();
+});
+
+it("uses the hotter remote endpoint and allows an offer exactly at the low", async () => {
+  const game = roomView(
+    createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
+    "0",
+  ).game!;
+  const peer = game.multiplayer!.peers![0];
+  peer.corridor.capacityW = 100e6;
+  peer.locationId = "hot";
+  peer.trading!.remoteLocation = {
+    ...game.location,
+    id: "hot",
+    watershedId: undefined,
+  };
+  // 50°C at midnight cuts capacity by 10% without a solar reduction.
+  initWeatherFromRows(
+    "hot",
+    getRecordedWeatherRows(game.location.id).map((row, i) => ({
+      ...row,
+      TEMP_C: i % 24 === 0 ? 50 : 20,
+    })),
+    true,
+  );
+  render(view(game));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Propose seasonal trade" }),
+  );
+  expect(await screen.findByText("Lowest line capacity · 90 MW")).toBeVisible();
+  const input = screen.getByRole("spinbutton", { name: /Power/ });
+  fireEvent.change(input, { target: { value: "90" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.change(input, { target: { value: "91" } });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "The line may deliver less than 91 MW",
+  );
 });

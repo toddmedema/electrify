@@ -138,25 +138,41 @@ export function preparePeerPlan(
 ) {
   const { facilities } = state;
   const pricePerMWh = peerTradePrice(state, now);
-  const peerExportHeadroom = peerHeadroom.filter(
+  const spotHeadroom = peerHeadroom.filter(
     (item) => pricePerMWh > item.costPerMWh,
+  );
+  // A signed delivery can call on running plants even when spot sales wouldn't
+  // cover fuel. Consume the spot-eligible headroom first, including for emissions.
+  const peerExportHeadroom = spotHeadroom.concat(
+    peerHeadroom.filter((item) => pricePerMWh <= item.costPerMWh),
   );
   const reserveW = now.demandW * PEER_TRADE_RESERVE_FRACTION;
   const surplusW = Math.max(0, supply - charge - now.demandW);
   const exportSurplusW = Math.max(0, surplusW - reserveW);
   const intensity = (g: GeneratorOperatingType) =>
     effectiveHeatRate(g, now.minute) * (FUELS[g.fuel]?.kgCO2ePerBtu || 0) * 1e6;
+  // Customer contracts can use available generation before optional charging.
+  // Spot trading retains the player's preference for charging from native surplus.
+  const charging = Math.min(storageChargeW, surplusW);
+  const available = (headroom: DispatchHeadroom[], reservedW: number) =>
+    Math.max(0, exportSurplusW - reservedW) +
+    Math.max(
+      0,
+      headroom.reduce((sum, item) => sum + item.watts, 0) -
+        Math.max(0, now.demandW + reserveW + charge + reservedW - supply),
+    );
   const plan: PeerPlan = {
-    storageChargeW,
+    storageChargeW: storageChargeW - charging,
     offerW:
-      storageChargeW > 0
+      storageChargeW > charging
         ? 0
-        : exportSurplusW +
-          Math.max(
-            0,
-            peerExportHeadroom.reduce((sum, item) => sum + item.watts, 0) -
-              Math.max(0, now.demandW + reserveW + charge - supply),
+        : available(
+            state.transmission?.sellingRule === "PROFITABLE"
+              ? spotHeadroom
+              : [],
+            charging,
           ),
+    contractOfferW: available(peerExportHeadroom, 0),
     shortageW: Math.max(0, now.demandW + charge - supply),
     pricePerMWh,
     temperatureC: now.temperatureC,

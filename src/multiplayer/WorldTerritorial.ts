@@ -13,6 +13,8 @@ import {
 } from "../helpers/GasConversion";
 import {
   multiplayerBorderConnection,
+  multiplayerBorderPairs,
+  borderCapacityW,
   validClaimStep,
   multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
@@ -255,6 +257,14 @@ export function validTerritorialCrossing(
     grid.transmission?.lines.find((line) => line.corridorId === corridorId),
   );
   const minute = lines[0]?.minuteCreated;
+  const base = a.multiplayer!.peers!.find((p) => p.corridor.id === corridorId)!
+    .corridor.capacityW;
+  const count = multiplayerBorderPairs(
+    a,
+    b,
+    Math.min(a.date.minute, b.date.minute),
+  ).length;
+  if (edge.capacityW !== borderCapacityW(base, count)) return false;
   if (
     typeof crossing !== "object" ||
     Object.keys(crossing).length !== 2 ||

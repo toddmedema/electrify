@@ -84,6 +84,8 @@ import { currentTick } from "../helpers/GameSelectors";
 import { companyScore } from "./Scoring";
 import {
   multiplayerBorderConnection,
+  multiplayerBorderPairs,
+  borderCapacityW,
   multiplayerOwnedTileIds,
   multiplayerTerritoryTile,
 } from "../helpers/MultiplayerTerritory";
@@ -92,6 +94,7 @@ import { basePeerTradePrice } from "../engine/DispatchPlan";
 import { generateNewTimeline, openStartingGrid } from "../engine/Forecast";
 import { tickStatePhases } from "../engine/Tick";
 import * as gameActions from "../reducers/GameActions";
+import { negotiate, validSeason, type SeasonRequest } from "./Seasonal";
 import { clearPeerMarket } from "./Market";
 import {
   validTerritorialOwnership,
@@ -111,7 +114,6 @@ import type {
   FacilityOperatingType,
   GameType,
   LocationType,
-  PeerPlan,
   ScenarioFacilityType,
   ScenarioType,
   SpeedType,
@@ -750,21 +752,33 @@ function installPeerLine(
 /** Install both ends before planning so the completion tick can carry power. */
 function connectNeighbors(world: World, minute: number) {
   for (const edge of world.edges) {
-    if (edge.crossing || !isActive(world, edge.a) || !isActive(world, edge.b))
-      continue;
+    if (!isActive(world, edge.a) || !isActive(world, edge.b)) continue;
     const grids = [edge.a, edge.b].map(
       (id) => world.grids[world.seats.findIndex((seat) => seat.id === id)],
     );
-    const crossing = multiplayerBorderConnection(grids[0], grids[1], minute);
-    if (!crossing) continue;
-    edge.crossing = crossing;
+    const pairs = multiplayerBorderPairs(grids[0], grids[1], minute);
+    if (!pairs.length) continue;
+    const corridorId = peerCorridorId(edge.id);
+    const corridor = grids[0].multiplayer!.peers!.find(
+      (p) => p.corridor.id === corridorId,
+    )!.corridor;
+    // Host corridor quotes retain the original rating. Never compound an upgrade.
+    const capacityW = borderCapacityW(corridor.capacityW, pairs.length);
+    if (edge.crossing && capacityW === edge.capacityW) continue;
+    edge.crossing ??= pairs[0];
     edge.disabled = false;
-    edge.ratingW = edge.capacityW;
+    edge.capacityW = edge.ratingW = capacityW;
     for (const game of grids) {
-      const peer = game.multiplayer!.peers!.find(
-        (p) => p.corridor.id === peerCorridorId(edge.id),
-      )!;
-      installPeerLine(game, peer.corridor, minute);
+      const line = game.transmission!.lines.find(
+        (l) => l.corridorId === corridorId,
+      );
+      if (line) line.capacityW = capacityW;
+      else {
+        const peer = game.multiplayer!.peers!.find(
+          (p) => p.corridor.id === corridorId,
+        )!;
+        installPeerLine(game, { ...peer.corridor, capacityW }, minute);
+      }
     }
   }
 }
@@ -850,6 +864,8 @@ function applyCommandOnce(
   if (building && world.ready.includes(sender))
     return "Clear your ready status to make more changes";
   if (command.kind === "action") {
+    if (command.name === "seasonalAgreement")
+      return negotiate(world, sender, command.payload as SeasonRequest);
     if (!isGameCommand(command.name)) return "That game action is unavailable";
     const name = command.name;
     // Recheck claims against the host ledger, including moves since the sender's last view.
@@ -954,16 +970,6 @@ export function stepWorld(world: World): void {
   world.pricePerMWh = Math.max(
     ...active.map((i) => basePeerTradePrice(currentTick(world.grids[i])!)),
   );
-  const tradingPlan = (plan: PeerPlan, i: number) => {
-    plan = { ...plan };
-    const grid = world.grids[i];
-    if (grid.transmission?.sellingRule === "NONE") plan.offerW = 0;
-    if (grid.transmission?.buyingRule === "NONE") {
-      plan.shortageW = 0;
-      plan.storageChargeW = 0;
-    }
-    return plan;
-  };
   // Resolve logos only on ticks when a peer line actually opens.
   let logos: UtilityLogoClaims | undefined;
   const companyName: CompanyName = (id) =>
@@ -977,6 +983,7 @@ export function stepWorld(world: World): void {
       return {
         phase: undefined,
         plan: {
+          retired: true,
           offerW: 0,
           shortageW: 0,
           pricePerMWh: world.pricePerMWh,
@@ -990,7 +997,7 @@ export function stepWorld(world: World): void {
     const planned = phase.next();
     if (planned.done || !("offerW" in planned.value))
       throw new Error("A grid could not prepare its shared tick");
-    return { phase, plan: tradingPlan(planned.value, i) };
+    return { phase, plan: planned.value };
   });
   // Construction advances during planning, so newly completed crossings can trade this tick.
   world.edges.forEach((edge) => {
@@ -1015,6 +1022,8 @@ export function stepWorld(world: World): void {
     world.seats.map((s) => s.id),
     phases.map(({ plan }) => plan),
     world.edges,
+    Math.floor(minute / MINUTES_PER_MONTH),
+    world.grids.map((g) => g.transmission),
   );
   phases.forEach(({ phase }, i) => {
     if (!phase) return;
@@ -1231,9 +1240,22 @@ function buildRoomView(
       return {
         ...peer,
         name: companyName(peer.id),
-        corridor: { ...peer.corridor, name: companyName(peer.id) },
+        corridor: {
+          ...peer.corridor,
+          capacityW: edge.capacityW,
+          name: companyName(peer.id),
+        },
         retired,
         connected,
+        trading: {
+          baseCapacityW: peer.corridor.capacityW,
+          ...(other.location.id !== game.location.id && {
+            remoteLocation: other.location,
+          }),
+          edgeId: edge.id,
+          side: seatId === edge.a ? ("a" as const) : ("b" as const),
+          ...(edge.season && { season: { ...edge.season } }),
+        },
         ratingW: retired ? 0 : edge.ratingW,
         availableSupplyW:
           retired || (territorial && !connected)
@@ -1542,6 +1564,9 @@ function validGrid(world: World, initial: World, i: number) {
       ...peer,
       corridor: {
         ...peer.corridor,
+        capacityW:
+          world.edges.find((e) => peerCorridorId(e.id) === peer.corridor.id)
+            ?.capacityW ?? peer.corridor.capacityW,
         buildCost: 0,
         yearsToBuild: 0,
         constructionKgco2eTotal: 0,
@@ -1626,6 +1651,7 @@ function validGrid(world: World, initial: World, i: number) {
 /** One link per distinct pair of seats, flowing within its rating. */
 function validEdges(world: World, ids: Set<string>, initial: World) {
   const pairs = new Set<string>();
+  const priorities = new Set<number>();
   return world.edges.every((edge) => {
     if (!edge || typeof edge !== "object") return false;
     const territorial = world.spec.territorialVersion !== undefined;
@@ -1647,6 +1673,8 @@ function validEdges(world: World, ids: Set<string>, initial: World) {
     );
     const unbuilt = territorial && !edge.crossing;
     if (
+      !validSeason(edge, world) ||
+      (edge.season && priorities.has(edge.season.id)) ||
       "proposal" in edge ||
       !expected ||
       pair !== [expected.a, expected.b].sort().join(":") ||
@@ -1689,6 +1717,7 @@ function validEdges(world: World, ids: Set<string>, initial: World) {
         : edge.crossing !== undefined
     )
       return false;
+    if (edge.season) priorities.add(edge.season.id);
     pairs.add(pair);
     return true;
   });

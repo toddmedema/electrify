@@ -198,6 +198,17 @@ export default function Navigation({
   const controllerInput = useControllerInput();
   const tutorialActions = useAppSelector(selectTutorialActions);
   const { labelId, fromTouch, buttonLabels, dockLabels } = useDockLabels();
+  const offers = useAppSelector(
+    ({ game }) =>
+      game.multiplayer?.peers?.filter(
+        ({ trading, retired }) =>
+          !retired &&
+          trading?.season &&
+          !trading.season.accepted &&
+          trading.side !== trading.season.proposer &&
+          trading.season.end >= game.date.monthsElapsed,
+      ).length ?? 0,
+  );
   const tutorialDock = !!tutorialActions;
   const showLabels = window.electrifyCouch?.role !== "seat";
   const tools = GAME_TOOLS.filter(
@@ -217,6 +228,7 @@ export default function Navigation({
     >
       {tools.map((tool) => {
         const open = openTools.includes(tool.id);
+        const pending = tool.id === "AGREEMENTS" && offers > 0;
         const label =
           fromTouch || (controllerInput && controllerReplacesPointer())
             ? tool.label
@@ -224,7 +236,7 @@ export default function Navigation({
         return (
           <Tooltip
             key={tool.id}
-            title={label}
+            title={pending ? `${label} · Incoming offer` : label}
             placement="top"
             open={labelId === tool.triggerId}
             disableHoverListener
@@ -238,6 +250,7 @@ export default function Navigation({
               {...buttonLabels}
               className={`gameDockAction ${tool.id === "BUILD_GENERATORS" ? "button-buildFacility gameDockBuild" : ""}${open ? " gameDockActionOpen" : ""}`}
               aria-expanded={open}
+              aria-description={pending ? "Incoming trade offer" : undefined}
               aria-label={tool.label}
               aria-keyshortcuts={tool.keys.join(" ")}
               aria-controls={open ? `tool-${tool.id}` : undefined}
@@ -246,7 +259,17 @@ export default function Navigation({
               }
               onClick={() => onToggle(tool.id)}
             >
-              {tool.icon}
+              {pending ? (
+                <Badge
+                  color="primary"
+                  badgeContent={offers}
+                  aria-label="Incoming trade offers"
+                >
+                  {tool.icon}
+                </Badge>
+              ) : (
+                tool.icon
+              )}
               {showLabels && (
                 <span className="gameDockLabel" aria-hidden>
                   {tool.label}
