@@ -9,9 +9,9 @@ This pass changes stroke geometry only. Earlier reports of missing channels, com
 | Location             | Opening tiles | Opening        | Ring 18          | Evidence and review focus                                         |
 | -------------------- | ------------: | -------------- | ---------------- | ----------------------------------------------------------------- |
 | PIT                  |          1027 | 105/70/45/16/8 | 105/70/45/16/8   | [Ohio and its two feeders](regional-geography-audit.md#shard-01)  |
-| SF                   |          1027 | 59/25/1/5/6    | 59/25/1/5/6      | [Bay and delta](regional-geography-audit.md#shard-01)             |
+| SF                   |          1027 | 58/25/1/5/6    | 59/25/1/5/6      | [Bay and delta](regional-geography-audit.md#shard-01)             |
 | LA                   |           331 | 10/0/0/0/0     | 14/0/0/0/0       | [Concrete urban channels](regional-geography-audit.md#shard-01)   |
-| CAMountains          |          1027 | 178/29/1/0/19  | 176/29/1/0/21    | [Tahoe outlet](regional-geography-audit.md#shard-01)              |
+| CAMountains          |          1027 | 176/29/1/0/19  | 176/29/1/0/21    | [Tahoe outlet](regional-geography-audit.md#shard-01)              |
 | HNL                  |           217 | 0/0/0/0/0      | 0/0/0/0/0        | [Pearl Harbor passage](regional-geography-audit.md#shard-01)      |
 | SJU                  |           217 | 0/4/0/0/0      | 0/4/0/0/0        | [Loíza mouth](regional-geography-audit.md#shard-01)               |
 | NewYork              |           397 | 15/15/11/8/2   | 43/54/22/17/3    | [Hudson and harbor](regional-geography-audit.md#shard-01)         |
@@ -21,14 +21,14 @@ This pass changes stroke geometry only. Earlier reports of missing channels, com
 | Philadelphia         |           631 | 30/25/12/25/0  | 39/33/21/34/0    | [Delaware estuary](regional-geography-audit.md#shard-02)          |
 | SanAntonio           |           919 | 182/16/3/0/15  | 196/19/3/0/16    | [Small urban channels](regional-geography-audit.md#shard-02)      |
 | SanDiego             |           331 | 20/0/0/0/0     | 29/0/0/0/0       | [Seasonal outlets](regional-geography-audit.md#shard-02)          |
-| Dallas               |           547 | 38/40/5/0/21   | 63/64/30/0/35    | [Reservoir interfaces](regional-geography-audit.md#shard-02)      |
-| Austin               |           331 | 29/19/4/0/9    | 140/51/9/0/17    | [Colorado reservoirs](regional-geography-audit.md#shard-02)       |
+| Dallas               |           547 | 36/40/5/0/21   | 63/64/30/0/35    | [Reservoir interfaces](regional-geography-audit.md#shard-02)      |
+| Austin               |           331 | 29/17/4/0/9    | 140/51/9/0/17    | [Colorado reservoirs](regional-geography-audit.md#shard-02)       |
 | Manassas             |           331 | 32/18/26/0/0   | 109/41/39/11/0   | [Bull Run stream](regional-geography-audit.md#shard-02)           |
 | Jacksonville         |           217 | 17/8/1/12/0    | 91/45/1/20/5     | [St Johns estuary](regional-geography-audit.md#shard-02)          |
 | Columbus             |          1027 | 114/52/18/29/6 | 114/52/18/29/6   | [Urban tributaries](regional-geography-audit.md#shard-02)         |
 | Indianapolis         |           919 | 102/103/0/7/3  | 111/116/0/11/3   | [White River feeders](regional-geography-audit.md#shard-02)       |
-| Charlotte            |          1027 | 115/64/18/0/21 | 114/64/18/0/22   | [Reservoirs](regional-geography-audit.md#shard-02)                |
-| Seattle              |           919 | 72/55/1/5/6    | 76/56/2/13/8     | [Puget Sound](regional-geography-audit.md#shard-03)               |
+| Charlotte            |          1027 | 114/64/18/0/21 | 114/64/18/0/22   | [Reservoirs](regional-geography-audit.md#shard-02)                |
+| Seattle              |           919 | 72/55/0/5/6    | 76/56/2/13/8     | [Puget Sound](regional-geography-audit.md#shard-03)               |
 | Denver               |           331 | 19/9/0/0/2     | 78/27/0/0/5      | [Mountain feeders](regional-geography-audit.md#shard-03)          |
 | BurlingtonVT         |           217 | 35/7/3/0/8     | 106/85/33/13/46  | [Lake Champlain](regional-geography-audit.md#shard-03)            |
 | RutlandVT            |           217 | 30/15/10/0/3   | 109/59/30/11/22  | [Otter Creek](regional-geography-audit.md#shard-03)               |
@@ -44,7 +44,7 @@ This pass changes stroke geometry only. Earlier reports of missing channels, com
 | Albuquerque          |           331 | 26/19/0/0/0    | 56/37/0/0/3      | [Rio Grande](regional-geography-audit.md#shard-04)                |
 | Tucson               |           331 | 0/0/0/0/0      | 68/8/5/0/2       | [Intermittent washes](regional-geography-audit.md#shard-04)       |
 | Fresno               |          1027 | 180/3/0/0/15   | 180/3/0/0/15     | [Sierra reservoirs](regional-geography-audit.md#shard-04)         |
-| Sacramento           |          1027 | 160/47/0/9/17  | 158/47/0/9/19    | [Delta and tributaries](regional-geography-audit.md#shard-04)     |
+| Sacramento           |          1027 | 158/47/0/9/17  | 158/47/0/9/19    | [Delta and tributaries](regional-geography-audit.md#shard-04)     |
 | KansasCity           |           331 | 34/0/34/0/0    | 125/38/54/2/10   | [Missouri–Kansas junction](regional-geography-audit.md#shard-04)  |
 | Atlanta              |          1027 | 100/92/9/6/32  | 100/92/9/6/32    | [Chattahoochee reservoirs](regional-geography-audit.md#shard-04)  |
 | Miami                |           331 | 0/0/0/0/0      | 4/5/0/0/3        | [Coastal waters](regional-geography-audit.md#shard-04)            |
@@ -53,11 +53,11 @@ This pass changes stroke geometry only. Earlier reports of missing channels, com
 | SaltLakeCity         |           331 | 10/0/0/0/2     | 69/0/0/0/8       | [Great Salt Lake](regional-geography-audit.md#shard-05)           |
 | Anchorage            |           331 | 7/10/6/10/4    | 22/71/18/14/8    | [Inlet and creeks](regional-geography-audit.md#shard-05)          |
 | Fairbanks            |           217 | 40/0/12/5/0    | 127/41/52/33/0   | [Tanana and Chena](regional-geography-audit.md#shard-05)          |
-| StLouis              |           331 | 14/17/4/37/2   | 93/36/11/64/5    | [Mississippi confluence](regional-geography-audit.md#shard-05)    |
+| StLouis              |           331 | 14/17/3/36/2   | 93/36/11/64/5    | [Mississippi confluence](regional-geography-audit.md#shard-05)    |
 | Cleveland            |           331 | 25/0/0/0/1     | 77/50/9/18/7     | [Lake Erie](regional-geography-audit.md#shard-05)                 |
 | Buffalo              |           631 | 67/23/4/1/7    | 104/32/12/2/12   | [Niagara and Erie](regional-geography-audit.md#shard-05)          |
 | Toronto              |           331 | 23/13/0/2/7    | 90/26/8/2/23     | [Lake Ontario](regional-geography-audit.md#shard-05)              |
-| Montreal             |           331 | 22/12/16/17/25 | 103/51/33/29/45  | [St Lawrence](regional-geography-audit.md#shard-05)               |
+| Montreal             |           331 | 21/12/16/17/25 | 103/51/33/29/45  | [St Lawrence](regional-geography-audit.md#shard-05)               |
 | Vancouver            |           331 | 7/10/11/6/2    | 43/48/27/6/10    | [Fraser delta](regional-geography-audit.md#shard-06)              |
 | Calgary              |           217 | 26/7/10/0/3    | 134/57/60/0/9    | [Bow and tributaries](regional-geography-audit.md#shard-06)       |
 | Winnipeg             |           217 | 1/17/5/0/2     | 65/40/5/5/22     | [Red and Assiniboine](regional-geography-audit.md#shard-06)       |
@@ -116,7 +116,7 @@ This pass changes stroke geometry only. Earlier reports of missing channels, com
 | Madrid               |           331 | 35/12/0/0/5    | 150/33/1/0/12    | [Manzanares](regional-geography-audit.md#shard-11)                |
 | Barcelona            |           331 | 19/0/0/0/0     | 50/12/11/0/3     | [Besòs and Llobregat](regional-geography-audit.md#shard-11)       |
 | Seville              |           331 | 15/9/9/6/0     | 33/21/21/6/3     | [Guadalquivir and Guadaíra](regional-geography-audit.md#shard-11) |
-| Lisbon               |           331 | 11/2/11/8/0    | 35/13/23/8/5     | [Tagus estuary](regional-geography-audit.md#shard-11)             |
+| Lisbon               |           331 | 11/2/10/8/0    | 35/13/23/8/5     | [Tagus estuary](regional-geography-audit.md#shard-11)             |
 | Porto                |           331 | 19/10/10/0/2   | 49/20/38/0/4     | [Douro and Leça](regional-geography-audit.md#shard-11)            |
 | Rome                 |           217 | 26/13/0/0/0    | 63/18/0/0/0      | [Tiber and Aniene](regional-geography-audit.md#shard-12)          |
 | Milan                |          1027 | 92/107/28/1/15 | 92/107/28/1/15   | [Lambro and Po](regional-geography-audit.md#shard-12)             |
@@ -292,5 +292,5 @@ This pass changes stroke geometry only. Earlier reports of missing channels, com
 | Suva                 |           271 | 1/19/2/2/0     | 2/28/2/2/0       | [Rewa](regional-geography-audit.md#shard-29)                      |
 | PortMoresby          |           217 | 8/17/0/0/1     | 15/61/0/0/1      | [Laloki reservoir](regional-geography-audit.md#shard-29)          |
 | Noumea               |           217 | 2/0/0/0/0      | 2/0/0/0/0        | [Dumbéa](regional-geography-audit.md#shard-29)                    |
-| Papeete              |          1027 | 2/0/0/0/0      | 3/0/0/0/0        | [Papenoo](regional-geography-audit.md#shard-29)                   |
+| Papeete              |          1027 | 1/0/0/0/0      | 3/0/0/0/0        | [Papenoo](regional-geography-audit.md#shard-29)                   |
 | Honiara              |           169 | 4/0/0/0/0      | 4/0/0/0/0        | [Lungga](regional-geography-audit.md#shard-29)                    |

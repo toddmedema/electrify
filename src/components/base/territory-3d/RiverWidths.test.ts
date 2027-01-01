@@ -7,7 +7,11 @@ import {
   regionalHexes,
 } from "../../../data/RegionalGeography";
 import { regionalProjection } from "../../../data/RegionalProjection";
-import { HEX_NEIGHBORS } from "../../../helpers/HexNeighbors";
+import { createDataCenterScenario } from "../../../helpers/DataCenterScenario";
+import { getSimLocation } from "../../../testing/SimData";
+import { createGame } from "../../../testing/Simulator";
+import { regionalMapViews } from "../../../helpers/RegionalMap";
+import { HEX_NEIGHBORS, waterPorts } from "../../../helpers/HexNeighbors";
 import { portWidths, readRiverSurvey, riverClass } from "./RiverWidths";
 import { portHalfWidth } from "./WaterSurface";
 import { getTerrainModel } from "./TerrainModels";
@@ -29,8 +33,10 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
   const record = fs.readFileSync("docs/river-width-audit.md", "utf8");
   const rows = new Map(
     Array.from(
-      record.matchAll(/^\|\s*(\w+)\s*\|\s*\d+\s*\|[^|]+\|\s*([\d/]+)\s*\|/gm),
-      (m) => [m[1], m[2]],
+      record.matchAll(
+        /^\|\s*(\w+)\s*\|\s*(\d+)\s*\|\s*([\d/]+)\s*\|\s*([\d/]+)\s*\|/gm,
+      ),
+      (m) => [m[1], m.slice(2)],
     ),
   );
   const ids = Object.keys(
@@ -41,46 +47,54 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
   for (const id of ids) {
     const geo = geography(id);
     const projection = regionalProjection(geo.center);
-    const tiles = new Map(
-      cells.map((c) => [
-        c.q + "," + c.r,
-        { ...c, terrain: geo.terrainAt(c), waterMask: geo.waterMaskAt!(c) },
-      ]),
-    );
-    const counts = [0, 0, 0, 0, 0];
-    for (const tile of tiles.values()) {
-      if (tile.terrain !== "river") continue;
-      const { q, r, waterMask } = tile;
-      const ports = HEX_NEIGHBORS.flatMap((_, edge) =>
-        (waterMask ?? 0) & (1 << edge) ? [edge] : [],
+    const scenario = createDataCenterScenario(getSimLocation(id)!, 2025, 5e6);
+    const opening = regionalMapViews(
+      createGame({ scenarioId: scenario.id, scenario, seed: 931 }),
+    ).map(({ tile }) => tile);
+    const expanded = cells.map((c) => ({
+      ...c,
+      terrain: geo.terrainAt(c),
+      waterMask: geo.waterMaskAt!(c),
+    }));
+    const profiles = [opening, expanded].map((board) => {
+      const tiles = new Map(
+        board.map((tile) => [tile.q + "," + tile.r, tile] as const),
       );
-      const widths = portWidths(tile, ports, tiles, survey, projection);
-      getTerrainModel("river", { ports, riverWidths: widths });
-      for (const edge of ports) {
-        const [dq, dr] = HEX_NEIGHBORS[edge];
-        const other = tiles.get(q + dq + "," + (r + dr));
-        if (!other || (edge >= 3 && other.terrain === "river")) continue;
-        const reverse = (edge + 3) % 6;
-        const opposite = portWidths(
-          other,
-          [reverse],
-          tiles,
-          survey,
-          projection,
-        );
-        if (portHalfWidth(widths, edge) !== portHalfWidth(opposite, reverse))
-          throw new Error(
-            id + " mismatched face at " + q + "," + r + "," + edge,
+      const terrain = new Map(
+        board.map(({ q, r, terrain }) => [q + "," + r, terrain] as const),
+      );
+      const counts = [0, 0, 0, 0, 0];
+      for (const tile of tiles.values()) {
+        if (tile.terrain !== "river") continue;
+        const { q, r } = tile;
+        const ports = waterPorts(tile, terrain);
+        const widths = portWidths(tile, ports, tiles, survey, projection);
+        getTerrainModel("river", { ports, riverWidths: widths });
+        for (const edge of ports) {
+          const [dq, dr] = HEX_NEIGHBORS[edge];
+          const other = tiles.get(q + dq + "," + (r + dr));
+          if (!other || (edge >= 3 && other.terrain === "river")) continue;
+          const reverse = (edge + 3) % 6;
+          const opposite = portWidths(
+            other,
+            [reverse],
+            tiles,
+            survey,
+            projection,
           );
-        counts[other.terrain === "lake" ? 4 : (widths >> (edge * 2)) & 3]++;
+          if (portHalfWidth(widths, edge) !== portHalfWidth(opposite, reverse))
+            throw new Error(
+              id + " mismatched face at " + q + "," + r + "," + edge,
+            );
+          counts[other.terrain === "lake" ? 4 : (widths >> (edge * 2)) & 3]++;
+        }
       }
-    }
-    expect({
+      return [counts[1], counts[2], counts[3], counts[0], counts[4]].join("/");
+    });
+    expect({ id, profiles: [String(opening.length), ...profiles] }).toEqual({
       id,
-      profile: [counts[1], counts[2], counts[3], counts[0], counts[4]].join(
-        "/",
-      ),
-    }).toEqual({ id, profile: rows.get(id) });
+      profiles: rows.get(id),
+    });
   }
 });
 
