@@ -719,14 +719,14 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
             source === "Storage"
               ? "Storage discharging"
               : source === "Interties"
-                ? "Agreement imports"
+                ? "Trade imports"
                 : source,
           ),
           ...fuels,
           "Total supply",
           "Demand",
           "Storage charging",
-          "Agreement exports",
+          "Trade exports",
           "Total load",
         ]}
         buildOptions={buildOptions}
