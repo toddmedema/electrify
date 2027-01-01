@@ -104,6 +104,7 @@ def reach_ends():
     ends = STRtree(points)
     nearest = {}
     junctions = set()
+    forks = set()
     for i, point in enumerate(points):
         x, y = point.coords[0]
         east = 111.195 * math.cos(math.radians(y))
@@ -119,13 +120,15 @@ def reach_ends():
             distance, j = min(nearby)
             if distance <= .15:
                 junctions.add(i)
+                if len({k//2 for d, k in nearby if d <= .15}) >= 2:
+                    forks.add(i)
                 continue
             a, b = points[j].coords[0]
             on_seam = min(abs(round(x)-a)*east, abs(round(y)-b)*111.195,
                           abs(round(x)-x)*east, abs(round(y)-y)*111.195) < .05
             if on_seam and .5 <= widths[i//2] / max(1, widths[j//2]) <= 2:
                 nearest[i] = j
-    return {i: j for i, j in nearest.items() if nearest.get(j) == i}, junctions
+    return {i: j for i, j in nearest.items() if nearest.get(j) == i}, junctions, forks
 
 
 def gaps(lat, lon, codes, masks):
@@ -183,11 +186,45 @@ def gaps(lat, lon, codes, masks):
                             for prior in path[max(0, i-3):i])):
                 return arm, target
 
+    def adjacent(index, path):
+        # Short reaches between confluences can occupy just two cells.
+        # Require the traced crossing itself. At a branch, also confirm
+        # both continuations, allowing one short corner detour per side.
+        # Budget two skipped corner visits between both sides. An
+        # out-and-back through the same corner counts as two.
+        def detour(cell, outside, end):
+            if not outside:
+                return 0 if end in junctions else 3
+            for offset, neighbor in enumerate(outside):
+                if masks[cell] & face(cell, neighbor):
+                    return min(2, offset)
+            return 3
+
+        for i, (a, b) in enumerate(zip(path, path[1:])):
+            ma, mb = masks.get(a, 0), masks.get(b, 0)
+            degrees = sorted((ma.bit_count(), mb.bit_count()))
+            edge = face(a, b)
+            if (not edge or ma & edge or mb & face(b, a)
+                    or degrees not in ([1, 1], [1, 2])):
+                continue
+            before = path[max(0, i-4):i][::-1]
+            after = path[i+2:i+6]
+            if b in before or a in after:
+                continue
+            skipped = detour(a, before, 2*index) + detour(b, after, 2*index+1)
+            if degrees[1] == 1 or skipped <= 2:
+                yield tuple(sorted((a, b)))
+
     result = set()
+    crossings = set()
+    junction_cells = set()
     window = box(lon-20/east, lat-1.8, lon+20/east, lat+1.8)
     for index in sorted(tree.query(window)):
         path = trace(index)
+        crossings.update(adjacent(index, path))
         for side in range(2):
+            if 2*index+side in forks:
+                junction_cells.add(path[0])
             path.reverse()
             join = confluence(index, side, path)
             if join and join[::-1] not in result:
@@ -234,7 +271,30 @@ def gaps(lat, lon, codes, masks):
                         if bridge[::-1] not in result:
                             result.add(bridge)
                     break
-    return sorted(result)
+
+    def redundant(route):
+        # A proposed edge across an existing bend cannot compete for
+        # an endpoint. The renderer already omits triangle shortcuts.
+        if len(route) != 2:
+            return False
+        a, b = route
+        return any(masks[a] & (1 << e) and masks[b] & face(b, (a[0]+q, a[1]+r))
+                   for e, (q, r) in enumerate(steps))
+
+    # A single tip cannot receive two competing routes unless three
+    # surveyed arms actually meet inside that cell.
+    routes = sorted(result)
+    candidates = {p for p in crossings if p not in result and p[::-1] not in result}
+    incident = defaultdict(int)
+    for route in routes + list(candidates):
+        if redundant(route):
+            continue
+        incident[route[0]] += 1
+        incident[route[-1]] += 1
+    for pair in sorted(candidates):
+        if not redundant(pair) and all(incident[t] == 1 or t in junction_cells for t in pair):
+            routes.append(pair)
+    return routes
 
 
 def routes(lat, lon, grid, *_):
@@ -271,7 +331,7 @@ def routes(lat, lon, grid, *_):
     return result, gaps(lat, lon, codes, masks)
 
 
-seams, junctions = reach_ends()
+seams, junctions, forks = reach_ends()
 supplement = json.loads((ROOT / "scripts/physical-water-supplement.geojson").read_text())
 lines.extend(LineString(f["geometry"]["coordinates"]) for f in supplement["features"]
              if f["geometry"]["type"] == "LineString")
