@@ -357,7 +357,15 @@ The [286-location review](river-width-audit.md) covers the current weather catal
 
 The generator intersects original reaches with the 10 km atlas hexagons before rounding. It stores pairs of entry and exit faces for apparent sources, neighboring river tiles and four-way crossings. A mouth can continue to another mapped river cell when the same surveyed path goes through the source. A conflicting receiving path rules out a join. Two disjoint adjacent pairs can pass through a cell separately. Pittsburgh illustrates both cases. The Ohio and Allegheny had gaps and the Monongahela passed through one cell twice. Off-grid shared maps do not inherit a solo city's crossings.
 
-On all regional boards, a source tapers once instead of sprouting arbitrary tributaries. Three connected neighboring river tiles can create a tiny triangular loop. The renderer omits a shortcut, preferring one between junctions, while keeping a continuous route through all three tiles. This trades some island detail for readability. Hydro mouths are protected and lakes and coastlines retain their original boundaries. No connections span dry parcels. A single current animation cannot represent separate bends, so those tiles use only the water surface animation.
+On all regional boards, a source tapers once instead of sprouting arbitrary tributaries. Three connected neighboring river tiles can create a tiny triangular loop. The renderer omits a shortcut, preferring one between junctions, while keeping a continuous route through all three tiles. This trades some island detail for readability. Hydro mouths are protected and lakes and coastlines retain their original boundaries. A single current animation cannot represent separate bends, so those tiles use only the water surface animation.
+
+### Repairing gaps
+
+Routing uses all eligible GRWL widths, including the reaches below 50 m, and the checked-in [supplement](../scripts/physical-water-supplement.geojson). Only the GRWL measurements determine width. Short surveyed reaches can have no complete pair of face crossings. The generator traces points in order, retaining the incoming and outgoing neighbors around a tight bend. It checks GRWL endpoint meetings within 150 m and allows a coarser supplemental endpoint within 200 m of a trunk. At a degree seam, comparably sized reaches may be paired when both ends are each other's nearest open endpoint within 2.5 km and one lies within 50 m of the seam. These tolerances support cartographic generalization and can miss a real junction.
+
+The renderer applies each additional route as a whole, on the matching 10 km projection. It requires a terminal arm and avoids closing a route already linked through the river network. It can add a second face to a one-ended hydro site while preserving its original outlet and bank reservations. An ordered source trace can span up to two ordinary forest or plains plots. The scene fits structures to the riverbanks. The underlying plots retain their terrain, resource rules and ownership. Cities, landmarks, special sites and relief block intermediate crossings. Physical flow, dam placement and saved water masks still use the original board.
+
+### Stroke sizes
 
 | Reach median in metres | Stroke across the tile |
 | ---------------------- | ---------------------: |
