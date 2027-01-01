@@ -266,7 +266,7 @@ Some apparent breaks have no safe surveyed connection under these rules. A hydro
 | Shenzhen             |           331 | 6/17/21/27/0   | 6/68/43/86/4     | 7/1/0/15/17     | 15/1/1/29/66    | [Urban reaches](regional-geography-audit.md#shard-24)             |
 | Chengdu              |           331 | 0/85/26/5/0    | 6/199/94/12/3    | 8/1/0/13/37     | 15/2/2/42/98    | [Min diversion](regional-geography-audit.md#shard-24)             |
 | Chongqing            |           217 | 0/32/14/14/13  | 4/148/76/40/20   | 6/2/0/11/23     | 18/9/0/39/97    | [Yangtze and Jialing](regional-geography-audit.md#shard-24)       |
-| Wuhan                |           331 | 1/50/41/20/13  | 7/115/77/40/28   | 4/1/0/13/34     | 8/5/0/38/74     | [Yangtze and lakes](regional-geography-audit.md#shard-25)         |
+| Wuhan                |           331 | 2/50/41/20/13  | 8/115/77/40/28   | 4/0/0/13/31     | 8/4/0/38/71     | [Yangtze and lakes](regional-geography-audit.md#shard-25)         |
 | Xian                 |           271 | 3/30/15/0/0    | 20/56/34/0/18    | 2/0/0/4/12      | 5/0/0/11/31     | [Wei](regional-geography-audit.md#shard-25)                       |
 | Harbin               |           217 | 6/8/17/13/0    | 10/41/39/55/0    | 2/0/0/1/15      | 6/0/0/8/47      | [Songhua](regional-geography-audit.md#shard-25)                   |
 | Urumqi               |           217 | 13/0/0/0/0     | 16/5/7/0/1       | 0/0/0/1/6       | 1/0/0/6/12      | [Valley stream](regional-geography-audit.md#shard-25)             |

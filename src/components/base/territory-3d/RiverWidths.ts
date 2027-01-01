@@ -487,21 +487,29 @@ export function riverChannels(
       add(other, 1 << ((e + 3) % 6));
     }
   }
-  // Evaluate both ends against the simultaneous proposals. A path
-  // continuing solely into absent faces belongs to a different reach.
-  for (const [id, bits] of extra) {
-    const t = channels.get(id)!;
-    const mask = t.waterMask! | bits;
-    for (const e of HEX_NEIGHBORS.keys()) {
-      if (!(bits & (1 << e))) continue;
-      const through = paths[key(t)]?.filter((pair) => pair & (1 << e));
-      if (through?.length && !through.some((pair) => (mask & pair) === pair)) {
-        const other = neighbor(channels, t, e)!;
-        extra.set(id, extra.get(id)! & ~(1 << e));
-        extra.set(key(other), extra.get(key(other))! & ~(1 << ((e + 3) % 6)));
+  // Withdrawing one crossing may strand another on either tile. Each
+  // change removes a live pair of faces, so this converges without a cap.
+  let removed;
+  do {
+    removed = false;
+    for (const [id, bits] of extra) {
+      if (!bits || !paths[id]) continue;
+      const t = channels.get(id)!;
+      for (const e of HEX_NEIGHBORS.keys()) {
+        const bit = 1 << e;
+        const live = extra.get(id)!;
+        if (!(live & bit)) continue;
+        const mask = t.waterMask! | live;
+        const through = paths[id].filter((pair) => pair & bit);
+        if (through.length && !through.some((pair) => (mask & pair) === pair)) {
+          const other = key(neighbor(channels, t, e)!);
+          extra.set(id, live & ~bit);
+          extra.set(other, extra.get(other)! & ~(1 << ((e + 3) % 6)));
+          removed = true;
+        }
       }
     }
-  }
+  } while (removed);
   for (const [id, t] of channels) {
     if (!editable(t)) continue;
     const mask = t.waterMask | (extra.get(id) ?? 0);
