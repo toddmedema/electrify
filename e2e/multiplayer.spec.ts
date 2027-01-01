@@ -2775,7 +2775,6 @@ for (const [scenarioId, width] of [
     await observeUntil(
       expect(dialogs[0]).toBeVisible({ timeout: 120000 }),
       observeRunningClocks(campaign.players),
-      () => dialogs[0].isVisible(),
     );
     await expect(dialogs[1]).toBeVisible();
     await expect.poll(async () => (await captureState(guest)).month).toBe(due);

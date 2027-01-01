@@ -1,21 +1,31 @@
-import { expect } from "@playwright/test";
-
+/** Keep consenting to fresh baselines while the host assertion owns the deadline. */
 export async function observeUntil(
   visible: Promise<void>,
   observe: () => Promise<unknown>,
-  isVisible: () => Promise<boolean>,
 ) {
-  await Promise.all([
-    visible,
-    expect
-      .poll(
-        async () => {
-          if (await isVisible()) return true;
-          await observe();
-          return false;
-        },
-        { timeout: 120000 },
-      )
-      .toBe(true),
-  ]);
+  let stopped = false;
+  let wake: (() => void) | undefined;
+  const delay = () =>
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 250);
+      wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+  const watching = (async () => {
+    while (!stopped) {
+      await observe();
+      if (stopped) return;
+      await delay();
+    }
+  })();
+  try {
+    await Promise.race([visible, watching]);
+  } finally {
+    stopped = true;
+    wake?.();
+    // Don't leave clicks running or lose a late clock assertion.
+    await watching;
+  }
 }
