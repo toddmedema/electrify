@@ -107,3 +107,22 @@ it("keeps summary units, tiny rates and close comparisons readable", () => {
   expect(formatRankedScore(1198)).toBe("1,198");
   expect(formatRankedScore(1199)).toBe("1,199");
 });
+
+it.each([
+  [172e6, 173e6, "172/173MW"],
+  [-148e6, 152e6, "148/152MW"],
+  [197e6, 200e6, "197/200MW"],
+  [173e6, 173e6, "170/170MW"],
+  [42e6, 173e6, "42/170MW"],
+  [199.9e6, 200e6, "<100% of 200MW"],
+  [200.1e6, 200e6, ">100% of 200MW"],
+  [999e6, 1e9, "999MW/1GW"],
+  [1.23e9, 1.24e9, "<100% of 1.2GW"],
+  [0, 173e6, "0/170MW"],
+] as const)(
+  "distinguishes rounded power and energy comparisons (%s of %s)",
+  (value, peak, text) => {
+    expect(formatWattsOfPeak(value, peak)).toBe(text);
+    expect(formatWattHoursOfPeak(value, peak)).toBe(text.replace(/W/g, "Wh"));
+  },
+);

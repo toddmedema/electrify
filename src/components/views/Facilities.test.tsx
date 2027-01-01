@@ -424,6 +424,23 @@ describe("the fleet list", () => {
     },
   );
 
+  it("storage meter preserves the remaining room below its limit", () => {
+    const state = createGame({ scenarioId: 100, seed: 61 });
+    const battery = state.facilities[0];
+    Object.assign(battery, {
+      name: "Battery",
+      peakWh: 200e6,
+      currentWh: 197e6,
+      currentW: 0,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    const meter = screen.getByRole("meter", { name: "Stored energy" });
+    expect(meter).toHaveAttribute("aria-valuenow", "99");
+    expect(meter).toHaveAttribute("aria-valuetext", "197/200MWh");
+    expect(rows()[0]).toHaveTextContent("197/200MWh stored");
+  });
+
   it("opens a facility's record and closes it when its row is clicked again", async () => {
     const { onSelect } = renderFacilities(game, null);
     expect(
@@ -509,6 +526,7 @@ describe("the fleet list", () => {
   });
 
   it.each([
+    [200e6, 0.98, "196/200 196MW", "200", 196e6],
     [300e6, 0, "0/300 0MW", "300"],
     [300e6, 0.98, "0/300 290MW", "300"],
     [300e6, 1, "0/300MW", "300"],
@@ -516,12 +534,12 @@ describe("the fleet list", () => {
     [1.234e9, 0.98, "0/1.23 1.21GW", "1.23"],
   ] as const)(
     "shows a %sW facility with a %s output cap without changing nameplate MW",
-    (peakW, limit, expected, rated) => {
+    (peakW, limit, expected, rated, currentW = 0) => {
       const state = createGame({ scenarioId: 104 });
       const facility = state.facilities[0];
       facility.peakW = peakW;
       facility.minuteOperational = state.date.minute;
-      facility.currentW = 0;
+      facility.currentW = currentW;
       state.worldEvents.active = [
         {
           key: "limit",

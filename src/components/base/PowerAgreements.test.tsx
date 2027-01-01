@@ -696,6 +696,10 @@ it("drops the Fleet agreements list once every regional agreement has ended", ()
   const game = regionalFixture(60);
   const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
   game.transmission!.acceptedAgreements = [quote.receipt];
+  const receipt = quote.receipt;
+  currentTick(game)!.agreementImportedW = {
+    [`${receipt.blockId}:${receipt.cycle}`]: 68.8e6,
+  };
   const view = (minute: number) => (
     <FleetAgreements
       game={{
@@ -707,10 +711,13 @@ it("drops the Fleet agreements list once every regional agreement has ended", ()
       onDragEnd={jest.fn()}
     />
   );
-  const { container, rerender } = render(view(game.date.minute));
+  const { container, rerender } = render(view(receipt.startMinute));
   expect(
     screen.getByRole("region", { name: "Fleet agreements" }),
   ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: /Reorder .*Importing · <100% of 69MW/ }),
+  ).toHaveTextContent("Importing · <100% of 69MW");
   rerender(view(quote.receipt.endMinute));
   expect(container).toBeEmptyDOMElement();
 });

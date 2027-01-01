@@ -169,12 +169,12 @@ it("uses the axis formatter only for ticks and preserves inspection precision", 
       timeline={[{ month: 1, year: 2020, value: 123456, projected: false }]}
       formatProjected={String}
       format={formatCustomerCount}
-      formatAxis={formatCustomerCount}
+      formatAxis={(value) => `tick ${formatCustomerCount(value)}`}
     />,
   );
   const chart = (UPlotChart as jest.Mock).mock.calls[0][0];
   const options = chart.buildOptions({ getState: () => chart.state, scale: 1 });
-  expect(options.axes[1].values(null, [123456])).toEqual(["120k"]);
+  expect(options.axes[1].values(null, [123456])).toEqual(["tick 120k"]);
   expect(chart.tooltip(0, chart.state)).toBe("Jan 2020\n120k");
   expect(chart.formatSummaryValue(123456)).toBe("120k");
 });
