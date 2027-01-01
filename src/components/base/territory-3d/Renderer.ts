@@ -276,15 +276,14 @@ ${high ? "    tint *= mix(0.77, 1.0, smoothstep(0.31, 0.60, aColor.g));\n" : ""}
     vStyle.z = 0.0;
   }
   vMaterial = aMaterial;
-  // Recover more of the silhouette under moonlight. Read the part material
-  // before High substitutes individual finishes on roofs and walls.
-  if (aMaterial.z == ${FACILITY_SURFACE_MATERIAL}.0 && aMaterial.y > 1.0)
-    vMaterial.y = mix(aMaterial.y, 1.5, uNight);
 ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir) vMaterial.xy = vec2(0.0, 1.0);
   if (aMaterial.z == ${RIVER_WATER_MATERIAL}.0) {
     ${high ? "vMaterial.w = riverProfile;" : ""}
     vMaterial.xy = vec2(0.0, 1.0);
   }
+  // After unpacking water bearings, y is the brightness multiplier.
+  // Recover more of plant and landmark silhouettes under moonlight.
+  if (vMaterial.y > 1.0) vMaterial.y = mix(vMaterial.y, 1.5, uNight);
   if (aMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0) vMaterial.x = 0.0;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);
@@ -1778,17 +1777,22 @@ export class MapRenderer {
     const facility =
       part.material === "facility-surface" ||
       part.material === "facility-window";
-    // Fog still caps saturation outside the clear owned foreground.
-    const saturation = facility
-      ? instance.active
-        ? instance.fog === 0
-          ? 1.3
-          : 1
-        : 0.78
-      : 1;
-    pose[19] = FOG_SATURATION[instance.fog] * saturation;
     const cityWindow = part.material === "city-window";
     const cityAvenue = part.material === "city-avenue";
+    // The Golden Gate span uses avenue lighting. Leave its headlands and
+    // the service-dependent lamps on all landmarks at normal brightness.
+    const landmark =
+      instance.id.startsWith("landmark:") && !part.terrainRelief && !cityWindow;
+    const highlight = landmark || (facility && instance.active);
+    // Fog still caps saturation outside the clear owned foreground.
+    const saturation = highlight
+      ? instance.fog === 0
+        ? 1.3
+        : 1
+      : facility
+        ? 0.78
+        : 1;
+    pose[19] = FOG_SATURATION[instance.fog] * saturation;
     pose[20] = (
       cityWindow || cityAvenue
         ? instance.onPlayerGrid
@@ -1807,7 +1811,7 @@ export class MapRenderer {
       part.spillwayBearing !== undefined &&
       instance.spillwayActive
         ? part.spillwayBearing - TAILWATER_BEARING_OFFSET
-        : (part.reservoirBearing ?? (facility && instance.active ? 1.14 : 1));
+        : (part.reservoirBearing ?? (highlight ? 1.14 : 1));
     pose[22] =
       part.material === "water"
         ? 1
