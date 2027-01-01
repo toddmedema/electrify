@@ -133,6 +133,30 @@ describe("as the current reading beside the exchange chart", () => {
     },
   );
 
+  it.each([
+    [199.9998, 199.9999, 200, "Below limit", "<200MW"],
+    [199.9999, 199.9999, 200, "<200MW", "<200MW"],
+    [199.99995, 199.9999, 200, "Above limit", "<200MW"],
+    [999.9, 1000, 1000, "<1GW", "1GW"],
+    [999, 1000, 1000, "999MW", "1GW"],
+    [0.7, 0.52, 1300, "700kW", "520kW"],
+  ] as const)(
+    "compares %s MW with the actual %s MW limit on a %s MW line",
+    (flow, available, rated, output, capacity) => {
+      render(
+        <PowerExchangeSummary
+          game={withLines([rated])}
+          now={reading(flow, available, 40)}
+        />,
+      );
+      expect(
+        screen
+          .getAllByRole("definition")
+          .slice(0, 2)
+          .map((node) => node.textContent),
+      ).toEqual([output, capacity]);
+    },
+  );
   it("names the direction and size of the flow with the capacity and price it ran at", () => {
     render(
       <PowerExchangeSummary

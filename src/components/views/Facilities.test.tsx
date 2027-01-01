@@ -563,6 +563,13 @@ describe("the fleet list", () => {
   });
 
   it.each([
+    [1300e6, 0.0004, "700kW/1.3GW 520kW", "1.3GW", 700e3],
+    [1300e6, 0.0004, "520kW/1.3GW 520kW", "1.3GW", 520e3],
+    [1300e6, 0.0004, "400kW/1.3GW 520kW", "1.3GW", 400e3],
+    [995e6, 0.0006, "700kW/995 0.597MW", "995", 700e3],
+    [995e6, 0.0006, "597kW/995 0.597MW", "995", 597e3],
+    [995e6, 0.0006, "500kW/995 0.597MW", "995", 500e3],
+    [200e6, 0.98, ">196/200 196MW", "200", 196.1e6],
     [995e6, 0.0004, "398kW/995 0.398MW", "995", 398e3],
     [994e6, 0.0004, "400kW/990 0.4MW", "990", 397600],
     [200.6e6, 0.98, "196.7/200.6 196.588MW", "200.6", 196.7e6],
@@ -594,6 +601,7 @@ describe("the fleet list", () => {
       ];
       renderFacilities(state, null);
       expect(rows()[0]).toHaveTextContent(expected);
+      expect(rows()[0]).not.toHaveTextContent("0.001GW");
       expect(
         within(rows()[0]).queryByText(rated, { selector: "s" }) !== null,
       ).toBe(limit < 1);
