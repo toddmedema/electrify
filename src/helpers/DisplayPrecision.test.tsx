@@ -1,7 +1,6 @@
 import {
   formatCount,
   formatNumber,
-  formatScore,
   formatWatts,
   formatForecastNumber,
   formatForecastMoney,
@@ -13,6 +12,15 @@ import {
   formatMoneyConcise,
   formatMoneyStable,
 } from "./Format";
+import {
+  formatScore,
+  formatWattsOfPeak,
+  formatWattHoursOfPeak,
+  formatSummaryRate,
+  formatSummaryRetailRate,
+  formatSummaryPercent,
+  formatRankedScore,
+} from "./SummaryFormat";
 import { formatLargeMassValue } from "./Units";
 import { objectiveValueText } from "./ObjectivePresentation";
 import type { CompiledRuleObjective } from "../data/ScenarioRules";
@@ -85,4 +93,17 @@ it("rounds once when the existing display precision is coarser than the signific
   expect(formatForecastPercent(0.99499)).toBe("99%");
   expect(formatRateCompact(1.0049999)).toBe("100¢");
   expect(formatForecastMoney(0.0523)).toBe("$0.05");
+});
+
+it("keeps summary units, tiny rates and close comparisons readable", () => {
+  expect(formatWattsOfPeak(994e6, 995e6)).toBe("990MW/1GW");
+  expect(formatWattHoursOfPeak(995e6, 1234e6)).toBe("1/1.2GWh");
+  expect(formatSummaryRate(-0.001234)).toBe("-$0.0012");
+  expect(formatSummaryRate(-0)).toBe("$0");
+  expect(formatSummaryRetailRate(0.0001234)).toBe("0.012¢");
+  expect(formatSummaryPercent(0.996)).toBe("<100%");
+  expect(formatSummaryPercent(1)).toBe("100%");
+  expect(formatScore(1198)).toBe("1.2k");
+  expect(formatRankedScore(1198)).toBe("1,198");
+  expect(formatRankedScore(1199)).toBe("1,199");
 });

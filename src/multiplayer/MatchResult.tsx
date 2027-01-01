@@ -3,7 +3,7 @@ import type { TeamScoreStatus } from "./useTeamScore";
 import { Button, Box, DialogTitle, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import ConceptIcon from "../components/base/ConceptIcon";
-import { formatSummaryPercent, formatScore } from "../helpers/Format";
+import { formatPercent, formatScore } from "../helpers/Format";
 import { formatLargeMassSignificant } from "../helpers/Units";
 import { currencyForLocation } from "../helpers/Currency";
 import { useMoney } from "../components/base/CurrencyContext";
@@ -133,7 +133,7 @@ function CompanyCard({
   children: ReactNode;
 }) {
   const units = useUnits();
-  const { currency, formatSummaryMoney } = useMoney(
+  const { currency, formatMoneyConcise } = useMoney(
     company.location && scenario
       ? currencyForLocation(company.location, scenario.startingYear)
       : undefined,
@@ -175,7 +175,7 @@ function CompanyCard({
         </div>
         <div>
           <dt>Served</dt>
-          <dd>{formatSummaryPercent(company.reliability)}</dd>
+          <dd>{formatPercent(company.reliability, 1)}</dd>
         </div>
         <div>
           <dt>Emissions</dt>
@@ -183,7 +183,7 @@ function CompanyCard({
         </div>
         <div>
           <dt>Cash</dt>
-          <dd>{formatSummaryMoney(company.cash)}</dd>
+          <dd>{formatMoneyConcise(company.cash)}</dd>
         </div>
       </dl>
       {!!company.objectiveResults?.length && (

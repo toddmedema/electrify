@@ -18,7 +18,7 @@ import { ShareNetworkIcon } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import ConceptIcon from "./ConceptIcon";
 import { VictoryType } from "../../Types";
 import { canShare, shareText, type ShareResultType } from "../../helpers/Share";
-import { formatRankedScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { ResultScore, resultTitle, RunDebrief } from "./RunResult";
 import { isDesktopApp } from "../../Desktop";
 import SignInButtons from "./SignInButtons";

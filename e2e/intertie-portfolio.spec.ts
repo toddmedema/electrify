@@ -2,7 +2,8 @@ import { startIntertieBuildFixture } from "./intertie-build-fixture";
 import { expectContinuousDialogSurface } from "./dialog-surface";
 import path from "path";
 import { getCostTableDeflator } from "../src/data/Economy";
-import { formatPurchasePrice, formatSummaryMoney } from "../src/helpers/Format";
+import { formatPurchasePrice } from "../src/helpers/Format";
+import { formatSummaryMoney } from "../src/helpers/SummaryFormat";
 import { expect, test } from "./fixtures";
 import { openAvailableInterties, openFleet } from "./layout";
 

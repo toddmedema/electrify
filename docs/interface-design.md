@@ -41,7 +41,8 @@ Guidance for UI work in Electrify, referenced from [AGENTS.md](../AGENTS.md#inte
 Use at most two significant digits for measured summaries and estimates. For example,
 173 MW reads as 170MW and $52.70 per MWh reads as $53/MWh. Use the same precision
 for cards, historical and forecast series, hover text, chart inspection and accessible
-names. Use the summary or forecast helpers in `src/helpers/Format.tsx`. Round only
+names. Use `src/helpers/SummaryFormat.ts` for UI summaries and the forecast helpers in
+`src/helpers/Format.tsx` for estimates. Round only
 when rendering, after converting units and currency.
 
 Keep the top bar and its status readouts at their existing precision. Preserve exact

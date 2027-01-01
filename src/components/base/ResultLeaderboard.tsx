@@ -2,7 +2,7 @@ import * as React from "react";
 import { Box, Typography } from "@mui/material";
 import { DIFFICULTY_LABELS } from "../../Constants";
 import { DifficultyType, ScoreType } from "../../Types";
-import { formatRankedScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { loadLeaderboard, loadLeaderboardRank } from "../../Leaderboard";
 
 type Standing = Pick<ScoreType, "uid" | "displayName" | "score"> & {

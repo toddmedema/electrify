@@ -25,7 +25,10 @@ import {
 } from "../../helpers/Financials";
 import { coalRepowerInProgress } from "../../helpers/CoalRepower";
 import { isUpgradingAt, upgradeInProgress } from "../../helpers/Hazards";
-import { formatFacilitySize, formatSummaryPercent } from "../../helpers/Format";
+import {
+  formatFacilitySize,
+  formatSummaryPercent,
+} from "../../helpers/SummaryFormat";
 import { estimatedFacilityOnlineDate } from "../../helpers/FacilityConstructionReview";
 import { facilityActionIcon } from "../views/FacilityContextMenu";
 import { facilityOperatingStatus } from "./FacilityMapStatus";

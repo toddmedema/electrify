@@ -17,7 +17,7 @@ import {
 } from "../../Constants";
 import { DifficultyType, ScoreType } from "../../Types";
 import { BOARD_ROWS, loadLeaderboard } from "../../Leaderboard";
-import { formatRankedScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { isDesktopApp } from "../../Desktop";
 
 interface Props {

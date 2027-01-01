@@ -14,7 +14,8 @@ import {
   lowCashRateQuote,
 } from "../../helpers/LowCashRate";
 import { currencyForLocation } from "../../helpers/Currency";
-import { formatDecimalNumber, formatSummaryNumber } from "../../helpers/Format";
+import { formatDecimalNumber } from "../../helpers/Format";
+import { formatSummaryNumber } from "../../helpers/SummaryFormat";
 import { pendingScenarioChoice } from "../../helpers/ScenarioChoices";
 import { delta, setSpeed } from "../../reducers/Game";
 import { forecastMonthClosingCashAtCustomerRate } from "../../engine/Forecast";

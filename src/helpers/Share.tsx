@@ -1,4 +1,4 @@
-import { formatScore } from "./Format";
+import { formatScore } from "./SummaryFormat";
 import { SCENARIOS } from "../data/Scenarios";
 
 // Sharing a score, which is the whole point of putting a name and a rank on the board. Kept out

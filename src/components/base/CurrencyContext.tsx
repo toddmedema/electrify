@@ -1,6 +1,6 @@
 import * as React from "react";
 import { CurrencyType, USD_CURRENCY } from "../../helpers/Currency";
-import { currencyFormatters } from "../../helpers/Format";
+import { summaryCurrencyFormatters } from "../../helpers/SummaryFormat";
 
 /** Context updates reach labels beneath Compositor's render guard when locations change. */
 export const CurrencyContext = React.createContext<CurrencyType>(USD_CURRENCY);
@@ -18,5 +18,5 @@ export function useCurrency(preview?: CurrencyType): CurrencyType {
 /** Previews and completed results supply their own currency instead of the active game's. */
 export function useMoney(override?: CurrencyType) {
   const currency = useCurrency(override);
-  return React.useMemo(() => currencyFormatters(currency), [currency]);
+  return React.useMemo(() => summaryCurrencyFormatters(currency), [currency]);
 }

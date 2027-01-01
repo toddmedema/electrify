@@ -1,4 +1,4 @@
-import { formatSummaryPercent, formatRankedScore } from "./Format";
+import { formatSummaryPercent, formatRankedScore } from "./SummaryFormat";
 import { ChallengeInvitation, VictoryType } from "../Types";
 import { validRunIdentity } from "./RunIdentity";
 import { challengeScenario, validInvitation } from "./ChallengeInvitation";

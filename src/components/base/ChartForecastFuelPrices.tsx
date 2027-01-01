@@ -13,7 +13,7 @@ import {
   yAxis,
 } from "./UPlotHelpers";
 import { formatMinuteAsTooltipHeader } from "../../helpers/DateTime";
-import { formatSummaryRate } from "../../helpers/Format";
+import { formatSummaryRate } from "../../helpers/SummaryFormat";
 import { PRICED_FUELS } from "../../Constants";
 import { TickPresentFutureType, PricedFuelNameType } from "../../Types";
 import { fuelColors, fuelDashArrays } from "../../Theme";

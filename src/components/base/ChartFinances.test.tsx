@@ -1,9 +1,7 @@
 import { render } from "@testing-library/react";
 import UPlotChart from "./UPlotChart";
-import {
-  formatCustomerCount,
-  formatForecastNumber,
-} from "../../helpers/Format";
+import { formatForecastNumber } from "../../helpers/Format";
+import { formatCustomerCount } from "../../helpers/SummaryFormat";
 import ChartFinances from "./ChartFinances";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { financeXTicks, financeXValue } from "./ChartFinances";
@@ -171,7 +169,7 @@ it("uses the axis formatter only for ticks and preserves inspection precision", 
       timeline={[{ month: 1, year: 2020, value: 123456, projected: false }]}
       formatProjected={String}
       format={formatCustomerCount}
-      formatAxis={(value) => formatCustomerCount(value, 2)}
+      formatAxis={formatCustomerCount}
     />,
   );
   const chart = (UPlotChart as jest.Mock).mock.calls[0][0];

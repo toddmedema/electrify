@@ -8,7 +8,7 @@ import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { chartPalette, facilityColor } from "../../Theme";
 import { FacilityOperatingType, isStorage } from "../../Types";
 import { facilityIconSrc } from "../../helpers/FacilityIcon";
-import { formatWattHoursOfPeak } from "../../helpers/Format";
+import { formatWattHoursOfPeak } from "../../helpers/SummaryFormat";
 import AppIcon from "./AppIcon";
 import ConceptIcon from "./ConceptIcon";
 

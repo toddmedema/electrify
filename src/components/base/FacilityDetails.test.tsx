@@ -13,12 +13,11 @@ import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../../testing/Simulator";
 import { SCENARIOS } from "../../data/Scenarios";
 import { STANDARD_GAS_DESIGN_MIN_TEMP_C } from "../../data/Hazards";
+import { formatMoneyConcise, formatPercent } from "../../helpers/Format";
 import {
-  formatMoneyConcise,
   formatSummaryRate,
   formatSummaryMoney,
-  formatPercent,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import { getSolarOutputFactor } from "../../helpers/Energy";
 import { getTerrainWindOutputFactor } from "../../helpers/TerrainModifiers";
 import {

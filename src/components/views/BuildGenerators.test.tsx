@@ -30,7 +30,8 @@ import * as GameReducer from "../../reducers/Game";
 import * as Facilities from "../../data/Facilities";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { DEFAULT_CUSTOM_SCENARIO, SCENARIOS } from "../../data/Scenarios";
-import { formatSummaryMoney, formatPurchasePrice } from "../../helpers/Format";
+import { formatPurchasePrice } from "../../helpers/Format";
+import { formatSummaryMoney } from "../../helpers/SummaryFormat";
 import {
   resilienceBuildOptions,
   withResilienceOptions,

@@ -244,7 +244,7 @@ test("player setup facts use the shared compact power readout", () => {
   )!;
   expect(
     setup.rows.find((row) => row.label === "Starting peak demand")!.value,
-  ).toBe("440MW");
+  ).toBe("438MW");
 });
 
 test("independent semantic compilation errors become an invalid report rather than a thrown snapshot error", () => {

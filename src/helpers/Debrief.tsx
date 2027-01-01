@@ -12,11 +12,10 @@ import {
   ConceptNameType,
 } from "../Types";
 import {
-  formatSummaryWatts,
-  formatSummaryWattHours,
-  formatSummaryMoney,
-  formatSummaryNumber,
-  formatSummaryPercent,
+  formatWatts,
+  formatWattHours,
+  formatMoneyConcise,
+  formatNumber,
 } from "./Format";
 import { scenarioRules } from "./ScenarioRules";
 import { interpretScenarioRuleReport } from "./ScenarioRuleRuntime";
@@ -218,17 +217,17 @@ function reportMetricValue(
   if (typeof metric.value === "string") return metric.value;
   switch (metric.unit) {
     case "share":
-      return formatSummaryPercent(metric.value);
+      return `${formatNumber(metric.value * 100)}%`;
     case "Wh":
-      return formatSummaryWattHours(metric.value);
+      return formatWattHours(metric.value);
     case "W":
-      return formatSummaryWatts(metric.value);
+      return formatWatts(metric.value);
     case "dollars":
-      return formatSummaryMoney(metric.value, currency);
+      return formatMoneyConcise(metric.value, currency);
     case "hours":
-      return `${formatSummaryNumber(metric.value)} hours`;
+      return `${formatNumber(metric.value)} hours`;
     default:
-      return formatSummaryNumber(metric.value);
+      return formatNumber(metric.value);
   }
 }
 

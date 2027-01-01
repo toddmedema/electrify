@@ -12,11 +12,11 @@ import {
   summarizeHistory,
 } from "./DateTime";
 import {
-  formatSummaryMoney,
-  formatSummaryWatts,
-  formatSummaryWattHours,
-  formatSummaryNumber,
-  formatSummaryRetailRate,
+  formatMoneyConcise,
+  formatWatts,
+  formatWattHours,
+  formatNumber,
+  formatRateCompact,
 } from "./Format";
 import { customerSalesRevenue } from "./Scoring";
 import { MONTH_NAMES } from "../Constants";
@@ -239,16 +239,13 @@ function observed(
 
 /** Keep a displayed share on the same side of a supplied threshold as the recorded fact. */
 function percent(value: number, threshold?: number): string {
-  const text = formatSummaryNumber(value * 100, {
-    notation: "standard",
-    useGrouping: false,
-  });
+  const text = formatNumber(value * 100);
   const rounded = Number(text) / 100;
   if (
     threshold !== undefined &&
     Math.sign(value - threshold) !== Math.sign(rounded - threshold)
   )
-    return `${value < 1 && rounded === 1 ? "<100" : text}% (${value === threshold ? "at" : value < threshold ? "below" : "above"} threshold)`;
+    return `${text}% (${value === threshold ? "at" : value < threshold ? "below" : "above"} threshold)`;
   if (value > 0 && rounded === 0) return ">0%";
   if (value < 1 && rounded === 1) return "<100%";
   return `${text}%`;
@@ -325,7 +322,7 @@ function billedRate(month: MonthlyHistoryType): number | undefined {
 }
 
 function rateText(rate: number, currency: CurrencyType = USD_CURRENCY): string {
-  return `${formatSummaryRetailRate(rate, currency)}/kWh`;
+  return `${formatRateCompact(rate, currency)}/kWh`;
 }
 
 function dataCenterMetrics(
@@ -652,7 +649,7 @@ export function interpretRuleReport(
     const storageHoursAtPeak = snapshot.storagePeakWh / peakDemandW;
     return observed(
       report,
-      `Storage power covers ${percent(storageCoverage)} of recorded peak demand, with ${formatSummaryNumber(storageHoursAtPeak)} hours of energy at that demand.`,
+      `Storage power covers ${percent(storageCoverage)} of recorded peak demand, with ${formatNumber(storageHoursAtPeak)} hours of energy at that demand.`,
       [
         metric(
           "storageCoverage",
@@ -700,7 +697,7 @@ export function interpretRuleReport(
       report,
       netIncome === 0
         ? "The grid broke even during the recorded window."
-        : `The grid recorded ${formatSummaryMoney(Math.abs(netIncome), context.currency)} in ${netIncome > 0 ? "profit" : "loss"} during the recorded window.`,
+        : `The grid recorded ${formatMoneyConcise(Math.abs(netIncome), context.currency)} in ${netIncome > 0 ? "profit" : "loss"} during the recorded window.`,
       [metric("netIncome", "Net income", "dollars", netIncome)],
       { netIncome },
       netIncome < 0 ? "NOTABLE" : "ROUTINE",
@@ -758,7 +755,7 @@ export function interpretRuleReport(
     );
   return observed(
     report,
-    `Demand not met during the freeze: ${formatSummaryWattHours(facts.unservedWh)}. Largest shortage: ${formatSummaryWatts(maximumDeficitW)}. Billed electricity rate: ${rateText(beforeRate, context.currency)} → ${rateText(afterRate, context.currency)}. Cash stayed above ${(context.currency ?? USD_CURRENCY).symbol}0: ${cashStayedPositive ? "Yes" : "No"}.`,
+    `Demand not met during the freeze: ${formatWattHours(facts.unservedWh)}. Largest shortage: ${formatWatts(maximumDeficitW)}. Billed electricity rate: ${rateText(beforeRate, context.currency)} → ${rateText(afterRate, context.currency)}. Cash stayed above ${(context.currency ?? USD_CURRENCY).symbol}0: ${cashStayedPositive ? "Yes" : "No"}.`,
     freezeMetrics(review, context.currency),
     { ...facts, maximumDeficitW, beforeRate, afterRate, cashStayedPositive },
     facts.reliability < 0.999 || !cashStayedPositive ? "NOTABLE" : "ROUTINE",

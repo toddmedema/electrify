@@ -1,6 +1,7 @@
 import * as Forecast from "../../engine/Forecast";
 import { currencyForLocation } from "../../helpers/Currency";
-import { formatSummaryMoney, formatForecastMoney } from "../../helpers/Format";
+import { formatForecastMoney } from "../../helpers/Format";
+import { formatSummaryMoney } from "../../helpers/SummaryFormat";
 import { configureStore, createNextState } from "@reduxjs/toolkit";
 import {
   act,

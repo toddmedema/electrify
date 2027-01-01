@@ -18,11 +18,13 @@ import {
 import {
   formatCount,
   formatNumber,
-  formatSummaryNumber,
-  formatSummaryPercent,
   formatWatts,
   formatForecastWatts,
 } from "../../helpers/Format";
+import {
+  formatSummaryNumber,
+  formatSummaryPercent,
+} from "../../helpers/SummaryFormat";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
   acquisitionMarketFor,

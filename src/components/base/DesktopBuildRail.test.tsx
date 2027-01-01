@@ -31,7 +31,7 @@ import {
   selectProject,
   type ProjectSelection,
 } from "../../helpers/ProjectBuild";
-import { formatSummaryMoney } from "../../helpers/Format";
+import { formatSummaryMoney } from "../../helpers/SummaryFormat";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { tileFitsFacility } from "../../helpers/TerritoryTiles";
 import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";

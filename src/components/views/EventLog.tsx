@@ -28,7 +28,7 @@ import { getStorageJson, setStorageKeyValue } from "../../LocalStorage";
 import { isPaneLayout } from "../../Globals";
 import { EvidenceTargetType, GameType } from "../../Types";
 import EventCard from "../base/EventCard";
-import { formatSummaryWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/SummaryFormat";
 import { getScenario } from "../../data/Scenarios";
 import StoryEventCard from "./StoryEventCard";
 import { ToolScrollMemory } from "../base/GameToolMemory";

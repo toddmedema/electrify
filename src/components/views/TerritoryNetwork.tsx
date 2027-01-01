@@ -38,11 +38,11 @@ import {
 import TileConnectionBuildStatus from "../base/TileConnectionBuildStatus";
 import { currentTick } from "../../helpers/GameSelectors";
 import { facilityIconSrc } from "../../helpers/FacilityIcon";
+import { formatCount } from "../../helpers/Format";
 import {
-  formatCount,
   formatFacilitySize,
   formatSummaryWatts,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import type {
   DemandByTypeType,
   TerritoryId,

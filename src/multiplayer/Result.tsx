@@ -14,7 +14,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useAppSelector } from "../Store";
-import { formatSummaryPercent } from "../helpers/Format";
+import { formatPercent } from "../helpers/Format";
 import { formatLargeMassValueConcise, largeMassUnit } from "../helpers/Units";
 import FinishedObjective from "../components/base/FinishedObjective";
 import { KeepModCopy } from "../components/views/CoopModPreview";
@@ -66,7 +66,7 @@ export default function CoopResult({
   onReturnToLobby: () => void;
   onLeave: () => void;
 }) {
-  const { currency, formatSummaryMoney } = useMoney();
+  const { currency, formatMoneyConcise } = useMoney();
   const results = useAppSelector(
     (state) => state.game.multiplayer?.results ?? NO_RESULTS,
   );
@@ -149,14 +149,14 @@ export default function CoopResult({
                           : `${OUTCOME_LABELS[result.outcome]} in month ${result.month}`}
                       </TableCell>
                       <TableCell align="right">
-                        {formatSummaryPercent(result.reliability)}
+                        {formatPercent(result.reliability, 1)}
                       </TableCell>
                       <TableCell align="right">
                         {formatLargeMassValueConcise(result.kgco2e, units)}{" "}
                         {largeMassUnit(units)}
                       </TableCell>
                       <TableCell align="right">
-                        {formatSummaryMoney(result.cash)}
+                        {formatMoneyConcise(result.cash)}
                       </TableCell>
                     </TableRow>
                   ))}

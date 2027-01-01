@@ -10,10 +10,10 @@ import { buildVictoryDebrief } from "./Debrief";
 import { EMPTY_HISTORY } from "./DateTime";
 import {
   formatMoneyConcise,
-  formatSummaryMoney,
   formatMoneyFull,
   formatRateCompact,
 } from "./Format";
+import { formatSummaryMoney } from "./SummaryFormat";
 import { historyMetrics } from "./HistoryMetrics";
 import { getScenarioLocation } from "./Locations";
 import { getMissionStatus } from "./MissionStatus";

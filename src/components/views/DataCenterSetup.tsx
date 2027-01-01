@@ -29,12 +29,11 @@ import {
   DataCenterSetupResponse,
 } from "../../helpers/DataCenterSetup";
 import { createDataCenterSetupWorker } from "../../helpers/DataCenterSetupClient";
+import { formatCount, formatWatts } from "../../helpers/Format";
 import {
-  formatCount,
-  formatWatts,
   formatSummaryWatts,
   formatSummaryNumber,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
 import { ScenarioType } from "../../Types";
 import ScreenPage from "../base/ScreenPage";

@@ -2,7 +2,7 @@ import { connect } from "react-redux";
 import type { AppStateType, GameType } from "../../Types";
 import { getTimeFromTimeline } from "../../helpers/DateTime";
 import { reserveCapacityW } from "../../helpers/GridStatus";
-import { formatSummaryWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/SummaryFormat";
 import TutorialPrompt from "./TutorialPrompt";
 
 export function solarDispatchPromptText(

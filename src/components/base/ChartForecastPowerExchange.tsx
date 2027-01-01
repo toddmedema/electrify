@@ -21,10 +21,10 @@ import {
   MINUTES_PER_MONTH,
 } from "../../helpers/DateTime";
 import {
-  formatSummaryRate,
   formatForecastWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
+import { formatSummaryRate } from "../../helpers/SummaryFormat";
 import { chartPalette } from "../../Theme";
 
 export interface Props {

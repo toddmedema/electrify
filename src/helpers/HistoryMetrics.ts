@@ -1,15 +1,17 @@
 import { CurrencyType, USD_CURRENCY } from "./Currency";
 import { DerivedHistoryType, UnitSystemType } from "../Types";
 import {
-  formatSummaryRate,
   formatCount,
+  formatForecastPercent,
+  withoutNegativeZero,
+} from "./Format";
+import {
+  formatSummaryRate,
   formatSummaryNumber,
   formatSummaryMoney,
   formatSummaryPercent,
-  formatForecastPercent,
-  withoutNegativeZero,
   formatSummaryWattHours,
-} from "./Format";
+} from "./SummaryFormat";
 import {
   formatLargeMassValue,
   formatLargeMassValueConcise,

@@ -12,7 +12,7 @@ import {
   formatSummaryPercent,
   formatWattsOfPeak,
   formatWattHoursOfPeak,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import {
   facilityOperatingStatus,
   type FacilityMapStatusKind,

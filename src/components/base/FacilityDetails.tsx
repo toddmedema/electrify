@@ -37,15 +37,14 @@ import {
   effectiveHeatRate,
   facilityPermanentlyShutdown,
 } from "../../helpers/Financials";
+import { formatCount, formatDays } from "../../helpers/Format";
 import {
   formatSummaryPercent,
   formatSummaryNumber,
   formatSummaryWattHours,
   formatWattHoursOfPeak,
   formatSummaryWatts,
-  formatCount,
-  formatDays,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import { facilityColor } from "../../Theme";
 import {
   facilityHazardStatus,

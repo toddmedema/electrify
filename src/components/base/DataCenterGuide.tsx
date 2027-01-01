@@ -17,7 +17,7 @@ import { useAchievements } from "../../achievements/useAchievements";
 import { TUTORIALS } from "../../data/Scenarios";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { CardNameType } from "../../Types";
-import { formatSummaryWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/SummaryFormat";
 import { navigate } from "../../reducers/Card";
 import { setSpeed } from "../../reducers/Game";
 import { delta as uiDelta } from "../../reducers/UI";

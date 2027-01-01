@@ -56,10 +56,12 @@ import {
   floorToTwoSignificantDigits,
   formatBuildMonths,
   formatForecastPercent,
-  formatSummaryWattHours,
-  formatSummaryWatts,
   formatWatts,
 } from "../../helpers/Format";
+import {
+  formatSummaryWattHours,
+  formatSummaryWatts,
+} from "../../helpers/SummaryFormat";
 import {
   FUELS,
   MONTH_NAMES,

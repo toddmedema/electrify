@@ -76,13 +76,13 @@ import {
   touIncrease,
   samePolicyChoice,
 } from "../../helpers/Policies";
+import { formatForecastNumber } from "../../helpers/Format";
 import {
-  formatForecastNumber,
   formatSummaryNumber,
   formatSummaryPercent,
   formatSummaryWatts,
   formatSummaryWattHours,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import { createPolicyPreviewWorker } from "../../helpers/PolicyPreviewClient";
 import { useWorkerRequest } from "../base/useWorkerRequest";
 import {

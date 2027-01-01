@@ -12,7 +12,7 @@ import { currentCash } from "../../helpers/GameSelectors";
 import {
   formatSummaryPercent,
   formatSummaryNumber,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import ConfirmDialog from "./ConfirmDialog";
 import FacilityUpgradeAction from "./FacilityUpgradeAction";
 import DecisionImpactPreview from "./DecisionImpactPreview";

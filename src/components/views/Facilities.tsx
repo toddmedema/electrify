@@ -63,14 +63,16 @@ import {
 } from "../../helpers/Financials";
 import { storyOutputMultiplier } from "../../helpers/Story";
 import {
+  formatWattsInUnit,
+  formatBuildMonths,
+  formatDays,
+} from "../../helpers/Format";
+import {
   formatWattHoursOfPeak,
   formatSummaryWatts,
   formatWattsOfPeak,
-  formatWattsInUnit,
-  formatBuildMonths,
   getSummaryWattUnit,
-  formatDays,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import ChartSupplyDemand from "../base/ChartSupplyDemand";
 import { getDispatchOrderedFuels } from "../../helpers/Energy";
 import FlowBar from "../base/FlowBar";

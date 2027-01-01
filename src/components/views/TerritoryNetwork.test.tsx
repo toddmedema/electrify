@@ -41,11 +41,13 @@ import { currentTick } from "../../helpers/GameSelectors";
 import { cityDemandByType } from "../../helpers/CityDemand";
 import {
   formatCount,
-  formatSummaryWatts,
-  formatSummaryMoney,
   formatPurchasePrice,
   formatWatts,
 } from "../../helpers/Format";
+import {
+  formatSummaryWatts,
+  formatSummaryMoney,
+} from "../../helpers/SummaryFormat";
 import type { GameToolType, GameType, TerritoryTileId } from "../../Types";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import {

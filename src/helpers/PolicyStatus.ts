@@ -1,7 +1,7 @@
 import { POLICIES } from "../data/Policies";
 import { GameType, PolicyId, PolicyProgramType } from "../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
-import { formatSummaryPercent, formatSummaryWatts } from "./Format";
+import { formatSummaryPercent, formatSummaryWatts } from "./SummaryFormat";
 import {
   BuildoutPolicyId,
   buildoutComplete,

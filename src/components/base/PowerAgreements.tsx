@@ -20,12 +20,14 @@ import {
 } from "../../helpers/PowerAgreements";
 import {
   formatNumber,
-  formatSummaryPercent,
   formatWatts,
-  formatSummaryNumber,
-  formatSummaryWatts,
   formatDecimalNumber,
 } from "../../helpers/Format";
+import {
+  formatSummaryPercent,
+  formatSummaryNumber,
+  formatSummaryWatts,
+} from "../../helpers/SummaryFormat";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { currentTick } from "../../helpers/GameSelectors";
 import {

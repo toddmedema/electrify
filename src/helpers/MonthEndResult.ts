@@ -8,7 +8,7 @@ import type { GameType, VictoryType } from "../Types";
 import { currencyForLocation } from "./Currency";
 import { summarizeHistory } from "./DateTime";
 import { buildVictoryDebrief } from "./Debrief";
-import { formatSummaryMoney, formatSummaryRetailRate } from "./Format";
+import { formatSummaryMoney, formatSummaryRetailRate } from "./SummaryFormat";
 import { isCompletedLegacyCampaign } from "./LegacyCampaign";
 import {
   gameObjectiveResults,

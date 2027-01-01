@@ -15,7 +15,7 @@ import {
   formatScore,
   formatRankedScore,
   formatSummaryPercent,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import { scoreLabel } from "../../helpers/Scoring";
 import { formatLargeMassSignificant } from "../../helpers/Units";
 import { useUnits } from "./UnitsContext";

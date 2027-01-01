@@ -4,7 +4,7 @@ import { MONTH_NAMES } from "../../Constants";
 import type { AppStateType } from "../../Types";
 import { deriveExpandedSummary } from "../../helpers/DateTime";
 import { currencyForLocation } from "../../helpers/Currency";
-import { currencyFormatters } from "../../helpers/Format";
+import { summaryCurrencyFormatters } from "../../helpers/SummaryFormat";
 import TutorialPrompt from "./TutorialPrompt";
 
 export default connect(
@@ -19,10 +19,11 @@ export default connect(
       if (!closed)
         return { text: "Compare the closed month with its opening forecast." };
 
-      const { formatForecastMoney, formatSummaryMoney } = currencyFormatters(
-        currencyOverride(settings?.displayCurrency) ??
-          currencyForLocation(game.location, game.startingYear),
-      );
+      const { formatForecastMoney, formatSummaryMoney } =
+        summaryCurrencyFormatters(
+          currencyOverride(settings?.displayCurrency) ??
+            currencyForLocation(game.location, game.startingYear),
+        );
       const month = MONTH_NAMES[closed.month - 1];
       const opening = game.tutorialFinanceOpeningProfit;
       const actual = formatSummaryMoney(deriveExpandedSummary(closed).profit);

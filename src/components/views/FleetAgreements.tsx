@@ -11,7 +11,10 @@ import {
   agreementDate,
   dispatchOrderedAgreements,
 } from "../../helpers/PowerAgreements";
-import { formatSummaryWatts, formatWattsOfPeak } from "../../helpers/Format";
+import {
+  formatSummaryWatts,
+  formatWattsOfPeak,
+} from "../../helpers/SummaryFormat";
 import { currentTick } from "../../helpers/GameSelectors";
 import FacilityRowText from "../base/FacilityRowText";
 import FlowBar from "../base/FlowBar";

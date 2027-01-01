@@ -3,7 +3,7 @@ import { Box } from "@mui/material";
 import UPlotChart from "./UPlotChart";
 import ChartLegend from "./ChartLegend";
 import { chartPalette } from "../../Theme";
-import { formatSummaryWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/SummaryFormat";
 import { subscribeInterfaceScale } from "../../InterfaceScale";
 import { chartScale } from "./UPlotHelpers";
 

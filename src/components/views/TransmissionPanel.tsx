@@ -56,10 +56,12 @@ import {
   formatBuildMonths,
   formatForecastPercent,
   formatForecastWatts,
-  formatSummaryWatts,
   formatWatts,
-  formatWattsOfPeak,
 } from "../../helpers/Format";
+import {
+  formatSummaryWatts,
+  formatWattsOfPeak,
+} from "../../helpers/SummaryFormat";
 import {
   adjacentMarketPricePerMWh,
   intertieContextForGame,

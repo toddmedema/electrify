@@ -4,12 +4,12 @@ import * as React from "react";
 import { Typography } from "@mui/material";
 import { MONTH_NAMES, MONTHS } from "../../Constants";
 import { MANUAL_ENTRY } from "./ManualEntries";
+import { formatForecastPercent } from "../../helpers/Format";
 import {
   formatSummaryPercent,
-  formatForecastPercent,
   formatSummaryWattHours,
   formatWattHoursOfPeak,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import {
   describeHydroStatus,
   ReservoirOutlookPoint,

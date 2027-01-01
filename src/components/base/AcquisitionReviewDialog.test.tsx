@@ -7,9 +7,9 @@ import { currentTick } from "../../helpers/GameSelectors";
 import {
   formatMoneyConcise,
   formatPurchasePrice,
-  formatSummaryNumber,
   formatForecastWatts,
 } from "../../helpers/Format";
+import { formatSummaryNumber } from "../../helpers/SummaryFormat";
 import { copyOfficialGame } from "../../testing/OfficialScenarioExecutionFixtures";
 import { borderingGame } from "../../testing/AcquisitionFixtures";
 import {

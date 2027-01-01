@@ -16,9 +16,9 @@ import {
 } from "../../helpers/DateTime";
 import { facilityLifetime } from "../../helpers/Financials";
 import {
-  currencyFormatters,
+  summaryCurrencyFormatters,
   formatSummaryWattHours,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import { currentTick } from "../../helpers/GameSelectors";
 import { LOW_CASH_THRESHOLD } from "../../helpers/LowCashRate";
 import { signature } from "../base/DeferredProjection";
@@ -99,7 +99,7 @@ export default function InsightsFinances({
   const currency = useCurrency(
     currencyForLocation(game.location, game.startingYear),
   );
-  const { formatSummaryMoney } = currencyFormatters(currency);
+  const { formatSummaryMoney } = summaryCurrencyFormatters(currency);
 
   const recorded = game.monthlyHistory;
   const currentDate = { year: game.date.year, month: game.date.monthNumber };

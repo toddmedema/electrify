@@ -1,10 +1,5 @@
 import { CurrencyType, USD_CURRENCY } from "./Currency";
-import {
-  formatSummaryRetailRate,
-  formatNumber,
-  formatRateCompact,
-  getWattUnit,
-} from "./Format";
+import { formatNumber, formatRateCompact, getWattUnit } from "./Format";
 import { roundToSignificantDigits } from "./Math";
 import type { CompiledRuleObjective } from "../data/ScenarioRules";
 import type { ObjectiveResult } from "../data/ScenarioObjectives";
@@ -338,7 +333,6 @@ export function objectiveDefinitionText(
 export function objectiveObservedText(
   result: ObjectiveResult,
   currency: CurrencyType = USD_CURRENCY,
-  significantDigits = 3,
 ): string {
   if (result.metric === "utilityOwnership") {
     const count = result.observed ?? 0;
@@ -349,23 +343,13 @@ export function objectiveObservedText(
     : completedMonthsText(result);
   if (result.observed === undefined)
     return `${months ?? "Not measured yet"}${result.status === "unverifiable" ? " · history incomplete, not verifiable" : ""}`;
-  // A rounded observation must not appear to clear a stricter published target.
-  const closeToTarget =
-    significantDigits === 2 &&
-    roundToSignificantDigits(result.observed, 2) ===
-      roundToSignificantDigits(result.target, 2);
-  const value =
-    result.metric === "monthlyBilledRate" &&
-    significantDigits === 2 &&
-    !closeToTarget
-      ? formatSummaryRetailRate(result.observed, currency) + "/kWh"
-      : objectiveValueText(
-          result.objective,
-          result.observed,
-          result.target,
-          closeToTarget ? 3 : significantDigits,
-          currency,
-        );
+  const value = objectiveValueText(
+    result.objective,
+    result.observed,
+    result.target,
+    3,
+    currency,
+  );
   const live = result.status === "pending" || result.status === "inProgress";
   if (result.objective.checkpoint) return `${value}${live ? " now" : ""}`;
   if (

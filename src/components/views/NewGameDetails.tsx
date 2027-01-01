@@ -26,7 +26,7 @@ import {
   ScenarioType,
 } from "../../Types";
 
-import { formatRankedScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import { ScenarioDossier, SoloStartControls } from "../base/ScenarioDossier";

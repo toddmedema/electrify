@@ -7,7 +7,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/dist/csr/ArrowLeft";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { MinusIcon } from "@phosphor-icons/react/dist/csr/Minus";
 import { GameType, TickPresentFutureType } from "../../Types";
-import { formatSummaryWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/SummaryFormat";
 import { useAppSelector } from "../../Store";
 import { currentTick } from "../../helpers/GameSelectors";
 

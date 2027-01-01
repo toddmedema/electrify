@@ -96,7 +96,7 @@ test("a host cannot choose twice while the next game is being prepared", () => {
 
 test("the match result adds both scores and explains which company lost and why", () => {
   show();
-  expect(screen.queryByLabelText("Combined score 430 points")).toBeVisible();
+  expect(screen.queryByLabelText("Combined score 425 points")).toBeVisible();
   expect(screen.getByText(/Grace \(you\)/)).toBeVisible();
   expect(screen.getByText(/Ada/)).toBeVisible();
   expect(screen.getByText("The company ran out of money.")).toBeVisible();

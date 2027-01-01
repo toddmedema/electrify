@@ -33,11 +33,13 @@ import { getTimeFromTimeline } from "../../helpers/DateTime";
 import { facilityLoanMonths, purchaseTerms } from "../../helpers/Financials";
 import {
   floorToTwoSignificantDigits,
-  formatSummaryNumber,
   formatWattHours,
   formatWatts,
-  formatSummaryWatts,
 } from "../../helpers/Format";
+import {
+  formatSummaryNumber,
+  formatSummaryWatts,
+} from "../../helpers/SummaryFormat";
 import {
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,

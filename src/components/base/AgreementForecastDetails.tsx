@@ -7,7 +7,7 @@ import { agreementDate } from "../../helpers/PowerAgreements";
 import {
   formatSummaryNumber,
   formatSummaryPercent,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import type { useAgreementForecast } from "./useAgreementForecast";
 import BuildDetails, { BuildDetailRow } from "./BuildDetails";
 

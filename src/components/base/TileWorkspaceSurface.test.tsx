@@ -3,7 +3,10 @@ import { Button } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import TileWorkspaceSurface from "./TileWorkspaceSurface";
 import { facilityOutputFactor } from "../../helpers/Financials";
-import { formatSummaryPercent, formatWattsOfPeak } from "../../helpers/Format";
+import {
+  formatSummaryPercent,
+  formatWattsOfPeak,
+} from "../../helpers/SummaryFormat";
 import { createGame } from "../../testing/Simulator";
 
 afterEach(() => {
