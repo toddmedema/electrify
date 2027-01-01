@@ -307,6 +307,7 @@ export class SceneBuilder {
   private wireModels: MapInstance[] = [];
   private tiles?: readonly TerritoryTileDefinition[];
   private terrainAt = new Map<string, TerrainType>();
+  private waterTerrain = this.terrainAt;
   private landmarks = new Map<string, MapModel>();
   private cityTiles = new Set<string>();
   private waterFlow: ReturnType<typeof waterwayFlow> = {
@@ -352,6 +353,16 @@ export class SceneBuilder {
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
       );
       this.waterways = riverChannels(allTiles, survey, projection);
+      // Only the rendered port lookup sees short surveyed links across
+      // land. Flow, dam bearings and site rules still use the physical grid.
+      this.waterTerrain = this.terrainAt;
+      for (const [key, channel] of this.waterways) {
+        if (channel.terrain !== "river" || this.terrainAt.get(key) === "river")
+          continue;
+        if (this.waterTerrain === this.terrainAt)
+          this.waterTerrain = new Map(this.terrainAt);
+        this.waterTerrain.set(key, "river");
+      }
       this.landmarks = mapLandmarks(allTiles, this.factories.sites);
       this.passages = new Set(
         allTiles.filter(bankedSea).map(({ q, r }) => `${q},${r}`),
@@ -481,7 +492,12 @@ export class SceneBuilder {
         landmark &&
         tile.landmark !== "plant" &&
         (tile.terrain === "river" || tile.terrain === "lake");
-      const surface = narrowMarine && !landmark ? "river" : tile.terrain;
+      const crossing =
+        this.waterTerrain !== this.terrainAt &&
+        (tile.terrain === "forest" || tile.terrain === "plains") &&
+        this.waterTerrain.get(coordinate) === "river";
+      const surface =
+        crossing || (narrowMarine && !landmark) ? "river" : tile.terrain;
       const onCityGrid = view.owned && view.developed ? true : undefined;
       let sharedCityBlock: TileScene["sharedCityBlock"];
       if (tile.terrain === "city" && cityBlockLots.has(`${tile.q},${tile.r}`)) {
@@ -553,14 +569,13 @@ export class SceneBuilder {
         const lakeEdges = tile.terrain === "lake" ? neighborEdges("lake") : 0;
         const narrowLakeEdges = lakeEdges & (tile.narrowWaterMask ?? 0);
         const wideLakeEdges = lakeEdges & ~narrowLakeEdges;
-        const riverKey = `${tile.q},${tile.r}`;
-        const channel = this.waterways.get(riverKey);
+        const channel = this.waterways.get(coordinate);
         const ports =
           surface === "river" || surface === "lake"
             ? [
                 ...waterPorts(
                   channel ?? tile,
-                  this.terrainAt,
+                  this.waterTerrain,
                   view.offMapRiverEdge,
                 ),
                 ...HEX_NEIGHBORS.flatMap((_, edge) =>
@@ -573,7 +588,7 @@ export class SceneBuilder {
             ? regionalCourse(channel, ports)
             : undefined;
         const riverWidths =
-          ports && tile.waterMask !== undefined
+          ports && (channel ?? tile).waterMask !== undefined
             ? portWidths(
                 channel ?? tile,
                 ports,
@@ -586,7 +601,7 @@ export class SceneBuilder {
         const terrainVariant = artHash >>> 30;
         const outlet =
           tile.terrain === "river"
-            ? this.waterFlow.direction.get(riverKey)
+            ? this.waterFlow.direction.get(coordinate)
             : undefined;
         let riverCurrent = 0;
         if (
@@ -599,7 +614,7 @@ export class SceneBuilder {
           riverCurrent = packRiverCurrent(
             ports,
             outlet,
-            this.waterFlow.stepsToOutlet.get(riverKey) ?? 0,
+            this.waterFlow.stepsToOutlet.get(coordinate) ?? 0,
             terrainVariant,
             receiver === "lake" || receiver === "ocean",
           );
@@ -608,17 +623,18 @@ export class SceneBuilder {
           footprint: damAngle === undefined ? footprint : 0,
           weather,
           groundClimate,
-          ...(tile.terrain === "plains" &&
+          ...(surface === "plains" &&
             this.factories.graphicsQuality === "high" && {
               graphicsQuality: "high",
             }),
           variant:
-            tile.terrain === "plains" && groundClimate !== "arid"
+            surface === "plains" && groundClimate !== "arid"
               ? farmLayout(tile.q, tile.r, this.farms)
-              : tile.terrain === "forest"
+              : surface === "forest"
                 ? artHash >>> 26
-                : tile.terrain === "plains" ||
+                : surface === "plains" ||
                     tile.terrain === "mountain" ||
+                    crossing ||
                     tile.terrain === "river" ||
                     tile.terrain === "lake"
                   ? terrainVariant
@@ -637,7 +653,7 @@ export class SceneBuilder {
                   foothillEdges: neighborEdges("hills"),
                   shoreEdges: neighborEdges("ocean"),
                 }
-              : tile.terrain === "forest"
+              : surface === "forest"
                 ? { adjacentEdges: neighborEdges("forest") }
                 : tile.terrain === "lake"
                   ? { adjacentEdges: wideLakeEdges, waterfront: urban || bank }
@@ -703,7 +719,7 @@ export class SceneBuilder {
             )
           : 0;
         const urbanBank =
-          urban && (surface === "river" || surface === "lake")
+          (urban || crossing) && (surface === "river" || surface === "lake")
             ? terrain
             : undefined;
         const riverProject =
@@ -954,16 +970,19 @@ export class SceneBuilder {
         };
       } else if (stage === undefined) cell.construction = undefined;
       const connection = view.connection;
-      const displayedModel =
-          kind === "tower" && connection
-            ? getTowerConstructionModel(
-                (minute - connection.startedMinute) /
-                  (connection.towerMinute - connection.startedMinute),
-              )
-            : (cell.construction?.model ??
-              (status?.kind === "construction"
-                ? offlineRetrofitModel(model)
-                : model)),
+      const towerConstruction =
+        kind === "tower" &&
+        connection &&
+        getTowerConstructionModel(
+          (minute - connection.startedMinute) /
+            (connection.towerMinute - connection.startedMinute),
+        );
+      const displayedModel = towerConstruction
+          ? (cell.riverProject?.(towerConstruction) ?? towerConstruction)
+          : (cell.construction?.model ??
+            (status?.kind === "construction"
+              ? offlineRetrofitModel(model)
+              : model)),
         motionKey = view.operatingFacility
           ? `${runKey}:facility:${view.operatingFacility.id}`
           : undefined;
@@ -1000,6 +1019,7 @@ export class SceneBuilder {
         this.factories.graphicsQuality === "high" &&
         size &&
         tile.terrain !== "ocean" &&
+        !crossing &&
         tile.terrain !== "river" &&
         tile.terrain !== "lake"
       ) {
