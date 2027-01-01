@@ -25,18 +25,25 @@ import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { GraphicsQuality, MapFrame } from "./Types";
 
 let pendingSurvey: Promise<RiverSurvey> | undefined;
+let surveyCache: RequestCache = "default";
+async function fetchRiverSurvey() {
+  const response = await fetch(surveyUrl, { cache: surveyCache });
+  if (!response.ok) throw new Error("River survey unavailable");
+  try {
+    return readRiverSurvey(await response.arrayBuffer());
+  } catch (error) {
+    // A successful response may already be stored under this build's URL.
+    // Only bypass it after its bytes have proved unusable.
+    surveyCache = "reload";
+    throw error;
+  }
+}
+
 function loadRiverSurvey() {
-  return (pendingSurvey ??= Promise.resolve()
-    .then(() => fetch(surveyUrl))
-    .then((response) => {
-      if (!response.ok) throw new Error("River survey unavailable");
-      return response.arrayBuffer();
-    })
-    .then(readRiverSurvey)
-    .catch((error) => {
-      pendingSurvey = undefined;
-      throw error;
-    }));
+  return (pendingSurvey ??= fetchRiverSurvey().catch((error) => {
+    pendingSurvey = undefined;
+    throw error;
+  }));
 }
 
 function useRiverSurvey() {

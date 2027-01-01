@@ -396,15 +396,22 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // A new survey gets a new URL. Do not download it again after build prewarming.
+  // Reuse the prewarmed survey unless the renderer rejected its bytes.
+  const survey = /^\/static\/media\/RiverWidths\.[a-f0-9]+\.bin$/.test(
+    url.pathname,
+  );
   if (
     request.integrity ||
     /\/data\/weather\/.*\.bin$/.test(url.pathname) ||
-    /^\/static\/media\/RiverWidths\.[a-f0-9]+\.bin$/.test(url.pathname)
+    survey
   ) {
     let storage = Promise.resolve();
     const verified = caches.match(cacheKey(request)).then(async (cached) => {
-      if (cached && (await matchesIntegrity(cached, request.integrity)))
+      if (
+        cached &&
+        !(survey && request.cache === "reload") &&
+        (await matchesIntegrity(cached, request.integrity))
+      )
         return cached;
       const cache = await caches.open(CACHE_VERSION);
       return fetchAndCache(cache, request, false, (write) => {
