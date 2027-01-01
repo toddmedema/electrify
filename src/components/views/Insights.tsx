@@ -215,7 +215,7 @@ export const INSIGHT_LAYERS: readonly InsightLayerDefinition[] = [
   { id: "spareCapacity", label: "Lowest reserve", group: "Grid" },
   {
     id: "powerExchange",
-    label: "Agreements",
+    label: "Trade",
     group: "Grid",
     availability: "transmission",
   },

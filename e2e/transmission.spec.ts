@@ -35,15 +35,15 @@ async function expectIntertieHeadingGap(projects: Locator) {
   expect(headingGap).toBeLessThanOrEqual(cardGap + 1);
 }
 
-test("Agreements keeps the Interties heading aligned and restores Inspect on keyboard reopen @phone @minimum-phone", async ({
+test("Trade keeps the Interties heading aligned and restores Inspect on keyboard reopen @phone @minimum-phone", async ({
   page,
 }) => {
   await page.goto("/?scenario=111");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
-  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  const pane = page.getByRole("region", { name: "Trade", exact: true });
   await openPane(
     pane,
-    page.getByRole("button", { name: "Agreements", exact: true }),
+    page.getByRole("button", { name: "Trade", exact: true }),
   );
   const heading = pane
     .locator(".transmissionFleet .facilitySectionLabel")
@@ -75,7 +75,7 @@ for (const motion of [undefined, "reduce", "no-preference"] as const) {
   const target = remaining
     ? `one of two interties (${motion})`
     : "its last intertie";
-  test(`Agreements keeps keyboard focus after cancelling ${target} @phone @minimum-phone`, async ({
+  test(`Trade keeps keyboard focus after cancelling ${target} @phone @minimum-phone`, async ({
     page,
   }) => {
     if (motion) await page.emulateMedia({ reducedMotion: motion });
@@ -91,7 +91,7 @@ for (const motion of [undefined, "reduce", "no-preference"] as const) {
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Take loan" }).click();
     await expect(dialog).toHaveCount(0);
-    const pane = page.getByRole("region", { name: "Agreements", exact: true });
+    const pane = page.getByRole("region", { name: "Trade", exact: true });
     if (remaining) {
       await openAvailableInterties(page);
       await projects
@@ -224,7 +224,7 @@ test("California players can build and understand an intertie @phone @minimum-ph
     projects.getByRole("button", { name: "Build an intertie" }),
   ).toHaveAttribute("aria-expanded", "false");
   const agreements = page.getByRole("region", {
-    name: "Agreements",
+    name: "Trade",
     exact: true,
   });
   const project = agreements.locator(".transmissionLine");
@@ -394,12 +394,10 @@ test("island grids do not offer interties or power exchange", async ({
     page.getByRole("button", { name: "Insights", exact: true }),
   );
   await insights.getByRole("button", { name: /Charts \(/ }).click();
-  await expect(
-    insights.getByRole("checkbox", { name: "Agreements" }),
-  ).toHaveCount(0);
-  await expect(
-    insights.getByRole("heading", { name: "Agreements" }),
-  ).toHaveCount(0);
+  await expect(insights.getByRole("checkbox", { name: "Trade" })).toHaveCount(
+    0,
+  );
+  await expect(insights.getByRole("heading", { name: "Trade" })).toHaveCount(0);
 });
 
 test("unified facility rows support keyboard inspection and dispatch reordering", async ({

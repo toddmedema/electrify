@@ -1423,7 +1423,7 @@ describe("unified connections", () => {
     },
   );
 
-  it("gives the same intertie distinct Inspect IDs in Fleet and Agreements", () => {
+  it("gives the same intertie distinct Inspect IDs in Fleet and Trade", () => {
     const game = connectedGame();
     renderFacilities(game, null, undefined, "FLEET");
     renderFacilities(game, null, undefined, "AGREEMENTS");
@@ -1498,7 +1498,7 @@ describe("unified connections", () => {
     }
   });
 
-  it("shows operating and unfinished interties in Agreements", async () => {
+  it("shows operating and unfinished interties in Trade", async () => {
     const game = connectedGame();
     const [operating, building] = game.transmission!.lines;
     renderFacilities(game, null, undefined, "AGREEMENTS");

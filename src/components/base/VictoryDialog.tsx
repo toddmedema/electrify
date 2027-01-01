@@ -206,8 +206,7 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
             variant="body2"
             color="textSecondary"
           >
-            Complete the mission to join the leaderboard and set a personal
-            best.
+            Complete the mission to join the leaderboard.
           </Typography>
         )}
         {ranked && loggedIn && (

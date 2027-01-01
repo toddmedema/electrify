@@ -766,7 +766,7 @@ export function connectionAgreements(
   });
 }
 
-/** Fleet lists current and scheduled agreements. Agreements keeps expired history. */
+/** Fleet lists current and scheduled agreements. Trade keeps expired history. */
 export function dispatchOrderedAgreements(game: GameType) {
   const minute = game.date.minute;
   const compare = agreementDispatchComparator(game);

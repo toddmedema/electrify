@@ -699,7 +699,7 @@ it.each([
   // Synthetic meter edge above the contracted delivery limit.
   [69.4e6, "69.4/69.35MW"],
 ] as const)(
-  "shows %d W while active and drops the Fleet agreements list once every regional agreement has ended",
+  "shows %d W while active and drops the Fleet trade list once every regional agreement has ended",
   (flowW, reading) => {
     const game = regionalFixture(60);
     const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
@@ -725,9 +725,7 @@ it.each([
       />
     );
     const { container, rerender } = render(view(game.date.minute));
-    expect(
-      screen.getByRole("region", { name: "Fleet agreements" }),
-    ).toBeVisible();
+    expect(screen.getByRole("region", { name: "Fleet trade" })).toBeVisible();
     rerender(view(receipt.startMinute));
     expect(
       screen.getByRole("button", {

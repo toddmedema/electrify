@@ -589,7 +589,7 @@ export const SCENARIOS: ScenarioType[] = [
   },
   {
     id: 112,
-    name: "Mission 7: Agreements",
+    name: "Mission 7: Trade",
     icon: "transmission",
     summary: "Buy backup power from a neighbor",
     locationId: "BurlingtonVT",

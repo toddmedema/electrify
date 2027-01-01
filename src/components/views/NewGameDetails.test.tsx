@@ -535,7 +535,34 @@ describe("NewGameDetails reads every difficulty up front", () => {
     expect(screen.queryByText(/Couldn't load/)).toBeNull();
   });
 
-  it("loads Your best on demand and keeps visited difficulties cached", async () => {
+  it("preloads only unlocked levels and picks up synced unlocks while open", async () => {
+    respond(({ difficulty, uid }) => (uid ? [] : [topRow(difficulty)]));
+    const details = (unlockedThrough: DifficultyType) => (
+      <NewGameDetails {...props({ uid: "player", unlockedThrough })} />
+    );
+    const { rerender } = render(details("Employee"));
+    await screen.findByText("Top Employee");
+    const reads = () =>
+      mockGetDocs.mock.calls.map(([built]) => {
+        const { difficulty, uid } = asked(built);
+        return [difficulty, uid];
+      });
+    expect(reads()).toEqual([
+      ["Employee", undefined],
+      ["Intern", undefined],
+      ["Employee", "player"],
+      ["Intern", "player"],
+    ]);
+    rerender(details("Manager"));
+    await flush();
+    expect(reads()).toHaveLength(6);
+    expect(reads().slice(4)).toEqual([
+      ["Manager", undefined],
+      ["Manager", "player"],
+    ]);
+  });
+
+  it("shows preloaded personal bests immediately when switching difficulties", async () => {
     // Each difficulty's best is distinct: 101 for Beginner up to 105 for Expert
     const bestAt = (difficulty?: DifficultyType) =>
       101 + DIFFICULTY_IDS.indexOf(difficulty as DifficultyType);
@@ -550,10 +577,12 @@ describe("NewGameDetails reads every difficulty up front", () => {
     const { rerender } = render(board("Employee", "player"));
     await expectBestRow(102);
 
-    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length + 1);
+    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length * 2);
     for (const difficulty of DIFFICULTY_IDS) {
       rerender(board(difficulty, "player"));
-      await expectBestRow(bestAt(difficulty));
+      expect(
+        screen.getByRole("row", { name: `Your best ${bestAt(difficulty)}` }),
+      ).toBeVisible();
     }
     const asks = mockGetDocs.mock.calls.map(([built]) => asked(built));
     const mine = asks.filter((ask) => ask.uid === "player");
@@ -612,7 +641,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
     );
     await screen.findByText("S100 Employee");
     await screen.findByRole("row", { name: "Your best 100" });
-    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length + 1);
+    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length * 2);
 
     rerender(
       <NewGameDetails
@@ -624,8 +653,8 @@ describe("NewGameDetails reads every difficulty up front", () => {
     await flush();
     const asks = mockGetDocs.mock.calls.map(([built]) => asked(built));
     const forNew = asks.filter((ask) => ask.scenarioId === 101);
-    expect(forNew).toHaveLength(DIFFICULTY_IDS.length + 1);
-    expect(forNew.filter((ask) => ask.uid)).toHaveLength(1);
+    expect(forNew).toHaveLength(DIFFICULTY_IDS.length * 2);
+    expect(forNew.filter((ask) => ask.uid)).toHaveLength(DIFFICULTY_IDS.length);
 
     rerender(
       <NewGameDetails
@@ -664,7 +693,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
     // Steam is asked for just the top ten each board shows
     expect(reads("global")).toHaveLength(DIFFICULTY_IDS.length);
     expect(reads("global").every(({ rows }) => rows === 10)).toBe(true);
-    expect(reads("player")).toHaveLength(1);
+    expect(reads("player")).toHaveLength(DIFFICULTY_IDS.length);
     rerender(
       <NewGameDetails {...props({ uid: "steam:1", game: game("VP") })} />,
     );
@@ -679,7 +708,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
         .sort(),
     ).toEqual([...DIFFICULTY_IDS].sort());
     // Your best doesn't depend on the scope, and nothing else was asked
-    expect(reads("player")).toHaveLength(2);
+    expect(reads("player")).toHaveLength(DIFFICULTY_IDS.length);
     expect(reads("global")).toHaveLength(DIFFICULTY_IDS.length);
 
     rerender(
@@ -706,7 +735,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
         uid="player"
       />,
     );
-    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length + 1);
+    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length * 2);
     const setState = jest.spyOn(instance.current!, "setState");
     unmount();
 
@@ -755,7 +784,7 @@ describe("NewGameDetails reads every difficulty up front", () => {
     rerender(<NewGameDetails {...props({ uid: "player" })} />);
     await screen.findByText("Top Employee");
     await screen.findByRole("row", { name: "Your best 321" });
-    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length + 1);
+    expect(mockGetDocs).toHaveBeenCalledTimes(DIFFICULTY_IDS.length * 2);
   });
 
   it("still loads the all-levels board only when it is asked for", async () => {

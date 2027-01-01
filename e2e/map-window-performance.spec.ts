@@ -9,7 +9,7 @@ const panels = [
   "Fleet",
   "Generators",
   "Storage",
-  "Agreements",
+  "Trade",
   "Programs",
   "Insights",
   "Events",

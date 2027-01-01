@@ -135,7 +135,7 @@ const SOURCE_LEGEND: Record<SupplySource, string> = {
   Variable: "Variable (solar, wind)",
   Dispatchable: "Dispatchable (coal, gas…)",
   Storage: "Storage",
-  Interties: "Agreements",
+  Interties: "Trade",
 };
 
 function sourcePattern(source: SupplySource): LegendItemType["pattern"] {
@@ -719,14 +719,14 @@ const ChartSupplyDemand = (props: Props): React.JSX.Element => {
             source === "Storage"
               ? "Storage discharging"
               : source === "Interties"
-                ? "Agreement imports"
+                ? "Trade imports"
                 : source,
           ),
           ...fuels,
           "Total supply",
           "Demand",
           "Storage charging",
-          "Agreement exports",
+          "Trade exports",
           "Total load",
         ]}
         buildOptions={buildOptions}

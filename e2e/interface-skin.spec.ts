@@ -213,7 +213,7 @@ test("game tools share a section hierarchy and text inset @phone @minimum-phone"
   await page.getByRole("button", { name: "Start game", exact: true }).click();
   const sections = {
     Fleet: ".facilityDispatchHeader",
-    Agreements:
+    Trade:
       ".facilitySectionLabel, .powerAgreementSection > h3, .availableInterties > h3",
     Programs: ".programsPricingHeader h3, .customerProgramSection > h3",
     Insights: ".insightsTrackHeader > h3",
@@ -234,12 +234,12 @@ test("enlarged tool titles keep their scale beside Close @phone @minimum-phone",
   await page.addInitScript(() => localStorage.setItem("interfaceScale", "2"));
   await page.goto("/?scenario=108");
   await page.getByRole("button", { name: "Start game", exact: true }).click();
-  const pane = page.getByRole("region", { name: "Agreements", exact: true });
+  const pane = page.getByRole("region", { name: "Trade", exact: true });
   await openPane(
     pane,
-    page.getByRole("button", { name: "Agreements", exact: true }),
+    page.getByRole("button", { name: "Trade", exact: true }),
   );
-  const title = pane.getByRole("heading", { name: "Agreements", exact: true });
+  const title = pane.getByRole("heading", { name: "Trade", exact: true });
   await expect(title).toBeVisible();
   const line = await title.evaluate((el) => {
     const style = getComputedStyle(el);
@@ -252,6 +252,6 @@ test("enlarged tool titles keep their scale beside Close @phone @minimum-phone",
   expect.soft(line.size).toBe("40px");
   expect(line.height).toBeLessThanOrEqual(line.line + 1);
   await expect(
-    pane.getByRole("button", { name: "Close Agreements" }),
+    pane.getByRole("button", { name: "Close Trade" }),
   ).toBeInViewport();
 });

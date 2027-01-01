@@ -438,7 +438,7 @@ jest.mock("../base/ChartForecastPowerExchange", () => ({
   }) => (
     <div
       role="img"
-      aria-label="Agreements inspection"
+      aria-label="Trade inspection"
       data-chart="power-exchange"
       data-sync-key={syncKey}
       data-points={timeline?.length}
@@ -2325,13 +2325,13 @@ describe("Insights layers", () => {
     renderInsights(100, exchangeGame);
 
     const exchange = screen.getByRole("region", {
-      name: "Agreements evidence",
+      name: "Trade evidence",
     });
     // The reading of what is flowing now stays, but is no longer the whole layer
     expect(within(exchange).getByText("Power flowing")).toBeVisible();
     expect(within(exchange).getByText("Available capacity")).toBeVisible();
     const chart = within(exchange).getByRole("img", {
-      name: "Agreements inspection",
+      name: "Trade inspection",
     });
     expect(chart).toHaveAttribute("data-sync-key", "insights");
     expect(Number(chart.getAttribute("data-points"))).toBeGreaterThan(100);
@@ -2348,17 +2348,17 @@ describe("Insights layers", () => {
     renderInsights(100, exchangeGame);
 
     const expand = screen.getByRole("button", {
-      name: "Expand Agreements chart",
+      name: "Expand Trade chart",
     });
     act(() => expand.focus());
     fireEvent.click(expand);
-    const dialog = screen.getByRole("dialog", { name: "Agreements" });
+    const dialog = screen.getByRole("dialog", { name: "Trade" });
     expect(
-      within(dialog).getByRole("img", { name: "Agreements inspection" }),
+      within(dialog).getByRole("img", { name: "Trade inspection" }),
     ).toHaveAttribute("data-sync-key", "insights-expanded");
     expect(
       within(dialog).getByRole("button", {
-        name: "What is Agreements in Insights?",
+        name: "What is Trade in Insights?",
       }),
     ).toBeVisible();
     fireEvent.keyDown(dialog, { key: "Escape" });
@@ -2734,9 +2734,9 @@ describe("Insights layers", () => {
     renderInsights(100, game);
     await user.click(labelledButton(/Charts/));
 
-    expect(screen.queryByRole("checkbox", { name: "Agreements" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Trade" })).toBeNull();
     expect(
-      screen.queryByRole("heading", { name: "Agreements", level: 3 }),
+      screen.queryByRole("heading", { name: "Trade", level: 3 }),
     ).toBeNull();
   });
 });

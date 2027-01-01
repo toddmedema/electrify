@@ -23,6 +23,7 @@ import { isDesktopApp } from "../../Desktop";
 interface Props {
   scenarioId: number;
   difficulty: DifficultyType;
+  unlockedThrough?: DifficultyType;
   uid?: string;
   emptyMessage?: string;
 }
@@ -38,6 +39,12 @@ type SteamScope = "global" | "friends";
 
 type PerDifficulty<T> = Partial<Record<DifficultyType, T>>;
 
+function unlockedLevels(through?: DifficultyType) {
+  return through
+    ? DIFFICULTY_IDS.slice(0, DIFFICULTY_IDS.indexOf(through) + 1)
+    : DIFFICULTY_IDS;
+}
+
 /** Count a new request for this difficulty, which makes any earlier one stale. */
 function nextRequest(
   ids: PerDifficulty<number>,
@@ -51,7 +58,6 @@ function cancelRequests(ids: PerDifficulty<number>) {
 }
 
 interface State {
-  // Public boards are eager; private bests are loaded as each difficulty is visited.
   boards: PerDifficulty<BoardType>;
   myBests: PerDifficulty<{ score?: ScoreType; failed?: boolean }>;
   allScores?: ScoreType[];
@@ -72,7 +78,12 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
   /** The selected difficulty first, so it is the first query out and the first answered. */
   private difficultiesSelectedFirst(): DifficultyType[] {
     const selected = this.props.difficulty;
-    return [selected, ...DIFFICULTY_IDS.filter((id) => id !== selected)];
+    return [
+      selected,
+      ...unlockedLevels(this.props.unlockedThrough).filter(
+        (id) => id !== selected,
+      ),
+    ];
   }
 
   /**
@@ -80,7 +91,7 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
    * named strangers above you is the reason to sign up, so hiding them behind a login inverted the
    * very incentive they exist to create.
    *
-   * Every difficulty is read at once, so that choosing another one shows its board straight away
+   * Every unlocked difficulty is read at once, so that choosing another one shows its board straight away
    * instead of pausing on "Loading...". Each answer lands on its own: one that fails or is slow
    * affects only its difficulty.
    */
@@ -162,11 +173,12 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
     }
   }
 
-  /** Only the selected level needs a private query; successful empty results are cached too. */
   private loadMyBests(uid: string) {
     cancelRequests(this.myBestRequestIds);
     this.setState({ myBests: {} });
-    void this.loadMyBest(uid, this.props.difficulty);
+    for (const difficulty of this.difficultiesSelectedFirst()) {
+      void this.loadMyBest(uid, difficulty);
+    }
   }
 
   private async loadMyBest(uid: string, difficulty: DifficultyType) {
@@ -249,8 +261,8 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
       const { difficulty } = this.props;
       if (
         this.props.uid &&
-        (!this.state.myBests[difficulty] ||
-          this.state.myBests[difficulty]?.failed)
+        this.props.uid === prevProps.uid &&
+        this.state.myBests[difficulty]?.failed
       )
         void this.loadMyBest(this.props.uid, difficulty);
       if (this.state.boards[difficulty]?.failed) {
@@ -261,21 +273,33 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
       }
     }
     // Logging in from the button below the board is what makes "your best" answerable
-    if (
-      this.props.uid !== prevProps.uid &&
+    const accountChanged = this.props.uid !== prevProps.uid;
+    const reloadSteam =
+      accountChanged &&
       process.env.REACT_APP_DESKTOP === "true" &&
-      isDesktopApp()
-    ) {
+      isDesktopApp();
+    if (reloadSteam) {
       cancelRequests(this.boardRequestIds);
       ++this.allScoresRequestId;
       this.loadBoards();
       if (this.state.leaderboardExpanded) void this.loadAllScores();
     }
-    if (this.props.uid && this.props.uid !== prevProps.uid) {
+    if (this.props.uid && accountChanged) {
       this.loadMyBests(this.props.uid);
     } else if (!this.props.uid && prevProps.uid) {
       cancelRequests(this.myBestRequestIds);
       this.setState({ myBests: {} });
+    }
+
+    // Synced wins can unlock another level without closing the scenario.
+    if (this.props.unlockedThrough !== prevProps.unlockedThrough) {
+      const previous = unlockedLevels(prevProps.unlockedThrough);
+      for (const difficulty of this.difficultiesSelectedFirst()) {
+        if (previous.includes(difficulty)) continue;
+        if (!reloadSteam) void this.loadBoard(difficulty);
+        if (this.props.uid && !accountChanged)
+          void this.loadMyBest(this.props.uid, difficulty);
+      }
     }
   }
 
@@ -289,7 +313,6 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
       leaderboardExpanded,
       leaderboardMinHeight,
     } = this.state;
-    // Public boards are eager; a visited difficulty keeps its own personal best.
     const scores = boards[difficulty]?.scores;
     const boardFailed = boards[difficulty]?.failed;
     const myTopScore = myBests[difficulty]?.score;
