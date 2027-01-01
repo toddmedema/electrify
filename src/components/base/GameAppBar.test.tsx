@@ -149,11 +149,11 @@ describe("GameAppBar", () => {
         buildPayment,
       });
     };
-    const { rerender } = render(frame(0, 20e6));
+    const { rerender } = render(frame(0, 20.4e6));
     const menu = screen.getByRole("button", { name: "menu" });
     act(() => menu.focus());
     rerender(frame(TICK_MINUTES, 21e6));
-    expect(screen.getByText(formatMoneyStable(20e6))).toBeVisible();
+    expect(screen.getByText("$20.4M")).toBeVisible();
     rerender(frame(TICK_MINUTES, 12e6, { id: 1, amount: 9e6, at: Date.now() }));
     expect(screen.getByText(formatMoneyStable(12e6))).toBeVisible();
     expect(menu).toHaveFocus();

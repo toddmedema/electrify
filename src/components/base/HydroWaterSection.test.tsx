@@ -152,3 +152,26 @@ it.each([false, true])(
     expect(group).toHaveAccessibleDescription(/Low Jan 20%/);
   },
 );
+
+it("distinguishes near and full reservoir fullness in the forecast and inspection", () => {
+  const points = [0.997, 1, 0.996].map((fraction, index) => ({
+    fraction,
+    monthNumber: index + 1,
+    year: 2025,
+    snowpackMm: 0,
+  }));
+  const water = within(showWater(0.997, false, points));
+  const group = water.getByRole("group", {
+    name: "Monthly reservoir forecast",
+  });
+  expect(group).toHaveAccessibleDescription(/Now <100%.*Low Mar <100%/);
+  expect(
+    water.getByRole("img", { name: /now <100%, lowest in March at <100%/ }),
+  ).toBeInTheDocument();
+  fireEvent.keyDown(group, { key: "Home" });
+  expect(group).toHaveAccessibleDescription("Now · Jan 2025 <100% full");
+  fireEvent.keyDown(group, { key: "ArrowRight" });
+  expect(group).toHaveAccessibleDescription("Feb 2025 100% full · month end");
+  fireEvent.keyDown(group, { key: "End" });
+  expect(group).toHaveAccessibleDescription("Mar 2025 <100% full · month end");
+});

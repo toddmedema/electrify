@@ -3,7 +3,10 @@ import { Button } from "@mui/material";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import TileWorkspaceSurface from "./TileWorkspaceSurface";
 import { facilityOutputFactor } from "../../helpers/Financials";
-import { formatPercent, formatWattsOfPeak } from "../../helpers/Format";
+import {
+  formatSummaryPercent,
+  formatWattsOfPeak,
+} from "../../helpers/SummaryFormat";
 import { createGame } from "../../testing/Simulator";
 
 afterEach(() => {
@@ -122,6 +125,8 @@ it.each(["Hydro", "Natural Gas"] as const)(
   (fuel) => {
     const game = createGame({ scenarioId: 108, seed: 4242 });
     const plant = game.facilities.find((f) => f.fuel === fuel)!;
+    plant.annualOutputDegradation = 0.01;
+    plant.currentW = plant.peakW / 2;
     const rated = plant.peakW * facilityOutputFactor(plant, game.date.minute);
     render(
       <TileWorkspaceSurface
@@ -137,7 +142,37 @@ it.each(["Hydro", "Natural Gas"] as const)(
     const reading = formatWattsOfPeak(plant.currentW, rated);
     expect(reading).not.toBe(formatWattsOfPeak(plant.currentW, plant.peakW));
     expect(screen.getByRole("dialog", { name: fuel })).toHaveTextContent(
-      `${reading} · ${formatPercent(plant.currentW / rated)}`,
+      `${reading} · ${formatSummaryPercent(plant.currentW / rated)}`,
     );
+  },
+);
+
+it.each([
+  [199.9e6, 200e6, "<100% of 200MW"],
+  [194.852e6, 194.862e6, "194.852/194.862MW"],
+] as const)(
+  "shows generator utilization once when output %d needs a qualifier",
+  (currentW, peakW, reading) => {
+    const game = createGame({ scenarioId: 108, seed: 4242 });
+    const plant = game.facilities.find((f) => f.fuel === "Natural Gas")!;
+    Object.assign(plant, {
+      currentW,
+      peakW,
+      minuteOperational: game.date.minute,
+    });
+    render(
+      <TileWorkspaceSurface
+        title="Gas"
+        focusKey="plant"
+        onClose={jest.fn()}
+        operatingFacility={{ facility: plant, minute: game.date.minute }}
+      >
+        Plant controls
+      </TileWorkspaceSurface>,
+    );
+    const panel = screen.getByRole("dialog", { name: "Gas" });
+    expect(panel).toHaveTextContent(reading);
+    expect(panel).not.toHaveTextContent(`${reading} · <100%`);
+    expect(panel).not.toHaveTextContent(`${reading} · 100%`);
   },
 );

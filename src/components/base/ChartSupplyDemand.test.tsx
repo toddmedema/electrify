@@ -209,9 +209,9 @@ it("makes unstacked fuel output and blackout meaning readable without the canvas
 });
 
 it.each([
-  [123e6, 124e6, "123MW", "120MW", "up"],
-  [127e6, 126e6, "127MW", "130MW", "down"],
-  [999e3, 1001e3, "999kW", "1MW", "up"],
+  [123e6, 124e6, "120MW", "120MW", "up"],
+  [127e6, 126e6, "130MW", "130MW", "down"],
+  [999e3, 1001e3, "1MW", "1MW", "up"],
 ])(
   "separates recorded %sW and forecast %sW ranges without reversing rounded bounds",
   (recorded, forecast, recordedLabel, forecastLabel, trend) => {

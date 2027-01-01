@@ -9,7 +9,10 @@ import {
 } from "../../Types";
 import type { gasConversionQuote } from "../../helpers/GasConversion";
 import { currentCash } from "../../helpers/GameSelectors";
-import { formatPercent, formatNumber } from "../../helpers/Format";
+import {
+  formatSummaryPercent,
+  formatSummaryNumber,
+} from "../../helpers/SummaryFormat";
 import ConfirmDialog from "./ConfirmDialog";
 import FacilityUpgradeAction from "./FacilityUpgradeAction";
 import DecisionImpactPreview from "./DecisionImpactPreview";
@@ -22,9 +25,8 @@ export default function GasConversion(props: {
   onRetrofit?: (payload: RetrofitFacilityAction) => void;
 }) {
   const [confirming, setConfirming] = React.useState(false);
-  const { formatMoneyConcise, formatPurchasePrice } = useMoney(
-    currencyForLocation(props.game.location, props.game.startingYear),
-  );
+  const { formatMoneyConcise, formatSummaryRate, formatPurchasePrice } =
+    useMoney(currencyForLocation(props.game.location, props.game.startingYear));
   const { facility, game, quote } = props;
   const cash = currentCash(game);
   const shortfall = Math.max(0, quote.cost - cash);
@@ -32,7 +34,7 @@ export default function GasConversion(props: {
     getInflationIndex(game.date, game.startingYear, game.seed) /
     (facility.costIndexAtBuild || 1);
   const costChange = (before: number, after: number, unit: string) =>
-    `${formatMoneyConcise(before * escalation)} → ${formatMoneyConcise(after)}/${unit}`;
+    `${formatSummaryRate(before * escalation)} → ${formatSummaryRate(after)}/${unit}`;
   return (
     <>
       {shortfall === 0 && (
@@ -76,7 +78,7 @@ export default function GasConversion(props: {
               {
                 concept: "fuel",
                 label: "Fuel use",
-                value: `${formatNumber(effectiveHeatRate(facility, game.date.minute) * 1000)} → ${formatNumber(effectiveHeatRate(facility, game.date.minute, quote.target.btuPerWh) * 1000)} Btu/kWh`,
+                value: `${formatSummaryNumber(effectiveHeatRate(facility, game.date.minute) * 1000)} → ${formatSummaryNumber(effectiveHeatRate(facility, game.date.minute, quote.target.btuPerWh) * 1000)} Btu/kWh`,
               },
               {
                 concept: "time",
@@ -86,7 +88,7 @@ export default function GasConversion(props: {
               {
                 concept: "supply",
                 label: "Minimum output",
-                value: `${formatPercent(facility.minimumStableOutput ?? 0)} → ${formatPercent(quote.target.minimumStableOutput ?? 0)}`,
+                value: `${formatSummaryPercent(facility.minimumStableOutput ?? 0)} → ${formatSummaryPercent(quote.target.minimumStableOutput ?? 0)}`,
               },
               {
                 concept: "money",

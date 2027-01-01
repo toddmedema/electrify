@@ -1,7 +1,7 @@
 import { POLICIES } from "../data/Policies";
 import { GameType, PolicyId, PolicyProgramType } from "../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "./DateTime";
-import { formatPercent, formatWatts } from "./Format";
+import { formatSummaryPercent, formatSummaryWatts } from "./SummaryFormat";
 import {
   BuildoutPolicyId,
   buildoutComplete,
@@ -43,7 +43,7 @@ export function programStatus(
     )
       return "No eligible equipment yet";
     return program.adoption > 0
-      ? `${program.tier} · rollout ${formatPercent(program.adoption)}`
+      ? `${program.tier} · rollout ${formatSummaryPercent(program.adoption)}`
       : program.tier;
   }
   const buildout = id as BuildoutPolicyId;
@@ -92,6 +92,6 @@ export function choiceStatus(
 /** What a finished rebate build-out leaves behind. */
 export function buildoutImpact(game: GameType, id: BuildoutPolicyId): string {
   return id === "solar"
-    ? `${formatWatts(POLICIES.solar.cap * programCustomers(game))} of rooftop panels`
-    : `Home and business demand ${formatPercent(POLICIES.efficiency.applianceSaving)} lower, heating and cooling ${formatPercent(POLICIES.efficiency.weatherSaving)} lower`;
+    ? `${formatSummaryWatts(POLICIES.solar.cap * programCustomers(game))} of rooftop panels`
+    : `Home and business demand ${formatSummaryPercent(POLICIES.efficiency.applianceSaving)} lower, heating and cooling ${formatSummaryPercent(POLICIES.efficiency.weatherSaving)} lower`;
 }

@@ -29,7 +29,11 @@ import {
   DataCenterSetupResponse,
 } from "../../helpers/DataCenterSetup";
 import { createDataCenterSetupWorker } from "../../helpers/DataCenterSetupClient";
-import { formatCount, formatWatts, formatNumber } from "../../helpers/Format";
+import { formatCount, formatWatts } from "../../helpers/Format";
+import {
+  formatSummaryWatts,
+  formatSummaryNumber,
+} from "../../helpers/SummaryFormat";
 import { prefetchLocationWeather } from "../../OfflineWeatherData";
 import { ScenarioType } from "../../Types";
 import ScreenPage from "../base/ScreenPage";
@@ -366,7 +370,7 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                     <summary>
                       <span>Grid size</span>
                       <span className="dataCenterSetupAccountCount">
-                        {formatCount(customerProfile.customers)} accounts
+                        {formatCount(customerProfile.customers, 2)} accounts
                       </span>
                     </summary>
                     <div className="dataCenterSetupDisclosureBody dataCenterSetupGridSizeBody">
@@ -403,7 +407,7 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                               {customerProfile?.annualMWh ? (
                                 <>
                                   Background electricity use is sized to{" "}
-                                  {formatNumber(
+                                  {formatSummaryNumber(
                                     customerProfile.annualMWh / 1000000,
                                   )}{" "}
                                   TWh per year for {customerProfile.serviceArea}
@@ -511,7 +515,9 @@ export default function DataCenterSetup({ onBack, onStart, onResume }: Props) {
                                           ` (${HYDRO_SITES[facility.hydroSiteId]?.name || facility.hydroSiteId})`}
                                       </td>
                                       <td>
-                                        {formatWatts(facility.peakW || 0)}
+                                        {formatSummaryWatts(
+                                          facility.peakW || 0,
+                                        )}
                                       </td>
                                     </tr>
                                   ),

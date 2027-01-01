@@ -13,11 +13,11 @@ import cloneDeep from "lodash.clonedeep";
 import { createGame } from "../../testing/Simulator";
 import { SCENARIOS } from "../../data/Scenarios";
 import { STANDARD_GAS_DESIGN_MIN_TEMP_C } from "../../data/Hazards";
+import { formatMoneyConcise, formatPercent } from "../../helpers/Format";
 import {
-  formatMoneyConcise,
-  formatMoneyStable,
-  formatPercent,
-} from "../../helpers/Format";
+  formatSummaryRate,
+  formatSummaryMoney,
+} from "../../helpers/SummaryFormat";
 import { getSolarOutputFactor } from "../../helpers/Energy";
 import { getTerrainWindOutputFactor } from "../../helpers/TerrainModifiers";
 import {
@@ -139,7 +139,7 @@ it("shows the delivered biomass price separately from its base price history", (
   const view = showDetails(game, plant);
   const economics = screen.getByRole("region", { name: "Economics" });
   expect(economics).toHaveTextContent(
-    `Delivered biomass price${formatMoneyStable(delivered)}/MMBtu`,
+    `Delivered biomass price${formatSummaryRate(delivered)}/MMBtu`,
   );
   view.rerender({ ...game, date: { ...game.date, monthsElapsed: 1 } });
   expect(economics).toHaveTextContent("Biomass base price, 2mo");
@@ -496,7 +496,7 @@ describe("weather resilience details", () => {
     expect(stats[0]).toHaveTextContent("Capacity");
     expect(stats[1]).toHaveTextContent("Current max output");
     expect(within(operation).getAllByRole("definition")[1]).toHaveTextContent(
-      "161MW (54%)",
+      "160MW (54%)",
     );
     // Non-hazard events use the help that covers both aging and event limits.
     expect(
@@ -592,7 +592,7 @@ describe("weather resilience details", () => {
     solar.minuteOperational = game.date.minute - 0.7 * 12 * MINUTES_PER_MONTH;
     showDetails(game, solar);
     const operation = screen.getByRole("region", { name: "Operation" });
-    expect(operation).toHaveTextContent("299MW");
+    expect(operation).toHaveTextContent("Current max output300MW (<100%)");
     expect(operation).toHaveTextContent("(<100%)");
   });
 });
@@ -671,7 +671,7 @@ describe("fixed upkeep", () => {
     showDetails(game, facility);
     const economics = screen.getByRole("region", { name: "Economics" });
     expect(economics).toHaveTextContent(
-      `Fixed${formatMoneyConcise(facility.annualOperatingCost, currencyForLocation(game.location, game.startingYear))}/yr`,
+      `Fixed${formatSummaryMoney(facility.annualOperatingCost, currencyForLocation(game.location, game.startingYear))}/yr`,
     );
     expect(economics).not.toHaveTextContent("Variable");
     expect(economics).not.toHaveTextContent("while paused");
@@ -686,10 +686,10 @@ describe("fixed upkeep", () => {
     showDetails(game, solar);
     const economics = screen.getByRole("region", { name: "Economics" });
     expect(economics).toHaveTextContent(
-      `Fixed${formatMoneyConcise(solar.annualOperatingCost / 2, currencyForLocation(game.location, game.startingYear))}/yr · half rate while paused`,
+      `Fixed${formatSummaryMoney(solar.annualOperatingCost / 2, currencyForLocation(game.location, game.startingYear))}/yr · half rate while paused`,
     );
     expect(economics).not.toHaveTextContent(
-      `${formatMoneyConcise(solar.annualOperatingCost, currencyForLocation(game.location, game.startingYear))}/yr`,
+      `${formatSummaryMoney(solar.annualOperatingCost, currencyForLocation(game.location, game.startingYear))}/yr`,
     );
   });
 
@@ -702,7 +702,7 @@ describe("fixed upkeep", () => {
     showDetails(game, gas);
     const economics = screen.getByRole("region", { name: "Economics" });
     expect(economics).toHaveTextContent(
-      `Fixed${formatMoneyConcise(gas.annualOperatingCost, currencyForLocation(game.location, game.startingYear))}/yr`,
+      `Fixed${formatSummaryMoney(gas.annualOperatingCost, currencyForLocation(game.location, game.startingYear))}/yr`,
     );
     expect(economics).toHaveTextContent("Variable€");
     expect(economics).not.toHaveTextContent("$");
@@ -752,6 +752,18 @@ it("hides retrofit actions after permanent shutdown", () => {
   expect(
     screen.queryByRole("region", { name: "Upgrades" }),
   ).not.toBeInTheDocument();
+});
+
+it("shows fractional plant age in operation and retrofit decisions", async () => {
+  const game = createGame({ scenarioId: 104, seed: 4242 });
+  const oil = game.facilities.find((f) => f.fuel === "Oil")!;
+  oil.minuteOperational = game.date.minute - 182 * MINUTES_PER_MONTH;
+  render(details(game, oil, jest.fn(), { onRenew: jest.fn() }));
+  expect(screen.getByText(`15.2 / ${oil.lifespanYears} yr`)).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Retrofit" }));
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+    /age resets from 15\.2 years to zero/,
+  );
 });
 
 it("requires a new review if the retrofit price changes while the dialog is open", () => {

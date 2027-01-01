@@ -17,7 +17,7 @@ import {
 } from "../../Constants";
 import { DifficultyType, ScoreType } from "../../Types";
 import { BOARD_ROWS, loadLeaderboard } from "../../Leaderboard";
-import { formatScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { isDesktopApp } from "../../Desktop";
 
 interface Props {
@@ -411,7 +411,7 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
                   <TableCell className="rank" />
                   <TableCell>Your best</TableCell>
                   <TableCell align="right">
-                    {formatScore(myTopScore.score)}
+                    {formatRankedScore(myTopScore.score)}
                   </TableCell>
                   {leaderboardExpanded && (
                     <TableCell>
@@ -455,7 +455,7 @@ export default class ScenarioLeaderboard extends React.Component<Props, State> {
                       {/* Scores set before display names existed carry no name */}
                       <TableCell>{score.displayName || "Anonymous"}</TableCell>
                       <TableCell align="right">
-                        {formatScore(score.score)}
+                        {formatRankedScore(score.score)}
                       </TableCell>
                       {leaderboardExpanded && (
                         <TableCell>

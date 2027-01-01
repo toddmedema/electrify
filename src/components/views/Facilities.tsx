@@ -62,15 +62,14 @@ import {
   facilityRatedW,
 } from "../../helpers/Financials";
 import { storyOutputMultiplier } from "../../helpers/Story";
+import { formatBuildMonths, formatDays } from "../../helpers/Format";
 import {
   formatWattHoursOfPeak,
-  formatWatts,
-  formatWattsOfPeak,
-  formatWattsInUnit,
-  formatBuildMonths,
-  getWattUnit,
-  formatDays,
-} from "../../helpers/Format";
+  formatSummaryWatts,
+  formatPeakReading,
+  formatSummaryPercent,
+  formatLimitedOutput,
+} from "../../helpers/SummaryFormat";
 import ChartSupplyDemand from "../base/ChartSupplyDemand";
 import { getDispatchOrderedFuels } from "../../helpers/Energy";
 import FlowBar from "../base/FlowBar";
@@ -336,20 +335,23 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
     ? (constructionFraction(facility) ?? 0)
     : upgradeWork?.progress;
   const builtFraction = progress ?? 1;
-  const unit = getWattUnit(effectivePeakW);
   // Show the worn rating before applying any temporary event limit.
-  const outputReading =
-    storyOutputMultiplier < 1 ? (
-      <>
-        {formatWattsOfPeak(outputW, effectivePeakW).split("/")[0]}/
-        <s>
-          {formatWattsInUnit(effectivePeakW, unit, 3).replace(/[^0-9.,]/g, "")}
-        </s>{" "}
-        {formatWattsInUnit(effectivePeakW * storyOutputMultiplier, unit, 3)}
-      </>
-    ) : (
-      formatWattsOfPeak(outputW, effectivePeakW)
-    );
+  const limited =
+    storyOutputMultiplier < 1
+      ? formatLimitedOutput(
+          outputW,
+          effectivePeakW,
+          effectivePeakW * storyOutputMultiplier,
+        )
+      : null;
+  const power = formatPeakReading(outputW, effectivePeakW);
+  const outputReading = limited ? (
+    <>
+      {limited.output}/<s>{limited.nameplate}</s> {limited.available}
+    </>
+  ) : (
+    power.reading
+  );
   const repowerPercent = Math.floor(builtFraction * 100);
   const activityLabel = waitingForGrid
     ? "waiting for grid connection"
@@ -410,10 +412,14 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
   } else {
     reading = outputReading;
     // A reservoir row's percentage would read as how full it is, which its gauge already shows.
-    if (!(fuel === "Hydro" && facility.reservoirCapacityWh))
+    if (
+      Math.abs(outputW) <= effectivePeakW &&
+      (limited || !power.qualified) &&
+      !(fuel === "Hydro" && facility.reservoirCapacityWh)
+    )
       reading = (
         <>
-          {reading} · {Math.round(Math.abs(outputFraction) * 100)}%
+          {reading} · {formatSummaryPercent(Math.abs(outputFraction))}
         </>
       );
     if (fuel === "Hydro" && facility.reservoirCapacityWh) {
@@ -599,8 +605,8 @@ function FacilityListItem(props: FacilityListItemProps): React.JSX.Element {
                             className="storyDerateBadge"
                             color="warning"
                             size="small"
-                            label={`${Math.round(storyOutputMultiplier * 100)}% limit`}
-                            aria-label={`Temporarily limited to ${Math.round(storyOutputMultiplier * 100)}% of current maximum`}
+                            label={`${formatSummaryPercent(storyOutputMultiplier)} limit`}
+                            aria-label={`Temporarily limited to ${formatSummaryPercent(storyOutputMultiplier)} of current maximum`}
                           />
                         </Tooltip>
                       )}
@@ -1517,7 +1523,8 @@ export default class Facilities extends React.Component<Props, SelectionState> {
                     </div>
                   ) : (
                     <span className="facilitySectionFlow">
-                      {"Generating " + formatWatts(currentGenerationW(game))}
+                      {"Generating " +
+                        formatSummaryWatts(currentGenerationW(game))}
                     </span>
                   )}
                 </Typography>

@@ -18,7 +18,7 @@ import { ShareNetworkIcon } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import ConceptIcon from "./ConceptIcon";
 import { VictoryType } from "../../Types";
 import { canShare, shareText, type ShareResultType } from "../../helpers/Share";
-import { formatScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { ResultScore, resultTitle, RunDebrief } from "./RunResult";
 import { isDesktopApp } from "../../Desktop";
 import SignInButtons from "./SignInButtons";
@@ -218,7 +218,9 @@ export default function VictoryDialog(props: Props): React.JSX.Element {
             {isPersonalBest ? (
               <span>New personal best</span>
             ) : (
-              <span>Personal best {formatScore(previousBest as number)}</span>
+              <span>
+                Personal best {formatRankedScore(previousBest as number)}
+              </span>
             )}
           </Typography>
         )}

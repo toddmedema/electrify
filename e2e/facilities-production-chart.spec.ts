@@ -902,7 +902,7 @@ for (const theme of ["dark"] as const) {
       '.facilityRow[data-facility="Battery"] .facilityDetails',
     );
     await expect(battery).toContainText("Lifetime cycles");
-    await expect(battery).toContainText("Usable capacity124MWh");
+    await expect(battery).toContainText("Usable capacity120MWh");
     await reviewScreenshot(battery, {
       path: info.outputPath(`battery-${theme}.png`),
       animations: "disabled",

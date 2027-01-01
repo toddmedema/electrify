@@ -12,6 +12,7 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import gameReducer from "../../reducers/Game";
 import uiReducer from "../../reducers/UI";
+import { currentTick } from "../../helpers/GameSelectors";
 import { createGame } from "../../testing/Simulator";
 import * as client from "../../helpers/PolicyPreviewClient";
 import * as preview from "../../helpers/PolicyPreview";
@@ -20,7 +21,7 @@ import { ProgramsScreen } from "./CustomerPrograms";
 import { PolicyId } from "../../Types";
 import { GENERATORS } from "../../data/Facilities";
 import { POLICIES, POLICY_IDS } from "../../data/Policies";
-import { formatMoneyConcise } from "../../helpers/Format";
+import { formatSummaryMoney } from "../../helpers/SummaryFormat";
 import { emptyPolicies, programCustomers } from "../../helpers/Policies";
 import { suggestedPolicyStartHour } from "../../helpers/PolicyWindow";
 
@@ -40,6 +41,23 @@ const fact = (label: string) => {
 jest.mock("../../helpers/PolicyPreviewClient", () => ({
   createPolicyPreviewWorker: jest.fn(),
 }));
+
+test("catalog cash retains top bar precision in the text and accessible label", () => {
+  const game = createGame({ scenarioId: 106, seed: 61 });
+  currentTick(game)!.cash = 20.4e6;
+  const store = configureStore({
+    reducer: { game: gameReducer, ui: uiReducer },
+    preloadedState: { game },
+  });
+  render(
+    <Provider store={store}>
+      <ProgramsScreen onClose={jest.fn()} />
+    </Provider>,
+  );
+  expect(screen.getByLabelText("Available cash $20.4M")).toHaveTextContent(
+    /^\$20\.4M$/,
+  );
+});
 
 test("catalog shows only title and status, and starting a program is one explicit decision", () => {
   const game = createGame({ scenarioId: 106 });
@@ -669,9 +687,9 @@ test("solar facts compare a same-size facility and distinguish annual energy fro
     [],
   ).find((g) => g.name === "Solar")!;
   expect(fact(comparable)).toBe(
-    formatMoneyConcise(quote.buildCost) +
+    formatSummaryMoney(quote.buildCost) +
       " upfront + " +
-      formatMoneyConcise(quote.annualOperatingCost / 12) +
+      formatSummaryMoney(quote.annualOperatingCost / 12) +
       "/mo",
   );
   expect(screen.getByLabelText(/^Available cash/)).not.toHaveTextContent(

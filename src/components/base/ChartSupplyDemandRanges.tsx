@@ -3,10 +3,8 @@ import uPlot from "uplot";
 import { TickPresentFutureType } from "../../Types";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import {
-  formatForecastWatts as formatWatts,
-  formatWatts as formatObservedWatts,
+  formatForecastWatts,
   formatForecastWattsAxis as formatWattsAxis,
-  formatForecastNumber,
 } from "../../helpers/Format";
 import { chartPalette, withAlpha } from "../../Theme";
 import UPlotChart, { BuildContext } from "./UPlotChart";
@@ -201,8 +199,8 @@ function buildOptions({ getState, scale }: BuildContext<State>): uPlot.Options {
 
 /** A range as formatted; one value when both ends round to the same reading. */
 export function formatWattRange(min: number, max: number): string {
-  const low = formatWatts(min);
-  const high = formatWatts(max);
+  const low = formatForecastWatts(min);
+  const high = formatForecastWatts(max);
   return low === high ? low : `${low}–${high}`;
 }
 
@@ -211,11 +209,11 @@ function tooltip(index: number, state: State): string {
   const date = getDateFromMinute(range.minute, state.startingYear);
   const period = `${date.month} ${date.year}`;
   if (!range.projected) {
-    return `${period} · recorded average\nSupply: ${formatObservedWatts(range.supplyMin)}\nDemand: ${formatObservedWatts(range.demandMin)}`;
+    return `${period} · recorded average\nSupply: ${formatForecastWatts(range.supplyMin)}\nDemand: ${formatForecastWatts(range.demandMin)}`;
   }
   const shortfall =
     range.peakShortfall > 0
-      ? `${formatWatts(range.unmetSum / range.sampleCount)} avg unmet · ${formatWatts(range.peakShortfall)} peak`
+      ? `${formatForecastWatts(range.unmetSum / range.sampleCount)} avg unmet · ${formatForecastWatts(range.peakShortfall)} peak`
       : "No shortfall";
   return `${period}\nSupply: ${formatWattRange(range.supplyMin, range.supplyMax)}\nDemand: ${formatWattRange(range.demandMin, range.demandMax)}\n${shortfall}`;
 }
@@ -255,10 +253,8 @@ export default function ChartSupplyDemandRanges(
   return (
     <UPlotChart<State>
       id="chartForecastSupplyDemand"
-      ariaLabel={`Monthly ranges of estimated electricity supply and demand. ${worst && worstDate ? `${formatForecastNumber(marked)} forecast ${marked === 1 ? "month" : "months"} with unmet demand marked; the largest peak shortfall is ${formatWatts(worst.peakShortfall)} in ${worstDate.month} ${worstDate.year}` : "No forecast months with unmet demand"}`}
-      formatSummaryValue={(value, series) =>
-        (series % 2 === 0 ? formatObservedWatts : formatWatts)(value)
-      }
+      ariaLabel={`Monthly ranges of estimated electricity supply and demand. ${worst && worstDate ? `${marked} forecast ${marked === 1 ? "month" : "months"} with unmet demand marked; the largest peak shortfall is ${formatForecastWatts(worst.peakShortfall)} in ${worstDate.month} ${worstDate.year}` : "No forecast months with unmet demand"}`}
+      formatSummaryValue={formatForecastWatts}
       height={props.height}
       state={{
         ranges,

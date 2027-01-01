@@ -14,6 +14,7 @@ import { SWIPE_DISMISS_EXIT_MS } from "./SwipeDismiss";
 import { store } from "../../Store";
 import { createGame } from "../../testing/Simulator";
 import { currentTick } from "../../helpers/GameSelectors";
+import * as forecast from "../../engine/Forecast";
 import { lowCashRateQuote } from "../../helpers/LowCashRate";
 import { navigate } from "../../reducers/Card";
 import { GameType } from "../../Types";
@@ -50,6 +51,23 @@ afterEach(() => {
   store.dispatch(dialogClose());
   store.dispatch(quit());
   jest.useRealTimers();
+});
+
+it("keeps the quoted percentage consistent with the rate applied", () => {
+  store.dispatch(delta({ dollarsPerkWh: 0.04 }));
+  const closingCash = jest
+    .spyOn(forecast, "forecastMonthClosingCashAtCustomerRate")
+    .mockImplementation((_, rate) => (rate >= 0.0449 ? 1 : -1));
+  try {
+    store.dispatch(offerLowCashWarning());
+    const warning = notice();
+    expect(warning.detail).toBe("New rate 4.49¢/kWh");
+    expect(warning.actionLabel).toBe("Raise rates 12.25%");
+    warning.action!({} as React.MouseEvent<HTMLElement>);
+    expect(store.getState().game.dollarsPerkWh).toBe(0.0449);
+  } finally {
+    closingCash.mockRestore();
+  }
 });
 
 it("pauses in the stack, quotes the exact rate, and restores the previous speed", () => {

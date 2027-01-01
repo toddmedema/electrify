@@ -101,10 +101,13 @@ async function execute(plan, run) {
 function parseGroup(args) {
   if (!args.length) return "all";
   if (args.length === 1 && args[0] === "--cpu-only") return "cpu";
-  if (args.length === 1 && /^--group=(cpu|browser|desktop|all)$/.test(args[0]))
+  if (
+    args.length === 1 &&
+    /^--group=(cpu|cpu-checks|simulation|browser|desktop|all)$/.test(args[0])
+  )
     return args[0].slice("--group=".length);
   throw new Error(
-    "Usage: test:ci-all -- [--group=cpu|browser|desktop|all | --cpu-only]",
+    "Usage: test:ci-all -- [--group=cpu|cpu-checks|simulation|browser|desktop|all | --cpu-only]",
   );
 }
 
@@ -115,6 +118,12 @@ function planForRun(
   platform = process.platform,
 ) {
   const plan = commands(cores);
+  // Keep the complete windowless plan for local runs. Hosted workers divide that
+  // same plan so covered units and simulations have independent time budgets.
+  if (group === "simulation")
+    plan.simulation = plan.cpu.filter((step) => step.group === "simulation");
+  if (group === "cpu-checks")
+    plan[group] = plan.cpu.filter((step) => step.group !== "simulation");
   if (group !== "all" && !Object.hasOwn(plan, group))
     throw new Error(`Unknown test group: ${group}`);
   const selected = group === "all" ? plan : { [group]: plan[group] };
@@ -141,8 +150,9 @@ function planForRun(
 }
 
 async function main(args = process.argv.slice(2)) {
-  const group = parseGroup(args);
-  const plan = planForRun(group);
+  const selection = parseGroup(args);
+  const plan = planForRun(selection);
+  const group = selection === "cpu-checks" ? "cpu" : selection;
   const source = spawnSync("git", ["show", "-s", "--format=%H %T", "HEAD"], {
     encoding: "utf8",
     windowsHide: true,

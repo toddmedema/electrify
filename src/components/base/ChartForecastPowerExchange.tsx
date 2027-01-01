@@ -21,12 +21,13 @@ import {
   MINUTES_PER_MONTH,
 } from "../../helpers/DateTime";
 import {
-  formatForecastMoney,
-  formatMoneyConcise,
   formatForecastWatts,
-  formatWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
+import {
+  formatExchangeReadings,
+  formatSummaryRate,
+} from "../../helpers/SummaryFormat";
 import { chartPalette } from "../../Theme";
 
 export interface Props {
@@ -213,7 +214,11 @@ function tooltip(idx: number, state: State): string {
   const point = state.points[idx];
   const projected =
     state.nowMinute !== undefined && point.minute >= state.nowMinute;
-  const watts = projected ? formatForecastWatts : formatWatts;
+  const { imports, exports, capacity } = formatExchangeReadings(
+    point.importedW,
+    point.exportedW,
+    point.capacityW,
+  );
   let header: string;
   if (state.monthly) {
     const date = getDateFromMinute(point.minute, state.startingYear);
@@ -226,10 +231,10 @@ function tooltip(idx: number, state: State): string {
   }
   return [
     header,
-    `Imports: ${watts(point.importedW)}`,
-    `Exports: ${watts(point.exportedW)}`,
-    `Neighbor price: ${(projected ? formatForecastMoney : formatMoneyConcise)(point.pricePerMWh, state.currency)}/MWh`,
-    `Line capacity: ${watts(point.capacityW)}`,
+    `Imports: ${imports}`,
+    `Exports: ${exports}`,
+    `Neighbor price: ${formatSummaryRate(point.pricePerMWh, state.currency)}/MWh`,
+    `Line capacity: ${capacity}`,
   ].join("\n");
 }
 
@@ -343,11 +348,7 @@ export default class ChartForecastPowerExchange extends React.PureComponent<
         <UPlotChart<State>
           id="chartForecastPowerExchange"
           ariaLabel="Chart of predicted imports and exports over your interties. Imports plot above zero and exports below zero"
-          formatSummaryValue={(value, _series, point) =>
-            (currentMinute !== undefined && minutes[point] >= currentMinute
-              ? formatForecastWatts
-              : formatWatts)(value)
-          }
+          formatSummaryValue={formatForecastWatts}
           summaryRangeGroup={(_series, point) =>
             currentMinute !== undefined && minutes[point] >= currentMinute
               ? "forecast"

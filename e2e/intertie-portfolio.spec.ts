@@ -3,6 +3,7 @@ import { expectContinuousDialogSurface } from "./dialog-surface";
 import path from "path";
 import { getCostTableDeflator } from "../src/data/Economy";
 import { formatPurchasePrice } from "../src/helpers/Format";
+import { formatSummaryMoney } from "../src/helpers/SummaryFormat";
 import { expect, test } from "./fixtures";
 import { openAvailableInterties, openFleet } from "./layout";
 
@@ -25,8 +26,11 @@ test.describe(() => {
     });
     const card = page.locator(".transmissionProject").filter({ has: review });
     // Wildfire Emergency orders this $18M project in 2022 dollars.
-    const price = formatPurchasePrice(18e6 * getCostTableDeflator(2022));
-    await expect(card.getByText(price, { exact: true })).toBeVisible();
+    const cost = 18e6 * getCostTableDeflator(2022);
+    const price = formatPurchasePrice(cost);
+    await expect(
+      card.getByText(formatSummaryMoney(cost), { exact: true }),
+    ).toBeVisible();
     const metrics = card.locator(".buildOptionMetrics");
     const cells = metrics.locator(":scope > .buildOptionMetric");
     await expect(cells).toHaveCount(5);

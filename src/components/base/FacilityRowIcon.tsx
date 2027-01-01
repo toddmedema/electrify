@@ -8,7 +8,7 @@ import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { chartPalette, facilityColor } from "../../Theme";
 import { FacilityOperatingType, isStorage } from "../../Types";
 import { facilityIconSrc } from "../../helpers/FacilityIcon";
-import { formatWattHoursOfPeak } from "../../helpers/Format";
+import { formatWattHoursOfPeak } from "../../helpers/SummaryFormat";
 import AppIcon from "./AppIcon";
 import ConceptIcon from "./ConceptIcon";
 
@@ -83,6 +83,15 @@ export default function FacilityRowIcon({
     facility.yearsToBuildLeft > 0
       ? null
       : facilityStoredFraction(facility, minute);
+  const percent =
+    capacityFraction === null
+      ? 0
+      : Math.max(0, Math.min(1, capacityFraction)) * 100;
+  // Keep whole percentages unless rounding would announce an incomplete charge as full.
+  const meterValue =
+    percent < 100 && Math.round(percent) === 100
+      ? percent
+      : Math.round(percent);
   return (
     <ListItemAvatar
       className="facilityRowIcon"
@@ -105,11 +114,7 @@ export default function FacilityRowIcon({
             aria-label={storage ? "Stored energy" : undefined}
             aria-valuemin={storage ? 0 : undefined}
             aria-valuemax={storage ? 100 : undefined}
-            aria-valuenow={
-              storage
-                ? Math.round(Math.max(0, Math.min(1, capacityFraction)) * 100)
-                : undefined
-            }
+            aria-valuenow={storage ? meterValue : undefined}
             aria-valuetext={
               storage
                 ? formatWattHoursOfPeak(

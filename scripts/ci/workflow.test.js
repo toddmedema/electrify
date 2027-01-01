@@ -25,6 +25,7 @@ test("PR CI isolates three browser shards and retains every other build and test
     "cpu",
     "desktop",
     "platform",
+    "simulation",
   ]);
   assert.deepEqual(Object.keys(jobs.platform.strategy.matrix), ["include"]);
   const workers = jobs.platform.strategy.matrix.include;
@@ -83,10 +84,11 @@ test("PR CI isolates three browser shards and retains every other build and test
     if (uses === "actions/upload-artifact@v7")
       assert.equal(step["continue-on-error"], undefined);
 
-  for (const group of ["cpu", "browser", "desktop"]) {
+  for (const group of ["cpu", "simulation", "browser", "desktop"]) {
     const job = jobs[group];
     assert.equal(job["runs-on"], "ubuntu-22.04");
-    if (group !== "cpu") assert.equal(job.needs, "build");
+    if (["browser", "desktop"].includes(group))
+      assert.equal(job.needs, "build");
     assert(
       job.steps.some(
         ({ uses, with: options }) =>
@@ -96,7 +98,10 @@ test("PR CI isolates three browser shards and retains every other build and test
     const runs = job.steps.flatMap(({ run }) => (run ? [run] : []));
     const harness = runs.filter((run) => run.includes("npm run test:ci-all"));
     assert.equal(harness.length, 1);
-    assert.match(harness[0], new RegExp(`--group=${group}(?:'|$)`));
+    assert.match(
+      harness[0],
+      new RegExp(`--group=${group === "cpu" ? "cpu-checks" : group}(?:'|$)`),
+    );
     assert(!runs.some((run) => /^npm run (build|desktop:build)$/.test(run)));
     assert(
       runs.includes("npm run compatibility:generate && npm run icons:generate"),
@@ -156,7 +161,7 @@ test("PR CI isolates three browser shards and retains every other build and test
     jobs.desktop.env.ELECTRIFY_EXECUTABLE,
     /linux-unpacked\/Electrify$/,
   );
-  for (const group of ["cpu", "browser", "desktop"]) {
+  for (const group of ["cpu", "simulation", "browser", "desktop"]) {
     const steps = jobs[group].steps;
     assert.equal(
       steps.some(
@@ -171,7 +176,7 @@ test("PR CI isolates three browser shards and retains every other build and test
           "npx playwright install --with-deps --only-shell chromium",
         ),
       ),
-      group !== "cpu",
+      ["browser", "desktop"].includes(group),
     );
     assert.equal(
       steps.some(({ run }) => run?.includes("xvfb-run")),
@@ -203,6 +208,7 @@ test("CI fetches public assets once and limits LFS to each job's inputs", () => 
   for (const job of [
     jobs.build,
     jobs.cpu,
+    jobs.simulation,
     jobs.browser,
     jobs.desktop,
     jobs.platform,
@@ -219,6 +225,7 @@ test("CI fetches public assets once and limits LFS to each job's inputs", () => 
     );
   assert.deepEqual(assetSteps(jobs.build), ["public"]);
   assert.deepEqual(assetSteps(jobs.cpu), ["cpu"]);
+  assert.deepEqual(assetSteps(jobs.simulation), ["cpu"]);
   assert.deepEqual(assetSteps(jobs.browser), []);
   assert.deepEqual(assetSteps(deploy), ["public"]);
   for (const job of [jobs.desktop, jobs.platform]) {
@@ -252,7 +259,11 @@ test("trusted master runs warm all three transform caches", () => {
     `\${{ github.event_name != 'push' }}`,
   );
   assert.deepEqual(
-    [...config.jobs.cpu.steps, ...config.jobs.desktop.steps]
+    [
+      ...config.jobs.cpu.steps,
+      ...config.jobs.simulation.steps,
+      ...config.jobs.desktop.steps,
+    ]
       .filter(({ uses }) => uses === "./.github/actions/jest-cache")
       .map(({ with: options }) => options.group),
     ["unit", "simulation", "world-advance"],
@@ -273,7 +284,14 @@ test("trusted master runs warm all three transform caches", () => {
 test("the required gate rejects every failed, skipped, cancelled or timed-out dependency", () => {
   const { jobs } = workflow();
   assert.equal(jobs.check.if, "always()");
-  const dependencies = ["browser", "build", "cpu", "desktop", "platform"];
+  const dependencies = [
+    "browser",
+    "build",
+    "cpu",
+    "desktop",
+    "platform",
+    "simulation",
+  ];
   assert.deepEqual([...jobs.check.needs].sort(), dependencies);
   // The gate reads the whole `needs` context, so a new dependency cannot be left out of it.
   const [checkout, gate] = jobs.check.steps;
@@ -327,6 +345,35 @@ test("the required gate rejects every failed, skipped, cancelled or timed-out de
         `${dependency}: ${result}`,
       );
     }
+});
+
+test("independent CPU workers run the complete windowless plan exactly once", () => {
+  const { jobs } = workflow();
+  const hosted = (name) => {
+    const job = jobs[name];
+    assert.ok(job, name + " must run independently");
+    assert.equal(job.needs, undefined);
+    assert.equal(job["timeout-minutes"], 60);
+    const step = job.steps.find(({ run }) =>
+      run?.startsWith("npm run test:ci-all "),
+    );
+    assert.equal(step["continue-on-error"], undefined);
+    const group = parseGroup(step.run.split(" -- ")[1].split(" "));
+    return Object.values(
+      planForRun(group, { GITHUB_ACTIONS: "true" }, 4, "linux"),
+    ).flat();
+  };
+  const cpu = hosted("cpu");
+  const simulation = hosted("simulation");
+  const local = commands(4).cpu;
+  assert.deepEqual(
+    simulation,
+    local.filter((step) => step.script === "test:sim"),
+  );
+  assert.deepEqual(
+    cpu,
+    local.filter((step) => step.script !== "test:sim"),
+  );
 });
 
 test("one test plan retains every suite, full browser coverage and all static checks", () => {

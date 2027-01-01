@@ -76,13 +76,13 @@ import {
   touIncrease,
   samePolicyChoice,
 } from "../../helpers/Policies";
+import { formatForecastNumber } from "../../helpers/Format";
 import {
-  formatForecastNumber,
-  formatNumber,
-  formatForecastPercent as formatPercent,
-  formatForecastWatts as formatWatts,
-  formatForecastWattHours as formatWattHours,
-} from "../../helpers/Format";
+  formatSummaryNumber,
+  formatSummaryPercent,
+  formatSummaryWatts,
+  formatSummaryWattHours,
+} from "../../helpers/SummaryFormat";
 import { createPolicyPreviewWorker } from "../../helpers/PolicyPreviewClient";
 import { useWorkerRequest } from "../base/useWorkerRequest";
 import {
@@ -197,7 +197,7 @@ function FlexibilitySummary({
   program: PolicyProgramType;
   month: number;
 }) {
-  const { formatMoneyConcise } = useMoney();
+  const { formatSummaryMoney } = useMoney();
   const year = game.startingYear + Math.floor(month / 12);
   const available = flexibilityAvailable(game, id, month);
   const fullRollout: GameType = {
@@ -230,8 +230,8 @@ function FlexibilitySummary({
   const facts: ProgramFact[] = [
     {
       label: "Participation payments",
-      value: `${formatMoneyConcise(flexibilityMonthlyCost(game, id, game.date.monthsElapsed))}/mo`,
-      detail: `${formatMoneyConcise(flexibilityMonthlyCost(fullRollout, id, month))}/mo at full rollout while on`,
+      value: `${formatSummaryMoney(flexibilityMonthlyCost(game, id, game.date.monthsElapsed))}/mo`,
+      detail: `${formatSummaryMoney(flexibilityMonthlyCost(fullRollout, id, month))}/mo at full rollout while on`,
     },
   ];
   const equipment: ProgramFact[] = [
@@ -241,20 +241,20 @@ function FlexibilitySummary({
     },
     {
       label: "Rollout",
-      value: formatPercent(program.adoption),
+      value: formatSummaryPercent(program.adoption),
       detail: `${flexibilityMonths(id)} months to full rollout`,
     },
   ];
   if (id === "evCharging")
     equipment.push({
       label: "Electric-car fleet",
-      value: `${formatPercent(electricVehicleEligibility(year, game.location).fleetShare)} of local cars`,
+      value: `${formatSummaryPercent(electricVehicleEligibility(year, game.location).fleetShare)} of local cars`,
       detail: "Compatible chargers only",
     });
   if (battery)
     equipment.push({
       label: "Enrolled storage",
-      value: `${formatWatts(customerBatterySustainedW(battery))} / ${formatWattHours(battery.capacityWh)}`,
+      value: `${formatSummaryWatts(customerBatterySustainedW(battery))} / ${formatSummaryWattHours(battery.capacityWh)}`,
       detail: "Four-hour power · 20% household reserve",
     });
   return (
@@ -279,13 +279,13 @@ function BuildoutProgress({
   id: BuildoutPolicyId;
   program: PolicyProgramType;
 }) {
-  const { formatMoneyConcise } = useMoney();
+  const { formatSummaryMoney } = useMoney();
   const months = buildoutMonths(id);
   const complete = buildoutComplete(program.adoption);
   const done = buildoutMonthsDone(id, program.adoption);
   const progress = complete
     ? programStatus(game, id, program)
-    : `${program.tier === "On" ? "In progress · Month" : "Paused after month"} ${done} of ${months} · ${formatMoneyConcise(program.spent)} spent`;
+    : `${program.tier === "On" ? "In progress · Month" : "Paused after month"} ${done} of ${months} · ${formatSummaryMoney(program.spent)} spent`;
   return (
     <Box sx={{ display: "grid", gap: 1 }}>
       <LinearProgress
@@ -315,7 +315,7 @@ function BuildoutSummary({
   effective: number;
   end: number;
 }) {
-  const { formatMoneyConcise } = useMoney();
+  const { formatSummaryMoney } = useMoney();
   const snapshot = useEstimateSnapshot(game);
   const solar = React.useMemo(() => {
     const now = currentTick(snapshot);
@@ -345,13 +345,13 @@ function BuildoutSummary({
           0,
         )) /
       ticks.length;
-    const energy = (wh: number) => `${formatWattHours(wh)}/yr`;
+    const energy = (wh: number) => `${formatSummaryWattHours(wh)}/yr`;
     return {
-      impact: `${formatWatts(peakW)} (est ${energy(annualWh * POLICIES.solar.derate)}) of rooftop panels`,
-      label: `Facility comparable (${formatWatts(peakW)}/${energy(annualWh)})`,
-      cost: `${formatMoneyConcise(facility.buildCost)} upfront + ${formatMoneyConcise(facility.annualOperatingCost / 12)}/mo`,
+      impact: `${formatSummaryWatts(peakW)} (est ${energy(annualWh * POLICIES.solar.derate)}) of rooftop panels`,
+      label: `Facility comparable (${formatSummaryWatts(peakW)}/${energy(annualWh)})`,
+      cost: `${formatSummaryMoney(facility.buildCost)} upfront + ${formatSummaryMoney(facility.annualOperatingCost / 12)}/mo`,
     };
-  }, [snapshot, id, formatMoneyConcise]);
+  }, [snapshot, id, formatSummaryMoney]);
   const impact = solar?.impact ?? buildoutImpact(game, id);
   const months = buildoutMonths(id);
   const complete = buildoutComplete(program.adoption);
@@ -370,15 +370,15 @@ function BuildoutSummary({
         : "If resumed now";
   const facts: ProgramFact[] = complete
     ? [
-        { label: "Total spent", value: formatMoneyConcise(program.spent) },
+        { label: "Total spent", value: formatSummaryMoney(program.spent) },
         { label: "Result", value: impact, wide: true },
       ]
     : [
         {
           label: "Monthly cost",
-          value: `${formatMoneyConcise(policyBudget(game, id, "On", effective))}/mo`,
+          value: `${formatSummaryMoney(policyBudget(game, id, "On", effective))}/mo`,
         },
-        { label: "Total cost", value: formatMoneyConcise(total) },
+        { label: "Total cost", value: formatSummaryMoney(total) },
         {
           label: "Duration",
           value: `${months} months`,
@@ -769,7 +769,7 @@ function TariffImpact({
     customerChange === undefined ? undefined : Math.round(customerChange);
   const percentage =
     result && result.before.customers > 0 && customerChange !== undefined
-      ? formatNumber(customerChange / result.before.customers, {
+      ? formatSummaryNumber(customerChange / result.before.customers, {
           style: "percent",
           notation: "standard",
           signDisplay: "exceptZero",

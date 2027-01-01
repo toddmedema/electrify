@@ -344,7 +344,7 @@ describe("VictoryDialog", () => {
     renderDialog({ victory: aVictory({ ranked: false }) });
     expect(mockFetchGlobalRank).not.toHaveBeenCalled();
     expect(screen.queryByText(/personal best/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Final score 812 points")).toBeInTheDocument();
+    expect(screen.getByLabelText("Final score 810 points")).toBeInTheDocument();
   });
 
   it("keeps the ways out of a finished run", async () => {

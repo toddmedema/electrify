@@ -249,7 +249,7 @@ for (const theme of ["light"] as const) {
     const termsBox = await dialog.locator(".powerAgreementTerms").boundingBox();
     expect(Math.abs(durationBox!.x - termsBox!.x)).toBeLessThanOrEqual(1);
     expect(durationBox!.width).toBeGreaterThan(termsBox!.width - 16);
-    await expect(discount).toHaveText("Discount9.44%");
+    await expect(discount).toHaveText("Discount9.4%");
     expect(await agreementRate()).toBeGreaterThan(tenYearRate);
     expect(await agreementRate()).toBeLessThan(oneYearRate);
     const savings = dialog.getByRole("row", { name: /Forecasted savings/ });

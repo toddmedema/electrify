@@ -8,7 +8,7 @@ import { RunDebrief } from "./RunResult";
 it.each([
   [0.99999, 1, "<100%"],
   [1, 0, "100%"],
-  [0.998, 200, "99.8%"],
+  [0.998, 200, "<100%"],
 ])(
   "qualifies rounded imperfect reliability %s",
   (reliability, unservedWh, label) => {
@@ -70,8 +70,8 @@ it("reformats saved financial metrics from raw dollars without parsing rounded s
       <RunDebrief compact outcome="completed" debrief={saved.debrief!} />
     </SystemCurrencyContext.Provider>,
   );
-  expect(screen.getByText("€85.1")).toBeVisible();
-  expect(screen.getByText("€0.0851/kWh")).toBeVisible();
+  expect(screen.getByText("€85")).toBeVisible();
+  expect(screen.getByText("€0.085/kWh")).toBeVisible();
   expect(screen.getByText("lifetime rate · 2019 EUR")).toBeVisible();
   for (const invalid of [
     { dollars: "100" },

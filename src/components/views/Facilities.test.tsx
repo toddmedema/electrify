@@ -424,6 +424,87 @@ describe("the fleet list", () => {
     },
   );
 
+  it.each([
+    [199.9e6, "<100% of 200MW"],
+    [199e6, "199/200MW · <100%"],
+    [200e6, "200/200MW · 100%"],
+    [100e6, "100/200MW · 50%"],
+  ] as const)(
+    "keeps generator utilization consistent with its output (%d W)",
+    (currentW, expected) => {
+      const state = createGame({ scenarioId: 104, seed: 61 });
+      Object.assign(state.facilities[0], {
+        peakW: 200e6,
+        currentW,
+        minuteOperational: state.date.minute,
+      });
+      renderFacilities(state, null);
+      expect(rows()[0]).toHaveTextContent(expected);
+      expect(/·\s*100%/.test(rows()[0].textContent ?? "")).toBe(
+        currentW === 200e6,
+      );
+    },
+  );
+
+  it("keeps a fractional output pair without appending a rounded utilization", () => {
+    const state = createGame({ scenarioId: 104, seed: 61 });
+    Object.assign(state.facilities[0], {
+      peakW: 194.862e6,
+      currentW: 194.852e6,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    expect(rows()[0]).toHaveTextContent("194.852/194.862MW");
+    expect(rows()[0]).not.toHaveTextContent(/194.862MW · .*%/);
+  });
+
+  it("retains the actual charge and capacity on a nearly full meter", () => {
+    const state = createGame({ scenarioId: 100, seed: 61 });
+    Object.assign(state.facilities[0], {
+      name: "Battery",
+      peakWh: 69.35e6,
+      currentWh: 69.2e6,
+      currentW: 0,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    expect(
+      screen.getByRole("meter", { name: "Stored energy" }),
+    ).toHaveAttribute("aria-valuetext", "69.2/69.35MWh");
+  });
+
+  it("does not announce a partial charge as full when the rounded meter would reach 100", () => {
+    const state = createGame({ scenarioId: 100, seed: 61 });
+    Object.assign(state.facilities[0], {
+      name: "Battery",
+      peakWh: 200e6,
+      currentWh: 199.9e6,
+      currentW: 0,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    const meter = screen.getByRole("meter", { name: "Stored energy" });
+    expect(meter).toHaveAttribute("aria-valuetext", "<100% of 200MWh");
+    expect(Number(meter.getAttribute("aria-valuenow"))).toBeCloseTo(99.95);
+  });
+
+  it("storage meter preserves the remaining room below its limit", () => {
+    const state = createGame({ scenarioId: 100, seed: 61 });
+    const battery = state.facilities[0];
+    Object.assign(battery, {
+      name: "Battery",
+      peakWh: 200e6,
+      currentWh: 197e6,
+      currentW: 0,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    const meter = screen.getByRole("meter", { name: "Stored energy" });
+    expect(meter).toHaveAttribute("aria-valuenow", "99");
+    expect(meter).toHaveAttribute("aria-valuetext", "197/200MWh");
+    expect(rows()[0]).toHaveTextContent("197/200MWh stored");
+  });
+
   it("opens a facility's record and closes it when its row is clicked again", async () => {
     const { onSelect } = renderFacilities(game, null);
     expect(
@@ -452,15 +533,15 @@ describe("the fleet list", () => {
 
   it("shows Oil fixed and variable O&M without turbine start details", () => {
     // Rise of Renewables opens in 2002, so the 2023-dollar EIA figures are deflated by CPI-U
-    // (179.9 / 304.702): $3.09M/yr and $25.71/MWh become $1.82M/yr and $15.2/MWh.
+    // (179.9 / 304.702): $3.09M/yr and $25.71/MWh become $1.8M/yr and $15/MWh.
     const oilGame = createGame({ scenarioId: 101, difficulty: "CEO" });
     const oil = oilGame.facilities.find((facility) => facility.name === "Oil")!;
     renderFacilities(oilGame, oil.id);
 
     expect(screen.getByText("Fixed")).toBeInTheDocument();
-    expect(screen.getByText("$1.82M/yr")).toBeInTheDocument();
+    expect(screen.getByText("$1.8M/yr")).toBeInTheDocument();
     expect(screen.getByText("Variable")).toBeInTheDocument();
-    expect(screen.getByText("$15.2/MWh")).toBeInTheDocument();
+    expect(screen.getByText("$15/MWh")).toBeInTheDocument();
     expect(screen.queryByText("Starts")).toBeNull();
     expect(screen.queryByText("Startup cost")).toBeNull();
   });
@@ -509,19 +590,32 @@ describe("the fleet list", () => {
   });
 
   it.each([
+    [1300e6, 0.0004, "700kW/1.3GW 520kW", "1.3GW", 700e3],
+    [1300e6, 0.0004, "520kW/1.3GW 520kW", "1.3GW", 520e3],
+    [1300e6, 0.0004, "400kW/1.3GW 520kW", "1.3GW", 400e3],
+    [995e6, 0.0006, "700kW/995 0.597MW", "995", 700e3],
+    [995e6, 0.0006, "597kW/995 0.597MW", "995", 597e3],
+    [995e6, 0.0006, "500kW/995 0.597MW", "995", 500e3],
+    [200e6, 0.98, ">196/200 196MW", "200", 196.1e6],
+    [995e6, 0.0004, "398kW/995 0.398MW", "995", 398e3],
+    [994e6, 0.0004, "400kW/990 0.4MW", "990", 397600],
+    [200.6e6, 0.98, "196.7/200.6 196.588MW", "200.6", 196.7e6],
+    [200.2e6, 0.98, "196.1/200.2 196.196MW", "200.2", 196.1e6],
+    [200e6, 0.98, "<196/200 196MW", "200", 195.9e6],
+    [200e6, 0.98, "196/200 196MW", "200", 196e6],
     [300e6, 0, "0/300 0MW", "300"],
-    [300e6, 0.98, "0/300 294MW", "300"],
+    [300e6, 0.98, "0/300 290MW", "300"],
     [300e6, 1, "0/300MW", "300"],
     [1e9, 0.98, "0/1 0.98GW", "1"],
     [1.234e9, 0.98, "0/1.23 1.21GW", "1.23"],
   ] as const)(
     "shows a %sW facility with a %s output cap without changing nameplate MW",
-    (peakW, limit, expected, rated) => {
-      const state = createGame({ scenarioId: 104 });
+    (peakW, limit, expected, rated, currentW: number = 0) => {
+      const state = createGame({ scenarioId: 104, seed: 61 });
       const facility = state.facilities[0];
       facility.peakW = peakW;
       facility.minuteOperational = state.date.minute;
-      facility.currentW = 0;
+      facility.currentW = currentW;
       state.worldEvents.active = [
         {
           key: "limit",
@@ -534,6 +628,7 @@ describe("the fleet list", () => {
       ];
       renderFacilities(state, null);
       expect(rows()[0]).toHaveTextContent(expected);
+      expect(rows()[0]).not.toHaveTextContent("0.001GW");
       expect(
         within(rows()[0]).queryByText(rated, { selector: "s" }) !== null,
       ).toBe(limit < 1);
@@ -1500,6 +1595,37 @@ describe("unified connections", () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it("speaks the export magnitude against the unrounded directional limit", () => {
+    const game = connectedGame();
+    const line = game.transmission!.lines[0];
+    Object.assign(line, { capacityW: 69.35e6, currentFlowW: -69.2e6 });
+    renderFacilities(game, null);
+    const button = screen.getByRole("button", {
+      name: `Inspect ${line.name}, exporting 69.2MW of 69.35MW`,
+    });
+    expect(button).toHaveTextContent("Exporting 69.2/69.35MW");
+  });
+
+  it.each([
+    [196e6, "Importing 196/200MW", "importing 196MW of 200MW"],
+    [200e6, "Importing 200/200MW", "importing 200MW of 200MW"],
+    [-146e6, "Exporting 146/150MW", "exporting 146MW of 150MW"],
+    [-150e6, "Exporting 150/150MW", "exporting 150MW of 150MW"],
+    [199.9e6, "Importing <100% of 200MW", "importing less than 100% of 200MW"],
+  ] as const)(
+    "distinguishes partial flow from the directional limit (%d W)",
+    (currentFlowW, visible, spoken) => {
+      const game = connectedGame();
+      const line = game.transmission!.lines[0];
+      Object.assign(line, { capacityW: 200e6, currentFlowW });
+      renderFacilities(game, null);
+      const button = screen.getByRole("button", {
+        name: `Inspect ${line.name}, ${spoken}`,
+      });
+      expect(button).toHaveTextContent(visible);
+    },
+  );
 
   it.each([
     [42e6, "Importing", "42/210MW", "importing 42MW of 210MW"],
