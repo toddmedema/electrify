@@ -478,13 +478,20 @@ function records(from: number): WireMessage {
   };
 }
 
+// Clearing fake timers can reset performance.now(). Keep the elapsed time
+// while leaving the relay interval unscheduled.
+function delayMaintenance(ms: number) {
+  const resumeAt = performance.now() + ms;
+  jest.clearAllTimers();
+  jest.advanceTimersByTime(resumeAt - performance.now());
+}
+
 test("verified peers exchange commands and records before a delayed maintenance tick", async () => {
   const f = duplex();
   try {
     await f.advance(4_000);
     // The renderer resumes with traffic queued ahead of interval callbacks.
-    jest.clearAllTimers();
-    jest.advanceTimersByTime(4_500);
+    delayMaintenance(4_500);
     await f.host.send(records(1));
     await f.guest.send(command(1));
     await settle();
@@ -504,8 +511,7 @@ test.each(["lease", "credential", "epoch", "channel"])(
       await f.host.send(records(1));
       await settle();
       expect(f.guest.message).toHaveBeenCalledTimes(1);
-      jest.clearAllTimers();
-      jest.advanceTimersByTime(loss === "lease" ? 12_000 : 4_500);
+      delayMaintenance(loss === "lease" ? 12_000 : 4_500);
       if (loss === "epoch")
         f.host.peers.update({ ...authority, epoch: "next" }, performance.now());
       if (loss === "channel")
