@@ -697,13 +697,16 @@ it("drops the Fleet agreements list once every regional agreement has ended", ()
   const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
   game.transmission!.acceptedAgreements = [quote.receipt];
   const receipt = quote.receipt;
-  currentTick(game)!.agreementImportedW = {
-    [`${receipt.blockId}:${receipt.cycle}`]: 68.8e6,
+  const activeTick = {
+    ...currentTick(game)!,
+    minute: receipt.startMinute,
+    agreementImportedW: { [`${receipt.blockId}:${receipt.cycle}`]: 68.8e6 },
   };
   const view = (minute: number) => (
     <FleetAgreements
       game={{
         ...game,
+        timeline: minute === receipt.startMinute ? [activeTick] : game.timeline,
         date: getDateFromMinute(minute, game.startingYear),
       }}
       sensors={[]}
@@ -711,10 +714,11 @@ it("drops the Fleet agreements list once every regional agreement has ended", ()
       onDragEnd={jest.fn()}
     />
   );
-  const { container, rerender } = render(view(receipt.startMinute));
+  const { container, rerender } = render(view(game.date.minute));
   expect(
     screen.getByRole("region", { name: "Fleet agreements" }),
   ).toBeVisible();
+  rerender(view(receipt.startMinute));
   expect(
     screen.getByRole("button", { name: /Reorder .*Importing · <100% of 69MW/ }),
   ).toHaveTextContent("Importing · <100% of 69MW");
