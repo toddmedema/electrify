@@ -396,7 +396,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Reuse the prewarmed survey unless the renderer rejected its bytes.
+  // Normal page loads can also set request.cache to "reload". Only the
+  // renderer knows when the prewarmed survey failed to decode.
   const survey = /^\/static\/media\/RiverWidths\.[a-f0-9]+\.bin$/.test(
     url.pathname,
   );
@@ -409,7 +410,7 @@ self.addEventListener("fetch", (event) => {
     const verified = caches.match(cacheKey(request)).then(async (cached) => {
       if (
         cached &&
-        !(survey && request.cache === "reload") &&
+        !(survey && request.headers.get("X-Repair-River-Survey") === "1") &&
         (await matchesIntegrity(cached, request.integrity))
       )
         return cached;

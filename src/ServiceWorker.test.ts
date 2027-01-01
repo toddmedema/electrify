@@ -30,7 +30,14 @@ function jsonResponse(payload: unknown) {
 
 type WorkerResponse = ReturnType<typeof response>;
 type FetchRequest =
-  string | { url: string; method: string; mode: string; integrity?: string };
+  | string
+  | {
+      url: string;
+      method: string;
+      mode: string;
+      integrity?: string;
+      headers?: Headers;
+    };
 type FetchEvent = {
   request: Exclude<FetchRequest, string>;
   respondWith: (result: Promise<WorkerResponse>) => void;
@@ -95,6 +102,7 @@ function worker() {
           url: `https://electrify.test${path}`,
           method: "GET",
           mode,
+          headers: new Headers(),
           integrity,
         },
         respondWith: (promise) => {
