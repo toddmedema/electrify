@@ -64,6 +64,9 @@ test("loading hands off to a smooth logo rise and individually staggered control
   await expect(
     loadingLogo.getByRole("img", { name: "Electrify" }),
   ).toBeVisible();
+  const startupFilter = await loadingLogo
+    .locator(".homeWordmark")
+    .evaluate((image) => getComputedStyle(image).filter);
   const before = (await loadingLogo.boundingBox())!;
   releaseBundle();
   await expect(page.locator("#appStartup")).toHaveCount(0);
@@ -82,6 +85,11 @@ test("loading hands off to a smooth logo rise and individually staggered control
           animation.currentTime = currentTime;
       }
     }, time);
+  expect(
+    await menuLogo
+      .locator(".homeWordmark")
+      .evaluate((image) => getComputedStyle(image).filter),
+  ).toBe(startupFilter);
   const start = (await menuLogo.boundingBox())!;
   expect(start.y).toBeCloseTo(before.y, 0);
   expect(start.width).toBeCloseTo(before.width, 0);
