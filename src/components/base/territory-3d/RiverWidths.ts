@@ -4,9 +4,15 @@ import { HEX_NEIGHBORS } from "../../../helpers/HexNeighbors";
 import type { HexCoordinate } from "../../../data/RegionalGeography";
 import { GROUND_HEX_CORNERS } from "./Projection";
 
-type Link = { id: string; mask: number };
+type Link = {
+  id: string;
+  mask: number;
+  outlet?: "ocean" | "lake";
+  trim?: boolean;
+};
 type Traversals = Record<string, number[]>;
 export interface RiverSurvey {
+  details: ReadonlyMap<string, ReadonlyMap<string, number>>;
   buckets: ReadonlyMap<string, Uint8Array>;
   links: ReadonlyMap<string, Link[][]>;
   courses: ReadonlyMap<string, Traversals>;
@@ -18,10 +24,11 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
   const view = new DataView(buffer);
   const links = new Map<string, Link[][]>();
   const courses = new Map<string, Traversals>();
+  const details = new Map<string, Map<string, number>>();
   const buckets = new Map<string, Uint8Array>();
   for (let offset = 0; offset < view.byteLength;) {
     const longitude = view.getInt16(offset, true);
-    if (longitude === -181 || longitude === -182) {
+    if (longitude === -181 || longitude === -182 || longitude === -183) {
       // Catalog projection center in microdegrees, then q, r and the
       // ordered survey's face pairs for each candidate tile.
       const center =
@@ -29,11 +36,31 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
       const paths: Traversals = {};
       const count = view.getUint16(offset + 10, true);
       offset += 12;
+      if (longitude === -183) {
+        // Sparse face measurements lost to simplification or a displaced bend.
+        const sizes = new Map<string, number>();
+        for (let i = 0; i < count; i++) {
+          const id = view.getInt8(offset++) + "," + view.getInt8(offset++);
+          const code = view.getUint8(offset++);
+          if (code >= 12) throw new Error("Invalid river width detail");
+          sizes.set(id + ":" + (code >> 2), code & 3);
+        }
+        details.set(center, sizes);
+        continue;
+      }
       if (longitude === -182) {
         const routes: Link[][] = [];
         for (let i = 0; i < count; i++) {
-          const length = view.getUint8(offset++);
-          if (length < 2 || length > 4) throw new Error("Invalid river route");
+          const header = view.getUint8(offset++),
+            length = header & 15,
+            outlet = header >> 4;
+          if (
+            length < 2 ||
+            length > 4 ||
+            outlet > 3 ||
+            (outlet === 3 && length !== 2)
+          )
+            throw new Error("Invalid river route");
           const route: Link[] = [];
           let last: HexCoordinate | undefined;
           for (let j = 0; j < length; j++) {
@@ -53,6 +80,9 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
             route.push(link);
             last = { q, r };
           }
+          if (outlet === 3) route[0].trim = true;
+          else if (outlet)
+            route[length - 1].outlet = outlet === 1 ? "ocean" : "lake";
           routes.push(route);
         }
         links.set(center, routes);
@@ -87,17 +117,28 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
     offset += size;
   }
   if (!buckets.size) throw new Error("Empty river survey");
-  return { buckets, courses, links };
+  return { buckets, courses, links, details };
 }
 
 // Project the actual face onto the source layer. Nearby parallel channels
 // cannot donate a width without crossing this same face.
+function regionKey(projection: RegionalProjection) {
+  const center = projection.coordinates({ q: 0, r: 0 });
+  return Math.round(center.lat * 1e6) + "," + Math.round(center.long * 1e6);
+}
+
 export function riverClass(
   survey: RiverSurvey,
   projection: RegionalProjection,
   cell: HexCoordinate,
   edge: number,
 ) {
+  if (projection.tileKm === 10) {
+    const size = survey.details
+      .get(regionKey(projection))
+      ?.get(key(cell) + ":" + edge);
+    if (size !== undefined) return size;
+  }
   const corner = (index: number) => {
     const [x, z] = GROUND_HEX_CORNERS[index];
     const r = (z * 2) / Math.sqrt(3);
@@ -223,6 +264,7 @@ export type RiverChannel = WaterTile & {
   city?: unknown;
   landmark?: unknown;
   damBankMask?: number;
+  passageOnly?: boolean;
 };
 
 const neighbor = (
@@ -338,11 +380,42 @@ function joinGaps(
     return false;
   }
   for (const route of routes) {
+    // Omit a surveyed return only if it still closes a ring on this
+    // board. Cropping, a reserved bank or either arm missing cancels it.
+    if (route[0].trim) {
+      const [a, b] = route.map(({ id }) => channels.get(id));
+      if (!editable(a) || !editable(b) || a.bends || b.bends) continue;
+      const left = a.waterMask ^ route[0].mask,
+        right = b.waterMask ^ route[1].mask;
+      if (!left || !right || left & (left - 1) || right & (right - 1)) continue;
+      channels.set(route[0].id, { ...a, waterMask: left });
+      channels.set(route[1].id, { ...b, waterMask: right });
+      if (!connected(route[0].id, route[1].id)) {
+        channels.set(route[0].id, a);
+        channels.set(route[1].id, b);
+      }
+      continue;
+    }
     let source = false;
     const additions: RiverChannel[] = [];
-    for (const [i, { id, mask }] of route.entries()) {
+    for (const [i, { id, mask, outlet }] of route.entries()) {
       const t = channels.get(id) ?? board.get(id);
       if (!t) break;
+      if (outlet) {
+        // Open both sides of a surveyed mouth without moving the shore.
+        if (
+          t.terrain !== outlet ||
+          t.city ||
+          t.landmark ||
+          t.passageOnly ||
+          t.siteKind === "hydro" ||
+          (t.damBankMask ?? 0) & mask ||
+          (t.waterMask ?? 0) & mask
+        )
+          break;
+        additions.push({ ...t, waterMask: (t.waterMask ?? 0) | mask });
+        continue;
+      }
       if (i === 0 || i === route.length - 1) {
         const old = t.waterMask;
         if (
@@ -389,13 +462,11 @@ export function riverChannels(
   // Neighboring loops can share an edge. Give both seats and every
   // camera a stable order, independent of which tiles were visible first.
   for (const t of tiles
-    .filter((t) => t.waterMask !== undefined)
+    .filter((t) => t.waterMask !== undefined || t.terrain === "lake")
     .sort((a, b) => a.q - b.q || a.r - b.r))
     channels.set(key(t), t);
   if (!projection) return channels;
-  const center = projection.coordinates({ q: 0, r: 0 });
-  const region =
-    Math.round(center.lat * 1e6) + "," + Math.round(center.long * 1e6);
+  const region = regionKey(projection);
   const atlas = projection.tileKm === 10 ? survey : undefined;
   const paths: Traversals = atlas?.courses.get(region) ?? {};
 

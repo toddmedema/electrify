@@ -26,13 +26,21 @@ for lat, lon, *_ in regions.values():
 # classes above the minimum stroke. Pack class and point count into a single byte.
 lines = []
 widths = []
+tidal = set()
+packed = []
+
+
+def width_class(width):
+    return 1 if width < 50 else 2 if width < 150 else 3 if width < 400 else 0
+
+
 buckets = defaultdict(bytearray)
 with shapefile.Reader(sys.argv[1]) as reader:
     for feature in reader.iterShapeRecords():
         width = feature.record.width_med_
         if feature.record.lakeFlag not in (0, 1, 2):
             continue
-        size = 2 if width < 150 else 3 if width < 400 else 0
+        size = width_class(width)
         shape = feature.shape
         ends = list(shape.parts) + [len(shape.points)]
         for start, end in zip(ends, ends[1:]):
@@ -40,6 +48,8 @@ with shapefile.Reader(sys.argv[1]) as reader:
             west, south, east, north = line.bounds
             if east - west > 180:
                 continue
+            if feature.record.lakeFlag == 2:
+                tidal.add(len(lines))
             lines.append(line)
             widths.append(width)
             if width < 50:
@@ -54,6 +64,7 @@ with shapefile.Reader(sys.argv[1]) as reader:
                             continue
                         points = [(round((a-x)*250), round((b-y)*250))
                                   for a, b in part.simplify(0.001 if width >= 400 else 0.008).coords]
+                        packed.append(LineString([(x+a/250, y+b/250) for a, b in points]))
                         for offset in range(0, len(points) - 1, 62):
                             chunk = points[offset:offset + 63]
                             data = buckets[x, y]
@@ -221,6 +232,15 @@ def gaps(lat, lon, codes, masks):
             for offset, neighbor in enumerate(outside):
                 if masks[cell] & face(cell, neighbor):
                     return min(2, offset)
+            # A reserved plot can shift the nearest anchor by one cell.
+            # Accept only a two-port bend returning to the very next
+            # measured cell, never an unrelated adjacent branch.
+            if masks[cell].bit_count() == 1:
+                x, y = steps[masks[cell].bit_length()-1]
+                bend = cell[0]+x, cell[1]+y
+                if (masks.get(bend, 0).bit_count() == 2 and
+                        masks[bend] & face(bend, outside[0])):
+                    return 1
             return 3
 
         for i, (a, b) in enumerate(zip(path, path[1:])):
@@ -320,7 +340,149 @@ def gaps(lat, lon, codes, masks):
     return routes
 
 
-def routes(lat, lon, grid, *_):
+
+def detail(region, lat, lon, codes, masks, bridges):
+    # Only record exceptions to the compact global survey. Simplifying a
+    # polyline can lose a short crossing at the corner of three tiles.
+    east = math.cos(math.radians(lat))
+    def local(geom):
+        return scale(geom, xfact=east, yfact=1, origin=(lon, lat))
+
+    def near(face, distance):
+        return tree.query(face.buffer(distance/east/111195))
+
+    def canonical(cell, e):
+        if e < 3:
+            return (*cell, e)
+        dq, dr = steps[e]
+        return (cell[0]+dq, cell[1]+dr, e-3)
+
+    ordinary = {end for path in bridges for end in (path[0], path[-1])}
+    outlets = {}
+    sizes = {}
+    # Record the exact ordered reach on each of the two sides of a
+    # displaced section. Never chain inferred sizes as evidence.
+    anchors = {}
+    displaced = {}
+    for (q, r), mask in masks.items():
+        hexagon, faces = footprint(lat, lon, q, r)
+        cell = (q, r)
+        ports = [e for e in range(6) if mask & (1 << e)]
+        for e in ports:
+            if e >= 3:
+                continue
+            face = faces[e]
+            hits = list(tree.query(face, predicate='intersects'))
+            measured = len(compressed.query(face, predicate='intersects'))
+            if len(hits) == 1 and hits[0] < len(widths) and widths[hits[0]] >= 50:
+                anchors[q, r, e] = hits[0]
+                if not measured:
+                    sizes[q, r, e] = width_class(widths[hits[0]])
+            elif not hits and not measured and len(ports) == 2:
+                close = [i for i in near(face, 2000)
+                         if local(lines[i]).distance(local(face))*111195 <= 2000]
+                if len(close) == 1 and close[0] < len(widths):
+                    displaced[q, r, e] = close[0]
+
+        # An adjacent two-port bend can go around a hex vertex while the
+        # surveyed centerline cuts across its other side. Require a single
+        # uncontested reach crossing the shared face of the two neighbors.
+        if len(ports) == 2 and (ports[1]-ports[0]) in (1, 5):
+            a, b = ports if ports[1]-ports[0] == 1 else reversed(ports)
+            tip = Point(faces[a].coords[-1])
+            # The third face continues radially outward from the tip.
+            center = hexagon.centroid
+            direct = LineString([tip, (2*tip.x-center.x, 2*tip.y-center.y)])
+            hits = [i for i in near(tip, 1500) if i < len(widths) and
+                    local(lines[i]).distance(local(tip))*111195 <= 1500]
+            if len(hits) == 1 and widths[hits[0]] >= 50 and lines[hits[0]].intersects(direct):
+                for e in ports:
+                    if not len(compressed.query(faces[e], predicate='intersects')):
+                        sizes[canonical(cell, e)] = width_class(widths[hits[0]])
+
+        if len(ports) != 1 or cell in ordinary:
+            continue
+        # A river can already cross into a lake or sea. Require the
+        # same measured visit through both faces and a unique exit.
+        neighbors = [(q+x, r+y) for x, y in steps]
+        if any(codes.get(n, 0) & 3 in (1, 2) for n in neighbors):
+            exits = [pair ^ mask for pair in pairs(lat, lon, q, r) if pair & mask]
+            if len(exits) == 1:
+                edge = exits[0].bit_length()-1
+                basin = neighbors[edge]
+                surface = codes.get(basin, 0) & 3
+                if surface in (1, 2):
+                    outlets[cell, basin] = surface
+                    continue
+        # Only an open tidal endpoint, arriving through the actual inlet,
+        # may extend to a unique mapped ocean face within one kilometer.
+        for i in tree.query(hexagon):
+            if i not in tidal or not lines[i].intersects(faces[ports[0]]):
+                continue
+            for side in (0, 1):
+                point = Point(lines[i].coords[-side])
+                if not hexagon.contains(point) or 2*i+side in junctions or 2*i+side in seams:
+                    continue
+                mouths = [(e, (q+x, r+y)) for e, (x, y) in enumerate(steps)
+                          if codes.get((q+x, r+y), 0) & 3 == 1 and
+                          local(faces[e]).distance(local(point))*111195 <= 1000]
+                if len(mouths) == 1:
+                    edge, sea = mouths[0]
+                    outlets[cell, sea] = 1
+                    sizes[canonical(cell, edge)] = width_class(widths[i])
+
+    # Follow existing two-port runs up to four missed faces between
+    # crossings of one measured reach. Reject forks or competing sources.
+    for start, i in displaced.items():
+        def trace(cell, e):
+            run = []
+            for _ in range(5):
+                other = masks.get(cell, 0) & ~(1 << e)
+                if not other or other & (other-1):
+                    return
+                e = other.bit_length()-1
+                face = canonical(cell, e)
+                if anchors.get(face) == i:
+                    return run
+                if displaced.get(face) != i:
+                    return
+                run.append(face)
+                x, y = steps[e]
+                cell = cell[0]+x, cell[1]+y
+                e = (e+3) % 6
+
+        q, r, edge = start
+        x, y = steps[edge]
+        before = trace((q, r), edge)
+        after = trace((q+x, r+y), edge+3)
+        if before is not None and after is not None and len(before)+len(after) < 4:
+            sizes[start] = width_class(widths[i])
+
+    # The GRWL lake reach stops at the islands upstream of Amherstburg.
+    # Trace its continuation to Detroit River Light at the Lake Erie entrance
+    # (NOAA Coast Pilot 6, chapter 7, paragraphs 42–46).
+    if region == "Detroit":
+        course = LineString([(-83.12294, 42.15813), (-83.141111, 42.000833)])
+        route = tuple(sorted((c for c in cells if footprint(lat, lon, *c)[0].intersects(course)),
+                             key=lambda c: c[1]))
+        assert route == ((-2, 2), (-2, 3), (-3, 4))
+        outlets[route] = 2
+        sizes[-2, 2, 2] = 0
+    if region == "StLouis":
+        # At the junction near Alton, GRWL's 1,008 m reach crosses
+        # directly into the western lake cell. Leave Alton itself intact.
+        outlets[((0, -4), (-1, -4))] = 2
+
+    # A short out-and-back visit can close the entire projected channel.
+    # Flag only the two verified returns, never a real island or braid.
+    if region == "Kingston":  # Rio Cobre FFR 4092240, initial 482 m
+        outlets[((0, -1), (0, -2))] = 3
+    if region == "Darwin":  # GRWL #38893, 891 m return at the eastern edge
+        outlets[((14, -2), (15, -2))] = 3
+    return outlets, sizes
+
+
+def routes(region, lat, lon, grid, *_):
     codes = dict(zip(cells, map(".123456789ABCDEFGHIJKLMNOPQRSTUV".index, grid)))
     rivers = {cell for cell, code in codes.items() if code & 3 == 3}
     masks = {}
@@ -351,7 +513,9 @@ def routes(lat, lon, grid, *_):
         paths = pairs(lat, lon, q, r)
         if paths and (len(paths) > 1 or paths[0] != masks[q, r]):
             result[q, r] = paths
-    return result, gaps(lat, lon, codes, masks)
+    bridges = gaps(lat, lon, codes, masks)
+    outlets, sizes = detail(region, lat, lon, codes, masks, bridges)
+    return result, bridges, outlets, sizes
 
 
 seams, junctions, forks = reach_ends()
@@ -359,6 +523,7 @@ supplement = json.loads((ROOT / "scripts/physical-water-supplement.geojson").rea
 lines.extend(LineString(f["geometry"]["coordinates"]) for f in supplement["features"]
              if f["geometry"]["type"] == "LineString")
 tree = STRtree(lines)
+compressed = STRtree(packed)
 with io.BytesIO() as out:
     for (x, y), data in sorted(buckets.items()):
         out.write(struct.pack("<hbH", x, y, len(data)))
@@ -368,13 +533,17 @@ with io.BytesIO() as out:
     # -181 is outside the width-bucket longitude range. Each sparse
     # course record holds the projection center (microdegrees) and
     # the pairs of crossed faces (two set bits per traversal).
-    for row in regions.values():
-        paths, bridges = routes(*row)
-        if bridges:
+    for region, row in regions.items():
+        paths, bridges, outlets, sizes = routes(region, *row)
+        if sizes:
+            out.write(struct.pack("<hiiH", -183, round(row[0]*1e6), round(row[1]*1e6), len(sizes)))
+            for (q, r, edge), size in sorted(sizes.items()):
+                out.write(struct.pack("<bbB", q, r, edge * 4 + size))
+        if bridges or outlets:
             out.write(struct.pack("<hiiH", -182, round(row[0]*1e6),
-                                  round(row[1]*1e6), len(bridges)))
-            for route in bridges:
-                out.write(bytes([len(route)]))
+                                  round(row[1]*1e6), len(bridges)+len(outlets)))
+            for route in bridges + sorted(outlets):
+                out.write(bytes([len(route) | (outlets.get(route, 0) << 4)]))
                 for q, r in route:
                     out.write(struct.pack("<bb", q, r))
         if paths:
