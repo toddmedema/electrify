@@ -94,7 +94,12 @@ function worker() {
     match,
     cacheMatch,
     open,
-    request(mode = "cors", path = "/static/main.js", integrity?: string) {
+    request(
+      mode = "cors",
+      path = "/static/main.js",
+      integrity?: string,
+      headers = new Headers(),
+    ) {
       let result: Promise<WorkerResponse> | undefined;
       const work: Promise<unknown>[] = [];
       handlers.get("fetch")!({
@@ -102,7 +107,7 @@ function worker() {
           url: `https://electrify.test${path}`,
           method: "GET",
           mode,
-          headers: new Headers(),
+          headers,
           integrity,
         },
         respondWith: (promise) => {
@@ -550,6 +555,9 @@ describe("SYNC_OFFICIAL_OFFLINE_DATA", () => {
   );
 });
 
+const surveyUrl = "/static/media/RiverWidths.0123456789abcdefabcd.bin";
+const repairHeaders = new Headers({ "X-Repair-River-Survey": "1" });
+
 describe("cacheBuild", () => {
   const css = "/static/css/main.new.css";
   const js = "/static/js/main.new.js";
@@ -604,6 +612,103 @@ describe("cacheBuild", () => {
   }
   const fetched = (sw: ReturnType<typeof buildWorker>) =>
     sw.fetch.mock.calls.map(([request]) => sw.path(request));
+
+  it.each([
+    "foreground",
+    "failed foreground",
+    "prewarm",
+    "failed prewarm",
+    "marked",
+  ])(
+    "repairs rejected survey bytes during a pending %s write",
+    async (source) => {
+      const sw = buildWorker();
+      const prewarm = source.includes("prewarm");
+      const fetchAsset = sw.fetch.getMockImplementation()!;
+      const put = sw.put.getMockImplementation()!;
+      let transfers = 0;
+      let signalWrite!: () => void;
+      const started = new Promise<void>((resolve) => {
+        signalWrite = resolve;
+      });
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      sw.fetch.mockImplementation(async (request) => {
+        const path = sw.path(request);
+        if (path === "/asset-manifest.json")
+          return jsonResponse({
+            ...manifest,
+            files: { ...manifest.files, survey: surveyUrl },
+          });
+        if (path !== surveyUrl) return fetchAsset(request);
+        return response(true, ++transfers === 1 ? "" : "fresh");
+      });
+      sw.put.mockImplementation(
+        async (request: FetchRequest, value: WorkerResponse) => {
+          if (
+            sw.path(request) === surveyUrl &&
+            (await value.clone().text()) === ""
+          ) {
+            signalWrite();
+            await held;
+            if (source.startsWith("failed")) throw new Error("quota");
+          }
+          return put(request, value);
+        },
+      );
+
+      const read = (headers?: Headers) =>
+        sw.request("cors", surveyUrl, undefined, headers);
+      const original = prewarm
+        ? undefined
+        : read(source === "marked" ? repairHeaders : undefined);
+      const work = original?.work ?? sw.message({ type: "CACHE_BUILD" });
+      const repair = async () => {
+        try {
+          await started;
+          if (original) {
+            expect(await (await original.result).text()).toBe("");
+            const overlap = read();
+            work.push(...overlap.work);
+            expect(await (await overlap.result).text()).toBe("");
+          }
+          const retry = read(repairHeaders);
+          work.push(...retry.work);
+          let delivered = false;
+          const result = retry.result.then((response) => {
+            delivered = true;
+            return response.text();
+          });
+          // Drain continuations while the original write is still held.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return { result, delivered, transfers };
+        } finally {
+          release();
+        }
+      };
+      const pending = await repair();
+      expect(await pending.result).toBe("fresh");
+      expect(pending.delivered).toBe(false);
+      expect(pending.transfers).toBe(1);
+      await Promise.all(work);
+      expect(await sw.entries.get("/")!.text()).toBe(
+        source === "prewarm" ? newPage : "old page",
+      );
+      const warm = read();
+      expect(await (await warm.result).text()).toBe("fresh");
+      await Promise.all(warm.work);
+      expect(transfers).toBe(2);
+      const [retry] = sw.fetch.mock.calls.filter(
+        ([req]) => sw.path(req) === surveyUrl,
+      )[1];
+      expect(
+        typeof retry !== "string" &&
+          retry.headers?.get("X-Repair-River-Survey"),
+      ).toBe("1");
+    },
+  );
 
   it.each([
     ["install", (sw: ReturnType<typeof buildWorker>) => sw.install()],
@@ -1171,11 +1276,21 @@ it("retries an incomplete offline audio cache and does not re-download stored tr
 
 it("reuses the prewarmed hashed river survey without a background transfer", async () => {
   const sw = dataWorker();
-  const url = "/static/media/RiverWidths.0123456789abcdefabcd.bin";
+  const url = surveyUrl;
   sw.entries.set(url, response(true, "survey"));
   sw.fetch.mockResolvedValue(response(true, "duplicate"));
   const event = sw.request("cors", url);
   expect(await (await event.result).text()).toBe("survey");
+  await Promise.all(event.work);
+  expect(sw.fetch).not.toHaveBeenCalled();
+});
+
+it("ignores the survey repair header on cached weather", async () => {
+  const sw = dataWorker();
+  const url = "/data/weather/PIT.bin";
+  sw.entries.set(url, response(true, "weather"));
+  const event = sw.request("cors", url, undefined, repairHeaders);
+  expect(await (await event.result).text()).toBe("weather");
   await Promise.all(event.work);
   expect(sw.fetch).not.toHaveBeenCalled();
 });
