@@ -29,7 +29,8 @@ import {
 import { useUnits } from "./UnitsContext";
 import { formatLargeMassApprox } from "../../helpers/Units";
 import CustomerGrowthChallenge from "../tutorials/CustomerGrowthChallenge";
-import { formatScore, formatForecastNumber } from "../../helpers/Format";
+import { formatForecastNumber } from "../../helpers/Format";
+import { formatScore } from "../../helpers/SummaryFormat";
 import {
   getMissionStatus,
   type MissionRequirement,

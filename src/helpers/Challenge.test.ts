@@ -129,6 +129,25 @@ it("bounds the whole generated URL and incoming input before JSON decoding", () 
   parse.mockRestore();
   expect(challengeUrl({ ...invitation, target: NaN })).toBeUndefined();
 });
+it.each([
+  [true, "421"],
+  [false, "420"],
+] as const)(
+  "keeps the result score on fallback shares (ranked %s)",
+  (ranked, label) => {
+    const result = { ...victory, ranked, score: 421 };
+    const fallback = challengeShareContent(
+      result,
+      `https://electrifygame.com/?noise=${"x".repeat(2048)}`,
+    );
+    expect(fallback.challenge).toBe(false);
+    expect(fallback.content.text).toContain(`I scored ${label} running`);
+    expect(challengeShareContent(result).content.text).toContain(
+      "My score: 421.",
+    );
+  },
+);
+
 it("uses bounded ordinary sharing when identity or URL is ineligible, without an invitation claim", () => {
   for (const result of [
     challengeShareContent({ ...victory, runIdentity: undefined }),
@@ -182,7 +201,7 @@ it("compares signed scores by scenario and difficulty across independent runs", 
       score: 2,
       challenge: { ...invitation, target: Number.MIN_SAFE_INTEGER },
     }),
-  ).toContain("9010T");
+  ).toContain("9007199254740993");
 });
 it.each(["bankrupt", "fired"] as const)(
   "shares a %s result without creating or winning a challenge",

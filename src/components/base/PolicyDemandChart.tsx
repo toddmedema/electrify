@@ -3,7 +3,7 @@ import { Box } from "@mui/material";
 import UPlotChart from "./UPlotChart";
 import ChartLegend from "./ChartLegend";
 import { chartPalette } from "../../Theme";
-import { formatForecastWatts as formatWatts } from "../../helpers/Format";
+import { formatSummaryWatts } from "../../helpers/SummaryFormat";
 import { subscribeInterfaceScale } from "../../InterfaceScale";
 import { chartScale } from "./UPlotHelpers";
 
@@ -132,7 +132,7 @@ export default function PolicyDemandChart({
         ...demandCurves(demand),
       ]}
       seriesLabels={lines.map(({ label, style }) => `${label} (${style})`)}
-      formatSummaryValue={formatWatts}
+      formatSummaryValue={formatSummaryWatts}
       buildOptions={() => ({
         width: 0,
         height: 0,
@@ -156,7 +156,7 @@ export default function PolicyDemandChart({
             grid: { stroke: chartPalette().grid },
             ticks: { stroke: chartPalette().tick },
             size: 60,
-            values: (_u, ticks) => ticks.map((t) => formatWatts(t)),
+            values: (_u, ticks) => ticks.map((t) => formatSummaryWatts(t)),
           },
         ],
         series: [

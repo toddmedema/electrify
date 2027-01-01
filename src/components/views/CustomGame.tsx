@@ -99,8 +99,8 @@ import {
   formatWatts,
   formatForecastWatts,
   formatForecastNumber,
-  formatFacilitySize,
 } from "../../helpers/Format";
+import { formatFacilitySize } from "../../helpers/SummaryFormat";
 import { formatPricePerLargeMass, largeMassUnit } from "../../helpers/Units";
 import { useUnits } from "../base/UnitsContext";
 import { newSeed } from "../../helpers/Math";

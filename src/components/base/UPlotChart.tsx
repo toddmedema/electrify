@@ -550,7 +550,7 @@ export default function UPlotChart<S>(
   const number = React.useMemo(
     () =>
       new Intl.NumberFormat(undefined, {
-        maximumSignificantDigits: 3,
+        maximumSignificantDigits: 2,
         notation: "compact",
       }),
     [],

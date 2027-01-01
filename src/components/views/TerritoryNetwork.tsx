@@ -39,11 +39,11 @@ import {
 import TileConnectionBuildStatus from "../base/TileConnectionBuildStatus";
 import { currentTick } from "../../helpers/GameSelectors";
 import { facilityIconSrc } from "../../helpers/FacilityIcon";
+import { formatCount } from "../../helpers/Format";
 import {
-  formatCount,
   formatFacilitySize,
-  formatWatts,
-} from "../../helpers/Format";
+  formatSummaryWatts,
+} from "../../helpers/SummaryFormat";
 import type {
   DemandByTypeType,
   TerritoryId,
@@ -1169,11 +1169,11 @@ function TileNetwork(props: Props) {
               <div className="tileCityMetrics">
                 <div>
                   <span>Grid customers</span>
-                  <strong>{formatCount(tick.customers)}</strong>
+                  <strong>{formatCount(tick.customers, 2)}</strong>
                 </div>
                 <div>
                   <span>Grid demand</span>
-                  <strong>{formatWatts(tick.demandW)}</strong>
+                  <strong>{formatSummaryWatts(tick.demandW)}</strong>
                 </div>
               </div>
             )}
@@ -1183,11 +1183,11 @@ function TileNetwork(props: Props) {
                   <span>
                     {ownedCity ? "Customers transferred" : "Customers"}
                   </span>
-                  <strong>{formatCount(townCustomers)}</strong>
+                  <strong>{formatCount(townCustomers, 2)}</strong>
                 </div>
                 <div>
                   <span>{ownedCity ? "Current demand" : "Peak demand"}</span>
-                  <strong>{formatWatts(townDemandW)}</strong>
+                  <strong>{formatSummaryWatts(townDemandW)}</strong>
                 </div>
               </div>
             )}

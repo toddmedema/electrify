@@ -4,10 +4,8 @@ import { MonthlyHistoryType } from "../../Types";
 import { MINUTES_PER_MONTH, getDateFromMinute } from "../../helpers/DateTime";
 import { monthMinute } from "../../helpers/Projection";
 import {
-  formatReserveLine,
   formatForecastReserveLine,
   formatForecastWatts,
-  formatWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
 import { chartPalette } from "../../Theme";
@@ -117,7 +115,7 @@ function buildOptions({ getState, scale }: BuildContext<State>): uPlot.Options {
 function tooltip(index: number, state: State): string {
   const point = state.points[index];
   const date = getDateFromMinute(point.minute, state.startingYear);
-  return `${date.month} ${date.year} · ${point.projected ? "Projected" : "Recorded"} monthly minimum\n${point.value === null ? "Lowest reserve: Not recorded" : (point.projected ? formatForecastReserveLine : formatReserveLine)(point.value, "Lowest reserve")}`;
+  return `${date.month} ${date.year} · ${point.projected ? "Projected" : "Recorded"} monthly minimum\n${point.value === null ? "Lowest reserve: Not recorded" : formatForecastReserveLine(point.value, "Lowest reserve")}`;
 }
 
 export default function ChartMonthlySpareCapacity(props: Props) {
@@ -140,9 +138,7 @@ export default function ChartMonthlySpareCapacity(props: Props) {
     <UPlotChart<State>
       id="chartMonthlySpareCapacity"
       ariaLabel="Monthly lowest reserve. Values below zero are a shortage; positive reserve does not rule out a blackout"
-      formatSummaryValue={(value, seriesIndex) =>
-        (seriesIndex === 1 ? formatForecastWatts : formatWatts)(value)
-      }
+      formatSummaryValue={formatForecastWatts}
       interactiveTooltip
       height={props.height}
       state={{

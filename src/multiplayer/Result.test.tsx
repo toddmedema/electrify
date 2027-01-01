@@ -15,7 +15,7 @@ const results: (CompanyResultType & { score: number })[] = [
     title: "Complete",
     month: 6,
     cash: 1000,
-    kgco2e: 1000,
+    kgco2e: 523000,
     reliability: 1,
     score: 500,
   },
@@ -66,6 +66,14 @@ function show(
   );
   return handlers;
 }
+
+test.each([true, false])(
+  "retains company emissions precision (complete: %s)",
+  (complete) => {
+    show({ complete });
+    expect(screen.getByText("523 tonnes")).toBeVisible();
+  },
+);
 
 test("the host of a finished match restarts it, returns to the lobby, or leaves", async () => {
   const user = userEvent.setup();

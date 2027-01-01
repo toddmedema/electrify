@@ -6,6 +6,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { USD_CURRENCY } from "../../helpers/Currency";
+import { CurrencyContext } from "./CurrencyContext";
 import { store } from "../../Store";
 import PurchaseReviewDialog, {
   financingShortfallText,
@@ -15,22 +17,25 @@ import { formatMoneyConcise, formatPurchasePrice } from "../../helpers/Format";
 
 function renderDialog(
   overrides: Partial<React.ComponentProps<typeof PurchaseReviewDialog>> = {},
+  currency = USD_CURRENCY,
 ) {
   const onPurchase = jest.fn();
   render(
     <Provider store={store}>
-      <PurchaseReviewDialog
-        open
-        title="Build it?"
-        cash={1000000}
-        buildCost={2000000}
-        interestRate={0.05}
-        upkeepPerMonth={1000}
-        onlineInMonths={12}
-        onClose={jest.fn()}
-        onPurchase={onPurchase}
-        {...overrides}
-      />
+      <CurrencyContext.Provider value={currency}>
+        <PurchaseReviewDialog
+          open
+          title="Build it?"
+          cash={1000000}
+          buildCost={2000000}
+          interestRate={0.05}
+          upkeepPerMonth={1000}
+          onlineInMonths={12}
+          onClose={jest.fn()}
+          onPurchase={onPurchase}
+          {...overrides}
+        />
+      </CurrencyContext.Provider>
     </Provider>,
   );
   const button = (label: string) =>
@@ -39,6 +44,29 @@ function renderDialog(
 }
 
 describe("PurchaseReviewDialog", () => {
+  it.each([
+    [12100, 12400, "$12.1k/mo → $12.4k/mo"],
+    [12400, 12100, "$12.4k/mo → $12.1k/mo"],
+    [12101, 12102, "Rises to $12.1k/mo"],
+    [12102, 12101, "Falls to $12.1k/mo"],
+    [12100, 12100, "$12k/mo → $12k/mo"],
+    [undefined, 12100, "$12k/mo"],
+  ] as const)(
+    "compares monthly upkeep from %s to %s",
+    (upkeepBeforePerMonth, upkeepPerMonth, label) => {
+      renderDialog({ upkeepBeforePerMonth, upkeepPerMonth });
+      expect(screen.getByText(label)).toBeVisible();
+    },
+  );
+
+  it("checks for upkeep ties after converting to local currency", () => {
+    renderDialog(
+      { upkeepBeforePerMonth: 6050, upkeepPerMonth: 6200 },
+      { symbol: "€", code: "EUR", unitsPerDollar: 2 },
+    );
+    expect(screen.getByText("€12.1k/mo → €12.4k/mo")).toBeVisible();
+  });
+
   it("quotes the same terms the reducer books", () => {
     renderDialog();
     const terms = purchaseTerms(2000000, true, 0.05);
@@ -195,6 +223,12 @@ describe("PurchaseReviewDialog", () => {
 
 describe("financingShortfallText", () => {
   it("names the down payment and the cash on hand only when short", () => {
+    expect(financingShortfallText(999999, 1000000)).toBe(
+      "Need $1M down payment · you have $999k",
+    );
+    expect(financingShortfallText(1000000, 1000001)).toBe(
+      "Need $1,000,001.00 down payment · you have $1,000,000.00",
+    );
     expect(financingShortfallText(100, 50)).toBeUndefined();
     expect(financingShortfallText(0, 2000000)).toBe(
       `Need ${formatPurchasePrice(2000000)} down payment · you have ${formatMoneyConcise(0)}`,

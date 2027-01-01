@@ -53,7 +53,7 @@ export default function ProjectImpact({
   children?: React.ReactNode;
   onReadyChange?: (ready: boolean) => void;
 }) {
-  const { formatMoneyConcise: money } = useMoney();
+  const { formatSummaryMoney: money } = useMoney();
   // Reuse the planning projection's revision across ordinary live ticks.
   // Pausing takes a new snapshot at the exact purchase time and balance.
   const key = JSON.stringify([facility, territoryId, tileId, financed]);

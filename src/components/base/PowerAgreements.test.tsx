@@ -12,7 +12,7 @@ import { Provider, useSelector } from "react-redux";
 import type { GameType } from "../../Types";
 import type { AgreementForecast } from "../../helpers/AgreementForecast";
 import { getDateFromMinute, MINUTES_PER_MONTH } from "../../helpers/DateTime";
-import { formatMoneyFull, formatNumber } from "../../helpers/Format";
+import { formatMoneyFull, formatDecimalNumber } from "../../helpers/Format";
 import { currentTick } from "../../helpers/GameSelectors";
 import { utilityMarketFor } from "../../helpers/UtilityMarket";
 import {
@@ -185,7 +185,7 @@ it("shows recorded usage as a labeled share of available energy in Details", () 
   expect(
     within(agreement).getByLabelText("Share of available energy used"),
   ).toHaveAttribute("value", "65");
-  expect(within(agreement).getByText(/65.0% used/)).toBeVisible();
+  expect(within(agreement).getByText(/65% used/)).toBeVisible();
 });
 
 it("targets Valley supply and Accept when resuming Mission 7 without a regional line", () => {
@@ -357,7 +357,7 @@ it("quotes the Ridge supplier's own reference price", () => {
 
 it("shows the direct discount alongside monthly energy and deliverable power", () => {
   const { game, line, dialog, quote } = review();
-  expect(agreementSummary(game, line.corridorId)).toContain("209MW committed");
+  expect(agreementSummary(game, line.corridorId)).toContain("210MW committed");
   const table = within(dialog).getByRole("table");
   expect(
     within(table)
@@ -377,12 +377,12 @@ it("shows the direct discount alongside monthly energy and deliverable power", (
   const max = within(table).getByRole("row", { name: /Maximum supply/ });
   expect(max).toHaveTextContent("57 MW");
   expect(max).toHaveTextContent(
-    `${formatNumber(quote.maximumMWhPerMonth)} MWh/month`,
+    `${formatDecimalNumber(quote.maximumMWhPerMonth, { digits: 6, trim: true })} MWh/month`,
   );
   expect(max).not.toHaveTextContent("60 MW");
   const minimum = within(table).getByRole("row", { name: /^Minimum purchase/ });
   expect(minimum).toHaveTextContent(
-    `${formatNumber(quote.minimumMWhPerMonth)} MWh/month`,
+    `${formatDecimalNumber(quote.minimumMWhPerMonth, { digits: 6, trim: true })} MWh/month`,
   );
   expect(minimum).not.toHaveTextContent(/unused energy/i);
   expect(within(dialog).getByText("10 years")).toBeVisible();
@@ -480,7 +480,7 @@ it("changes price and end date with duration and signs that exact canonical quot
   const selected = powerAgreementQuote(game, quote.id, 5)!;
   expect(
     within(dialog).getByRole("row", { name: /^Discount/ }),
-  ).toHaveTextContent("9.44%");
+  ).toHaveTextContent("9.4%");
   expect(within(dialog).getByText("5 years")).toBeVisible();
   expect(
     within(dialog).getByRole("row", { name: /^Final month/ }),
@@ -692,32 +692,56 @@ it.each([
   ).toBe(locks);
 });
 
-it("drops the Fleet agreements list once every regional agreement has ended", () => {
-  const game = regionalFixture(60);
-  const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
-  game.transmission!.acceptedAgreements = [quote.receipt];
-  const view = (minute: number) => (
-    <FleetAgreements
-      game={{
-        ...game,
-        date: getDateFromMinute(minute, game.startingYear),
-      }}
-      sensors={[]}
-      onDragStart={jest.fn()}
-      onDragEnd={jest.fn()}
-    />
-  );
-  const { container, rerender } = render(view(game.date.minute));
-  expect(
-    screen.getByRole("region", { name: "Fleet agreements" }),
-  ).toBeVisible();
-  rerender(view(quote.receipt.endMinute));
-  expect(container).toBeEmptyDOMElement();
-});
+it.each([
+  [68.8e6, "68.8/69.35MW"],
+  [69.2e6, "69.2/69.35MW"],
+  [69.35e6, "69/69MW"],
+  // Synthetic meter edge above the contracted delivery limit.
+  [69.4e6, "69.4/69.35MW"],
+] as const)(
+  "shows %d W while active and drops the Fleet agreements list once every regional agreement has ended",
+  (flowW, reading) => {
+    const game = regionalFixture(60);
+    const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
+    game.transmission!.acceptedAgreements = [quote.receipt];
+    const receipt = quote.receipt;
+    expect(quote.deliverableW).toBe(69.35e6);
+    const activeTick = {
+      ...currentTick(game)!,
+      minute: receipt.startMinute,
+      agreementImportedW: { [`${receipt.blockId}:${receipt.cycle}`]: flowW },
+    };
+    const view = (minute: number) => (
+      <FleetAgreements
+        game={{
+          ...game,
+          timeline:
+            minute === receipt.startMinute ? [activeTick] : game.timeline,
+          date: getDateFromMinute(minute, game.startingYear),
+        }}
+        sensors={[]}
+        onDragStart={jest.fn()}
+        onDragEnd={jest.fn()}
+      />
+    );
+    const { container, rerender } = render(view(game.date.minute));
+    expect(
+      screen.getByRole("region", { name: "Fleet agreements" }),
+    ).toBeVisible();
+    rerender(view(receipt.startMinute));
+    expect(
+      screen.getByRole("button", {
+        name: `Reorder Pacific Northwest: Firm supply, Importing · ${reading}`,
+      }),
+    ).toHaveTextContent(`Importing · ${reading}`);
+    rerender(view(quote.receipt.endMinute));
+    expect(container).toBeEmptyDOMElement();
+  },
+);
 
-it("rounds a regional offer's maximum supply to whole megawatts", () => {
+it("keeps the regional offer’s binding MW and monthly MWh quantities", () => {
   const dialog = reviewRegional("Firm supply", 60);
   const max = within(dialog).getByRole("row", { name: /Maximum supply/ });
-  expect(max).toHaveTextContent("69 MW");
-  expect(max).not.toHaveTextContent(/\d\.\d MW(?!h)/);
+  expect(max).toHaveTextContent("69.35 MW");
+  expect(max).toHaveTextContent("50,625.5 MWh/month");
 });

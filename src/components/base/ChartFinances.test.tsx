@@ -1,9 +1,7 @@
 import { render } from "@testing-library/react";
 import UPlotChart from "./UPlotChart";
-import {
-  formatCustomerCount,
-  formatForecastNumber,
-} from "../../helpers/Format";
+import { formatForecastNumber } from "../../helpers/Format";
+import { formatCustomerCount } from "../../helpers/SummaryFormat";
 import ChartFinances from "./ChartFinances";
 import { MINUTES_PER_MONTH } from "../../helpers/DateTime";
 import { financeXTicks, financeXValue } from "./ChartFinances";
@@ -171,17 +169,17 @@ it("uses the axis formatter only for ticks and preserves inspection precision", 
       timeline={[{ month: 1, year: 2020, value: 123456, projected: false }]}
       formatProjected={String}
       format={formatCustomerCount}
-      formatAxis={(value) => formatCustomerCount(value, 2)}
+      formatAxis={(value) => `tick ${formatCustomerCount(value)}`}
     />,
   );
   const chart = (UPlotChart as jest.Mock).mock.calls[0][0];
   const options = chart.buildOptions({ getState: () => chart.state, scale: 1 });
-  expect(options.axes[1].values(null, [123456])).toEqual(["120k"]);
-  expect(chart.tooltip(0, chart.state)).toBe("Jan 2020\n123k");
-  expect(chart.formatSummaryValue(123456)).toBe("123k");
+  expect(options.axes[1].values(null, [123456])).toEqual(["tick 120k"]);
+  expect(chart.tooltip(0, chart.state)).toBe("Jan 2020\n120k");
+  expect(chart.formatSummaryValue(123456)).toBe("120k");
 });
 
-it("uses three digits for recorded values and two for projected tooltips and summaries", () => {
+it("uses two digits for recorded and projected tooltips and summaries", () => {
   render(
     <ChartFinances
       title="Customers"
@@ -194,9 +192,9 @@ it("uses three digits for recorded values and two for projected tooltips and sum
     />,
   );
   const chart = (UPlotChart as jest.Mock).mock.calls[0][0];
-  expect(chart.tooltip(0, chart.state)).toBe("Jan 2020\n562k");
+  expect(chart.tooltip(0, chart.state)).toBe("Jan 2020\n560k");
   expect(chart.tooltip(1, chart.state)).toBe("Feb 2020\n560k");
-  expect(chart.formatSummaryValue(561952, 0)).toBe("562k");
+  expect(chart.formatSummaryValue(561952, 0)).toBe("560k");
   expect(chart.formatSummaryValue(561952, 1)).toBe("560k");
   expect(chart.data[1][0]).toBe(561952);
 });

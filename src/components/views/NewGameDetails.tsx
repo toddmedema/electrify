@@ -26,7 +26,7 @@ import {
   ScenarioType,
 } from "../../Types";
 
-import { formatScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { reliabilityRuleText } from "../../helpers/ObjectiveGoalCopy";
 import ScenarioLeaderboard from "../base/ScenarioLeaderboard";
 import { ScenarioDossier, SoloStartControls } from "../base/ScenarioDossier";
@@ -199,7 +199,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
               <div className="difficultyPicker">
                 <Typography variant="body1">
                   <strong>
-                    Friend’s score: {formatScore(challenge.target)}
+                    Friend’s score: {formatRankedScore(challenge.target)}
                   </strong>
                 </Typography>
                 <Typography variant="body2">

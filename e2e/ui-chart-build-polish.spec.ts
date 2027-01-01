@@ -202,7 +202,7 @@ for (const theme of ["dark"] as const) {
       await openFleet(page);
       const nuclear = fleet.locator('.facilityRow[data-fuel="Uranium"]');
       await expect(nuclear.locator(".facilityStatus")).toContainText(
-        "0/300 294MW",
+        "0/300 290MW",
       );
       await expect(nuclear.locator("s")).toHaveText("300");
       await expect(nuclear.locator("s")).toHaveCSS(

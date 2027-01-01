@@ -105,11 +105,63 @@ describe("as the current reading beside the exchange chart", () => {
       marketPricePerMWh: price,
     }) as TickPresentFutureType;
 
+  it.each([
+    [199, 200, "199MW", "200MW", false],
+    [-199, 200, "199MW", "200MW", false],
+    [199, 199, "199MW", "199MW", true],
+    [198, 199, "198MW", "199MW", true],
+    [200, 200, "200MW", "200MW", false],
+    [199.9, 200, "<200MW", "200MW", false],
+  ] as const)(
+    "distinguishes %s MW flow from %s MW available and the rated line",
+    (flow, available, output, capacity, warning) => {
+      render(
+        <PowerExchangeSummary
+          game={withLines([200])}
+          now={reading(flow, available, 40)}
+        />,
+      );
+      expect(
+        screen
+          .getAllByRole("definition")
+          .slice(0, 2)
+          .map((node) => node.textContent),
+      ).toEqual([output, capacity]);
+      expect(!!screen.queryByText(/lines from 200MW nameplate capacity/)).toBe(
+        warning,
+      );
+    },
+  );
+
+  it.each([
+    [199.9998, 199.9999, 200, "Below limit", "<200MW"],
+    [199.9999, 199.9999, 200, "<200MW", "<200MW"],
+    [199.99995, 199.9999, 200, "Above limit", "<200MW"],
+    [999.9, 1000, 1000, "<1GW", "1GW"],
+    [999, 1000, 1000, "999MW", "1GW"],
+    [0.7, 0.52, 1300, "700kW", "520kW"],
+  ] as const)(
+    "compares %s MW with the actual %s MW limit on a %s MW line",
+    (flow, available, rated, output, capacity) => {
+      render(
+        <PowerExchangeSummary
+          game={withLines([rated])}
+          now={reading(flow, available, 40)}
+        />,
+      );
+      expect(
+        screen
+          .getAllByRole("definition")
+          .slice(0, 2)
+          .map((node) => node.textContent),
+      ).toEqual([output, capacity]);
+    },
+  );
   it("names the direction and size of the flow with the capacity and price it ran at", () => {
     render(
       <PowerExchangeSummary
-        game={withLines([100])}
-        now={reading(-40, 100, 52)}
+        game={withLines([236])}
+        now={reading(-173, 236, 52.7)}
       />,
     );
     expect(screen.getByRole("heading", { name: "Exporting" })).toBeVisible();
@@ -121,9 +173,9 @@ describe("as the current reading beside the exchange chart", () => {
           .map((term, i) => [term.textContent, definitions[i].textContent]),
       ),
     ).toEqual({
-      "Power flowing": "40MW",
-      "Available capacity": "100MW",
-      "Neighbor price": "$52/MWh",
+      "Power flowing": "170MW",
+      "Available capacity": "240MW",
+      "Neighbor price": "$53/MWh",
     });
     expect(screen.queryByText(/nameplate capacity/)).toBeNull();
   });
