@@ -1234,7 +1234,7 @@ test(
     await input("nextPane");
     await input("nextPane");
     await expect(
-      seat.getByRole("region", { name: "Agreements", exact: true }),
+      seat.getByRole("region", { name: "Trade", exact: true }),
     ).toBeVisible();
     await input("nextPane");
     const programs = seat.getByRole("region", {
@@ -2248,7 +2248,7 @@ test("TV couch tile connections open trade instantly during grid setup", async (
   await expect(preview).toContainText(/Line to .* → .* MW/);
   await closeTileSurface(preview);
   for (const seat of [p1, p2]) {
-    await seat.getByRole("button", { name: "Agreements", exact: true }).click();
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
     await expect(seat.getByText("Connected", { exact: true })).toBeVisible();
     await expect(
       seat.getByRole("region", { name: "Co-op agreement rules" }),
@@ -2288,7 +2288,7 @@ test("TV couch trade opens when tile construction finishes", async ({
     .toBe(2);
   await claimToPeerBorder(p1, "local-p2", readP1);
   for (const seat of [p1, p2])
-    await seat.getByRole("button", { name: "Agreements", exact: true }).click();
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
   for (const seat of [p1, p2]) {
     await expect(
       seat.getByText("Power can flow once both tile connections are complete."),
@@ -2671,12 +2671,12 @@ test("TV couch applies padded bounds and fits the pause menu to its buttons", as
   ]);
   expect(p1Color).not.toBe(p2Color);
 
-  // Peer colors are static. Pause both maps before opening Agreements so live
+  // Peer colors are static. Pause both maps before opening Trade so live
   // simulation and rendering don't compete with the two pointer clicks.
   await couch.input({ "202": ["pause"] });
   await expect(clock(p1)).toHaveAttribute("data-active-speed", "PAUSED");
   for (const seat of [p1, p2])
-    await seat.getByRole("button", { name: "Agreements", exact: true }).click();
+    await seat.getByRole("button", { name: "Trade", exact: true }).click();
   const peerInP1 = p1
     .locator('[data-peer-id="local-p2"]')
     .getByText("Bolt", { exact: true });

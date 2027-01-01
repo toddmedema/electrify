@@ -119,6 +119,7 @@ export default function CampaignSetup({
           <ScenarioLeaderboard
             scenarioId={LEGACY_CAMPAIGN_ID}
             difficulty={difficulty}
+            unlockedThrough={unlockedThrough}
             uid={uid}
             emptyMessage="Complete all nine terms to join the leaderboard"
           />

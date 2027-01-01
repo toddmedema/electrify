@@ -84,11 +84,11 @@ and scenarios with authored markets keep their existing boards.
 
 ### Authored markets
 
-A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Agreements lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. On a board with too little land, a town or plant fills in the nearest free hex. The home city's wired urban area stops at a competitor's town and plants.
+A scenario can declare neighbors in `ScenarioType.utilityMarket`: competitors with a real town, latitude and longitude, plants, debt and supply contracts. Across the Valley and the Trade lesson do. The generator draws each competitor's town as a city and each plant as a facility, using only the coordinates and the regional terrain, so the company's fleet and purchases never move them. Hexes are 10 km apart: a town 100 km away stands about ten rings out. A town that falls on water or on another site moves to the nearest free land hex. Each plant takes the nearest free suitable hex to its town, and a hydro plant takes a river or lake hex within two hexes when there is one, or turns the nearest free land hex into a reservoir. Every site stays within 18 rings of home, and the board extends as far as it needs to include them. On a board with too little land, a town or plant fills in the nearest free hex. The home city's wired urban area stops at a competitor's town and plants.
 
 Competitor tiles can't be connected. They stay the competitor's until the company buys the utility: connected land beside any of its tiles lets **Acquire** confirm. The purchase moves the town, plants and customers to the company, and those tiles join its border. The deal's terms come from the scenario's data; see [Across the Valley](across-the-valley.md). No engine code names a scenario.
 
-### Agreements
+### Trade
 
 In new solo regional games, an existing, operating intertie makes three modeled agreements
 available. The contract reserves at most 35% of the smaller of that corridor's rating and its

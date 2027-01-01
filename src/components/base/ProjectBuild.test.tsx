@@ -29,7 +29,11 @@ import {
   type ProjectSelection,
 } from "../../helpers/ProjectBuild";
 import { registerMultiplayerRuntime } from "../../multiplayer/Registry";
-import gameReducer, { buildFacility } from "../../reducers/Game";
+import gameReducer, {
+  buildFacility,
+  setSpeed,
+  tick,
+} from "../../reducers/Game";
 import cardReducer from "../../reducers/Card";
 import uiReducer from "../../reducers/UI";
 import { isStorage, type GameType, type TerritoryTileId } from "../../Types";
@@ -320,6 +324,28 @@ it("explores two sites with the selected size and spends with one cash action af
       tile: expect.objectContaining({ id: built!.tileId }),
     }),
     built!.id,
+  );
+});
+it("accepts one tap when a fast tick changes cash but the project is still affordable", async () => {
+  const { store, choose, game, onBuilt } = show();
+  act(() => {
+    store.dispatch(replace({ ...game, inGame: true }));
+    store.dispatch(setSpeed("FAST"));
+  });
+  choose();
+  fireEvent.click(screen.getByRole("button", { name: "Owned site" }));
+  const pay = screen.getByRole("button", { name: "Cash" });
+  fireEvent.pointerDown(pay, { pointerType: "touch", pointerId: 1 });
+  await act(async () => {
+    store.dispatch(tick());
+    const advanced = store.getState().game;
+    expect(advanced.date.minute).toBeGreaterThan(game.date.minute);
+    expect(currentTick(advanced)!.cash).not.toBe(currentTick(game)!.cash);
+    pay.click();
+  });
+  expect(onBuilt).toHaveBeenCalledTimes(1);
+  expect(store.getState().game.facilities).toHaveLength(
+    game.facilities.length + 1,
   );
 });
 it("rejects a payment when cash changed after the displayed quote", () => {

@@ -40,7 +40,7 @@ where **Connect** starts the hookup while the map stays open.
 **Build** lets players choose a technology and size first, then compare compatible
 connected sites. Inspection spends nothing. The selected site shows project costs,
 expected output and commissioning date; only explicit confirmation starts construction.
-The map stays visible while Fleet, Agreements and the other dock icons open one
+The map stays visible while Fleet, Trade and the other dock icons open one
 inspection or tool panel; selecting the active icon closes that panel. There is no
 separate Map button. Terrain and structures fade slightly with distance from company
 land. Signing an agreement or operating an intertie does not change the fading. The wires
@@ -224,7 +224,7 @@ Use **Acquire** from any competitor's tile to review price, customer transfer,
 plants, and expected supply margin. Every offer lists the operating plants it
 transfers. Regional offers add financing and dated power contracts. Confirmation
 requires connected land that borders one of the seller's tiles, an up-to-date
-quote, and enough cash. Agreements shows the forecasted cash impact against
+quote, and enough cash. Trade shows the forecasted cash impact against
 omitting the agreement rather than assuming unlimited substitute purchases.
 
 Drag a supply agreement higher in **Fleet** to use it first when your grid needs power.

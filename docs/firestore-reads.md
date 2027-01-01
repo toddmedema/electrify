@@ -17,9 +17,10 @@ and a 60-second leaderboard cache. Do not replace those safeguards with polling.
 
 The remaining confirmed repeat-read source is `src/Leaderboard.ts`: the same
 public or private board is queried again after just one minute, even when it is
-empty. Scenario selection eagerly requests five public difficulty boards, up to
-10 documents each; the selected personal best adds up to one document. The
-scenario-wide board is a separate, user-requested query capped at 50.
+empty. Scenario selection now requests the top ten for each unlocked difficulty.
+Signed-in players also fetch one personal best per unlocked difficulty. With all
+five unlocked, a cold visit reads up to 55 documents. The scenario-wide board
+is a separate, user-requested query capped at 50.
 
 This change extends successful leaderboard/rank results to ten minutes. In-flight
 requests remain deduplicated, errors remain immediately retryable, account and

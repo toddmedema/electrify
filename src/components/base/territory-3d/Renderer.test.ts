@@ -1490,6 +1490,32 @@ it("updates corner fog without changing the center style or displacing frost", (
   renderer.dispose();
 });
 
+it("highlights landmark buildings and bridge spans without brightening city streets or lamps", () => {
+  const { renderer, gl } = setup();
+  const mesh = model.parts[0].mesh;
+  const buildings: MapModel = {
+    ...model,
+    parts: [
+      { mesh },
+      { mesh, material: "city-avenue" },
+      { mesh, material: "city-window" },
+    ],
+  };
+  for (const id of ["city:home", "landmark:home"]) {
+    renderer.update([{ ...scene(false)[0], id, model: buildings }], frame);
+    gl.bufferSubData.mockClear();
+    flush(0);
+    const pose = gl.bufferSubData.mock.calls[0][2] as Float32Array;
+    const body = pose.subarray(0, 24),
+      span = pose.subarray(24, 48),
+      lamp = pose.subarray(48, 72);
+    expect(body[21]).toBeCloseTo(id === "landmark:home" ? 1.14 : 1);
+    expect(span[21]).toBe(body[21]);
+    expect(lamp[21]).toBe(1);
+  }
+  renderer.dispose();
+});
+
 it("batches explicit facility materials, lights only producing windows, and preserves fog", () => {
   const { renderer, gl } = setup();
   const mesh = model.parts[0].mesh;

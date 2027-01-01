@@ -1234,9 +1234,7 @@ test(
       .toBeTruthy();
 
     for (const page of [host, guest])
-      await page
-        .getByRole("button", { name: "Agreements", exact: true })
-        .click();
+      await page.getByRole("button", { name: "Trade", exact: true }).click();
     if (!openingBorder) {
       for (const page of [host, guest]) {
         await expect(

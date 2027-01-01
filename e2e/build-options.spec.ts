@@ -127,7 +127,16 @@ for (const method of ["Cash", "Loan"]) {
     await expect(buy).toHaveCSS("box-shadow", restingEdge);
     await expect(buy).toBeEnabled();
     expect((await readSavedGame(page))?.facilities).toHaveLength(count);
+    // Keep the finger down through a live 12× update before releasing Cash.
+    if (method === "Cash")
+      await page.getByRole("button", { name: "fast speed", exact: true }).tap();
     await touchStart();
+    if (method === "Cash") {
+      const clock = page.getByRole("group", { name: "Game clock" });
+      const minute = await clock.getAttribute("data-game-minute");
+      await expect(clock).not.toHaveAttribute("data-game-minute", minute!);
+      await expect(buy).toHaveAttribute("data-pressed", "true");
+    }
     await touch.send("Input.dispatchTouchEvent", {
       type: "touchEnd",
       touchPoints: [],

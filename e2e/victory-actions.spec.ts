@@ -558,7 +558,7 @@ test("retrying a failed scenario keeps its difficulty in the game and mission de
     failure.getByRole("button", { name: /Share result|Challenge a friend/ }),
   ).toHaveCount(0);
   await expect(failure).toContainText(
-    "Complete the mission to join the leaderboard and set a personal best.",
+    "Complete the mission to join the leaderboard.",
   );
   await expect(failure.locator(".victoryScoreBreakdown")).toContainText(
     "Service",

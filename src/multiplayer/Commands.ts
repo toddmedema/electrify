@@ -78,7 +78,7 @@ const dispatchPosition =
 /** Co-op players can only build links to each other. */
 const peerLine: Validator = (game, payload) => {
   if (game.multiplayer?.territorial)
-    return { error: "Agreements open automatically when your grids meet." };
+    return { error: "Your grids connect automatically when they meet." };
   const target = payload as IntertieOrder | null;
   if (
     !target ||

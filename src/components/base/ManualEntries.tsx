@@ -115,7 +115,7 @@ export const MANUAL_ENTRY = {
   PRICING: "Pricing",
   POWER_AND_ENERGY: "Power and energy",
   RESERVE_CAPACITY: "Reserve capacity",
-  AGREEMENTS: "Agreements",
+  AGREEMENTS: "Trade",
   ROUND_TRIP_EFFICIENCY: "Round-trip efficiency",
   SCORE: "Score",
   SYMBOLS: "Symbol guide",
@@ -128,7 +128,7 @@ export const MANUAL_SECTION = {
   TRADING_ORDER: "Trading order",
   SUPPLY_DEMAND: "Supply & Demand",
   LOWEST_RESERVE: "Lowest reserve",
-  POWER_EXCHANGE: "Agreements in Insights",
+  POWER_EXCHANGE: "Trade in Insights",
   DEMAND_BY_USE: "Demand by use",
   SUPPLY_BY_FUEL: "Supply by Fuel",
   STORED_ENERGY: "Stored Energy",
@@ -1140,27 +1140,26 @@ export const MANUAL_ENTRIES: ManualEntryType[] = [
         <p>
           On the 3D map, open{" "}
           <GameNavigationLabel destination="AGREEMENTS">
-            Agreements
+            Trade
           </GameNavigationLabel>{" "}
           to see each intertie’s agreements. Select{" "}
           <strong>Compare offers</strong> under an open intertie to review
-          prices and terms. In co-op, set buying and selling in Agreements after
+          prices and terms. In co-op, set buying and selling in Trade after
           connecting to another player.
         </p>
         <p>
-          In <strong>Fleet</strong>, the Agreements section shows current
-          imports and exports and how much power each agreement supplies.
-          Inherited and long-term supply come first. Firm and seasonal supply
-          cover shortages. Within each group, drag a row higher to use that
-          supply first.
+          In <strong>Fleet</strong>, the Trade section shows current imports and
+          exports and how much power each agreement supplies. Inherited and
+          long-term supply come first. Firm and seasonal supply cover shortages.
+          Within each group, drag a row higher to use that supply first.
         </p>
         <p>
           Where available, open{" "}
           <GameNavigationLabel destination="AGREEMENTS">
-            Agreements
+            Trade
           </GameNavigationLabel>{" "}
           and select <strong>Build an intertie</strong> to compare costs and
-          capacities. Select an intertie in Agreements or Fleet to manage it.
+          capacities. Select an intertie in Trade or Fleet to manage it.
         </p>
         <p>
           Choose one offer per operating intertie. Firm and long-term agreements

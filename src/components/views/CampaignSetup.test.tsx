@@ -62,6 +62,26 @@ it("uses the scenario picker's difficulty buttons", async () => {
   expect(onDifficulty).toHaveBeenCalledWith("CEO");
 });
 
+it("reuses pending scores when switching between unlocked levels", () => {
+  (loadLeaderboard as jest.Mock).mockReturnValue(new Promise(() => {}));
+  const setup = (difficulty: CampaignSetupProps["difficulty"]) => (
+    <CampaignSetup
+      {...props({ difficulty, unlockedThrough: "Employee", uid: "player" })}
+    />
+  );
+  const { rerender } = render(setup("Intern"));
+  expect(loadLeaderboard).toHaveBeenCalledTimes(4);
+  expect(loadLeaderboard).toHaveBeenCalledWith(
+    117,
+    "Employee",
+    "player",
+    "player",
+  );
+  rerender(setup("Employee"));
+  expect(screen.getByText("Loading your best…")).toBeVisible();
+  expect(loadLeaderboard).toHaveBeenCalledTimes(4);
+});
+
 it("shows the full campaign board at the selected difficulty and loads the player's best", async () => {
   const { rerender } = render(<CampaignSetup {...props({ uid: "player" })} />);
   expect(
