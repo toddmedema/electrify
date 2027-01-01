@@ -534,7 +534,7 @@ describe("the fleet list", () => {
     [1.234e9, 0.98, "0/1.23 1.21GW", "1.23"],
   ] as const)(
     "shows a %sW facility with a %s output cap without changing nameplate MW",
-    (peakW, limit, expected, rated, currentW = 0) => {
+    (peakW, limit, expected, rated, currentW: number = 0) => {
       const state = createGame({ scenarioId: 104 });
       const facility = state.facilities[0];
       facility.peakW = peakW;
