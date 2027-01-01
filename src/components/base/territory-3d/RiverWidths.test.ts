@@ -216,6 +216,9 @@ it("rejects an incomplete survey path", () => {
 });
 
 it("keeps water on both sides of a missed Mississippi crossing broad", () => {
+  // Exercise the coarse survey without the new exact crossing corrections.
+  // The full survey is checked separately on the placed map below.
+  const coarse = { ...survey, details: new Map() };
   const geo = geography("Memphis"),
     projection = regionalProjection(geo.center);
   const tiles = new Map(
@@ -232,14 +235,14 @@ it("keeps water on both sides of a missed Mississippi crossing broad", () => {
     }),
   );
   const tile = tiles.get("-1,0")!;
-  expect(riverClass(survey, projection, tile, 1)).toBe(1);
+  expect(riverClass(coarse, projection, tile, 1)).toBe(1);
   expect(
-    portHalfWidth(portWidths(tile, [1], tiles, survey, projection), 1),
+    portHalfWidth(portWidths(tile, [1], tiles, coarse, projection), 1),
   ).toBe(0.145);
   const receiver = tiles.get("0,0")!;
   receiver.waterMask = 1 << 4;
   expect(
-    portHalfWidth(portWidths(tile, [1], tiles, survey, projection), 1),
+    portHalfWidth(portWidths(tile, [1], tiles, coarse, projection), 1),
   ).toBe(0.035);
 });
 
@@ -516,7 +519,12 @@ it.each([
 );
 
 it.each([
-  ["Kingston", ["0,-1", "0,-2", "-1,-1"], [16, 4, 30]],
+  // Removing 0,-1 face 5 removes the reciprocal bit 2 at 0,-2.
+  ["Kingston", ["0,-1", "0,-2", "-1,-1"], [16, 16, 30]],
+  ["Portland", ["1,-1", "0,-1"], [17, 38]],
+  ["Pune", ["-3,2", "-4,2"], [17, 2]],
+  ["Montreal", ["-5,1", "-5,0"], [33, 22]],
+  ["Guangzhou", ["-1,7", "0,7"], [18, 16]],
   ["Darwin", ["14,-2", "15,-2", "14,-1", "15,-1"], [4, 4, 34, 48]],
   ["StLouis", ["0,-4", "-1,-4"], [18, 38]],
 ] as const)("preserves distinct river ends in %s", (id, cells, masks) => {
