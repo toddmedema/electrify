@@ -1,3 +1,5 @@
+import ManualLink from "../base/ManualLink";
+import { MANUAL_SECTION } from "../base/ManualEntries";
 import DecisionDialog from "../base/DecisionDialog";
 
 import * as React from "react";
@@ -123,7 +125,6 @@ export default function SeasonalAgreement({
                     game={game}
                     end={season.end}
                     peer={peer}
-                    selling={selling}
                     mw={season.mw}
                   />
                 )}
@@ -242,13 +243,7 @@ export default function SeasonalAgreement({
                 ))}
               </TextField>
               {!expiredSelection && (
-                <TradeContext
-                  game={game}
-                  end={end}
-                  peer={peer}
-                  mw={mw}
-                  selling={!buy}
-                />
+                <TradeContext game={game} end={end} peer={peer} mw={mw} />
               )}
               <div className="seasonFields">
                 <TextField
@@ -326,10 +321,10 @@ function TradeTerms({
         </strong>{" "}
         ({SEASONAL_PENALTY_MULTIPLIER}×) for unmet demand up to {mw} MW.
       </Typography>
-      <Typography variant="body2" color="textSecondary">
-        Local demand comes first. Seasonal trades have priority over spot
-        trades.
-      </Typography>
+      <ManualLink
+        entry={MANUAL_SECTION.TRADING_ORDER}
+        text="More about trading"
+      />
     </div>
   );
 }
@@ -365,13 +360,11 @@ function TradeContext({
   game,
   end,
   peer,
-  selling,
   mw,
 }: {
   game: GameType;
   end: number;
   peer: Peer;
-  selling: boolean;
   mw: number;
 }) {
   const outlook = useOutlookWorker(
@@ -420,18 +413,13 @@ function TradeContext({
         <Typography
           variant="body2"
           color="textSecondary"
+          className={warn ? "lineWarning" : undefined}
           role={warn ? "alert" : undefined}
+          aria-label={warn ? "Offer exceeds forecast line capacity" : undefined}
         >
           {low === undefined
             ? "Line forecast unavailable"
             : `Lowest line capacity · ${Math.floor(low / 1e5) / 10} MW`}
-          {warn && (
-            <strong className="lineWarning">
-              {selling
-                ? `${mw} MW risks a delivery penalty.`
-                : `The line may deliver less than ${mw} MW.`}
-            </strong>
-          )}
         </Typography>
       )}
     </section>

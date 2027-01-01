@@ -1,3 +1,4 @@
+import { manualHelpClose } from "../../reducers/UI";
 import {
   getRecordedWeatherRows,
   initWeatherFromRows,
@@ -101,6 +102,9 @@ it("reviews the same winter offer from each side and only bills delivered power"
     seat = "1";
     rerender(show());
     expect(screen.getByText(/You sell up to 5 MW/)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "More about trading" }),
+    ).toBeVisible();
     expect(screen.getByText(/You pay/)).toHaveTextContent(
       "You pay $160 per missing MWh (2×)",
     );
@@ -154,7 +158,10 @@ it("shows the local shortage and no cost estimate for an empty fleet, then repri
     "You receive $160 per missing MWh (2×)",
   );
   expect(screen.getByText("Spot $80")).toBeVisible();
-  expect(screen.getByText(/priority over spot trades/)).toBeVisible();
+  expect(screen.queryByText(/priority over spot trades/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "More about trading" }));
+  expect(store.getState().ui.manualHelpEntry).toBe("Trading order");
+  store.dispatch(manualHelpClose());
   fireEvent.change(screen.getByRole("spinbutton", { name: /USD/ }), {
     target: { value: "99" },
   });
@@ -211,9 +218,9 @@ it("warns only above the seasonal forecast and still allows the full rated line"
   fireEvent.change(input, { target: { value: String(Math.floor(limit())) } });
   expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.change(input, { target: { value: "100" } });
-  expect(screen.getByRole("alert")).toHaveTextContent("less than 100 MW");
+  expect(screen.getByRole("alert")).toBe(low);
   fireEvent.click(screen.getByRole("button", { name: "Sell" }));
-  expect(screen.getByRole("alert")).toHaveTextContent(/penalty/i);
+  expect(screen.getByRole("alert")).toHaveClass("lineWarning");
   expect(screen.getByRole("button", { name: "Send offer" })).toBeEnabled();
   const spring = limit();
   fireEvent.change(screen.getByRole("combobox", { name: "Season" }), {
@@ -256,6 +263,6 @@ it("uses the hotter remote endpoint and allows an offer exactly at the low", asy
   expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.change(input, { target: { value: "91" } });
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "The line may deliver less than 91 MW",
+    /^Lowest line capacity · 90 MW$/,
   );
 });
