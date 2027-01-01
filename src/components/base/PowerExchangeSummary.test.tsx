@@ -108,8 +108,8 @@ describe("as the current reading beside the exchange chart", () => {
   it("names the direction and size of the flow with the capacity and price it ran at", () => {
     render(
       <PowerExchangeSummary
-        game={withLines([100])}
-        now={reading(-40, 100, 52)}
+        game={withLines([236])}
+        now={reading(-173, 236, 52.7)}
       />,
     );
     expect(screen.getByRole("heading", { name: "Exporting" })).toBeVisible();
@@ -121,9 +121,9 @@ describe("as the current reading beside the exchange chart", () => {
           .map((term, i) => [term.textContent, definitions[i].textContent]),
       ),
     ).toEqual({
-      "Power flowing": "40MW",
-      "Available capacity": "100MW",
-      "Neighbor price": "$52/MWh",
+      "Power flowing": "170MW",
+      "Available capacity": "240MW",
+      "Neighbor price": "$53/MWh",
     });
     expect(screen.queryByText(/nameplate capacity/)).toBeNull();
   });
