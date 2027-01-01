@@ -269,6 +269,7 @@ export default class NewGameDetails extends React.Component<Props, State> {
             <ScenarioLeaderboard
               scenarioId={scenario.id}
               difficulty={game.difficulty}
+              unlockedThrough={this.props.unlockedThrough}
               uid={uid}
             />
           )}
