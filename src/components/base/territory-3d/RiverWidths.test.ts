@@ -35,6 +35,24 @@ const geography = (id: keyof typeof catalogue.cities) =>
     CURRENT_REGIONAL_MAP_VERSION,
   );
 
+it("withdraws both faces when a Wuhan crossing loses its only continuation", () => {
+  const geo = geography("Wuhan");
+  const board = regionalHexes(18).map((cell) => ({
+    ...cell,
+    terrain: geo.terrainAt(cell),
+    waterMask: geo.waterMaskAt!(cell),
+  }));
+  const channels = riverChannels(board, survey, regionalProjection(geo.center));
+  // Face 1 at -6,6 depends on face 0, which the upstream tile rejects.
+  const endpoints = [
+    { q: -6, r: 6 },
+    { q: -5, r: 6 },
+  ];
+  expect(
+    endpoints.map(({ q, r }) => channels.get(q + "," + r)?.waterMask),
+  ).toEqual(endpoints.map((cell) => geo.waterMaskAt!(cell)));
+});
+
 it("matches the audited catalog and renders reciprocal crossings through ring 18", () => {
   const record = fs.readFileSync("docs/river-width-audit.md", "utf8");
   const rows = new Map(
