@@ -174,10 +174,6 @@ jobs:
         with:
           group: unit
           shard: 1
-      - uses: ./.github/actions/jest-cache
-        with:
-          group: simulation
-          shard: 1
       - name: Java for the Firestore emulator
         uses: actions/setup-java@v6
         with:
@@ -187,8 +183,8 @@ jobs:
         run: npm run compatibility:generate && npm run icons:generate
       - name: Compile the Functions checkpoint validator
         run: node scripts/build-coop-checkpoint-validator.js .tmp/functions-build
-      - name: All CPU suites, types, lint and formatting
-        run: npm run test:ci-all -- --group=cpu
+      - name: Covered units, static checks and CPU tooling
+        run: npm run test:ci-all -- --group=cpu-checks
       - name: Measure restored transforms (manual runs only)
         if: github.event_name == 'workflow_dispatch' && inputs.benchmark-work
         run: node scripts/ci/benchmark-jest-cache.js > test-results/benchmark-jest-cache.json
@@ -209,6 +205,34 @@ jobs:
             coverage/
             test-results/
             firestore-debug.log
+          retention-days: 7
+          compression-level: 1
+          if-no-files-found: ignore
+
+  simulation:
+    name: Simulation tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install
+      - name: Fetch and verify CPU test fixtures
+        run: node scripts/ci/lfs-assets.js cpu
+      - uses: ./.github/actions/jest-cache
+        with:
+          group: simulation
+          shard: 1
+      - name: Generate local manifests
+        run: npm run compatibility:generate && npm run icons:generate
+      - name: Run every simulation suite
+        run: npm run test:ci-all -- --group=simulation
+      - name: Preserve simulation reports
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: diagnostics-simulation-attempt-${{ github.run_attempt }}
+          path: test-results/
           retention-days: 7
           compression-level: 1
           if-no-files-found: ignore
@@ -342,7 +366,7 @@ jobs:
   check:
     name: check
     if: always()
-    needs: [build, platform, cpu, browser, desktop]
+    needs: [build, platform, cpu, simulation, browser, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

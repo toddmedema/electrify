@@ -7,21 +7,23 @@ the shared renderers and runs packaged Electron journeys on Linux under Xvfb. Th
 verify native packaging on Linux, Windows, and macOS. See the
 [required merge gate](development-workflow.md#merging-to-master) for which outcomes allow a merge.
 
-Each worker runs its heavy phases in sequence. Unit and simulation transform caches belong to
-CPU checks, and the world-advance transform cache belongs to desktop integration. Native package
-workers use a lean locked dependency profile. Test workers restore the full locked toolchain.
+Each worker runs its heavy phases in sequence. The CPU worker runs covered units and static checks
+alongside a separate simulation worker. Each restores its own transform cache. Desktop
+integration restores the world-advance cache. Native package workers use a lean locked
+dependency profile. Test workers restore the full locked toolchain.
 
-For a windowless reproduction of the hosted CPU group, use Java 21 and run
+For a windowless reproduction of both workers, use Java 21 and run
 `npm run compatibility:generate` and `npm run icons:generate` before
-`npm run test:ci-all -- --group=cpu`. The CI harness suppresses redundant generation hooks.
+`npm run test:ci-all -- --group=cpu`. To reproduce a single worker, use `--group=cpu-checks`
+or `--group=simulation`. The CI harness suppresses redundant generation hooks.
 For ordinary local checks, use the [development workflow](development-workflow.md#choose-local-checks).
 
-Workers upload `diagnostics-cpu-attempt-<attempt>`,
+Workers upload `diagnostics-cpu-attempt-<attempt>`, `diagnostics-simulation-attempt-<attempt>`,
 `diagnostics-browser-<shard>-attempt-<attempt>`, and `diagnostics-desktop-attempt-<attempt>`
 even when a phase fails. Use the attempt number to select the report for the job you are
-diagnosing. CPU diagnostics include coverage and suite manifests. Browser, multiplayer, and
-controller diagnostics preserve failing action traces and screenshots, including failures that
-pass on retry. Packaged Electron includes DOM and network traces. Each harness saves
+diagnosing. Each Jest worker uploads its suite manifest. CPU diagnostics also include coverage.
+Browser, multiplayer, and controller diagnostics preserve failing action traces and screenshots,
+including failures that pass on retry. Packaged Electron includes DOM and network traces. Each harness saves
 `test-results/ci-<group>.json` with the tested commit and tree, runner metadata, phase results,
 and timings.
 

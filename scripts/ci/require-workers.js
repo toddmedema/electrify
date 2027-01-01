@@ -44,6 +44,10 @@ function evaluate(needs, loadJobs) {
   const unverified = [];
   const workers = Object.entries(needs ?? {});
   if (workers.length === 0) problems.push("no workers were reported");
+  else
+    for (const name of ["cpu", "simulation"])
+      if (!Object.hasOwn(needs, name))
+        problems.push(name + " was not reported");
   for (const [name, { result } = {}] of workers) {
     if (result === "success") continue;
     if (name !== FORGIVEN_WORKER || !UNSTARTED_RESULTS.has(result)) {
