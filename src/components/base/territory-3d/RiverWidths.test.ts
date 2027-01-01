@@ -281,6 +281,11 @@ it("keeps Pittsburgh's three rivers continuous with separate channels where a be
 });
 
 it.each([
+  ["Geneva", 1, 0, 20],
+  ["Geneva", 0, 0, 19],
+  ["Rome", 1, 0, 18],
+  ["Rome", 0, 0, 42],
+  ["StLouis", 1, -3, 16],
   ["London", 3, 1, 33],
   ["London", 4, 0, 10],
   ["Lhasa", -5, 4, 17],
