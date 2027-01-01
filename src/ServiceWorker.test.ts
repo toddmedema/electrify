@@ -613,15 +613,14 @@ describe("cacheBuild", () => {
   const fetched = (sw: ReturnType<typeof buildWorker>) =>
     sw.fetch.mock.calls.map(([request]) => sw.path(request));
 
-  it.each([
+  for (const source of [
     "foreground",
     "failed foreground",
     "prewarm",
     "failed prewarm",
     "marked",
-  ])(
-    "repairs rejected survey bytes during a pending %s write",
-    async (source) => {
+  ]) {
+    it(`repairs rejected survey bytes during a pending ${source} write`, async () => {
       const sw = buildWorker();
       const prewarm = source.includes("prewarm");
       const fetchAsset = sw.fetch.getMockImplementation()!;
@@ -707,8 +706,8 @@ describe("cacheBuild", () => {
         typeof retry !== "string" &&
           retry.headers?.get("X-Repair-River-Survey"),
       ).toBe("1");
-    },
-  );
+    });
+  }
 
   it.each([
     ["install", (sw: ReturnType<typeof buildWorker>) => sw.install()],
