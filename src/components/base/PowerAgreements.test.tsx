@@ -692,39 +692,52 @@ it.each([
   ).toBe(locks);
 });
 
-it("drops the Fleet agreements list once every regional agreement has ended", () => {
-  const game = regionalFixture(60);
-  const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
-  game.transmission!.acceptedAgreements = [quote.receipt];
-  const receipt = quote.receipt;
-  const activeTick = {
-    ...currentTick(game)!,
-    minute: receipt.startMinute,
-    agreementImportedW: { [`${receipt.blockId}:${receipt.cycle}`]: 68.8e6 },
-  };
-  const view = (minute: number) => (
-    <FleetAgreements
-      game={{
-        ...game,
-        timeline: minute === receipt.startMinute ? [activeTick] : game.timeline,
-        date: getDateFromMinute(minute, game.startingYear),
-      }}
-      sensors={[]}
-      onDragStart={jest.fn()}
-      onDragEnd={jest.fn()}
-    />
-  );
-  const { container, rerender } = render(view(game.date.minute));
-  expect(
-    screen.getByRole("region", { name: "Fleet agreements" }),
-  ).toBeVisible();
-  rerender(view(receipt.startMinute));
-  expect(
-    screen.getByRole("button", { name: /Reorder .*Importing · <100% of 69MW/ }),
-  ).toHaveTextContent("Importing · <100% of 69MW");
-  rerender(view(quote.receipt.endMinute));
-  expect(container).toBeEmptyDOMElement();
-});
+it.each([
+  [68.8e6, "68.8/69.35MW"],
+  [69.2e6, "69.2/69.35MW"],
+  [69.35e6, "69/69MW"],
+  // Synthetic meter edge above the contracted delivery limit.
+  [69.4e6, "69.4/69.35MW"],
+] as const)(
+  "shows %d W while active and drops the Fleet agreements list once every regional agreement has ended",
+  (flowW, reading) => {
+    const game = regionalFixture(60);
+    const quote = powerAgreementQuote(game, "regional:california-north:firm")!;
+    game.transmission!.acceptedAgreements = [quote.receipt];
+    const receipt = quote.receipt;
+    expect(quote.deliverableW).toBe(69.35e6);
+    const activeTick = {
+      ...currentTick(game)!,
+      minute: receipt.startMinute,
+      agreementImportedW: { [`${receipt.blockId}:${receipt.cycle}`]: flowW },
+    };
+    const view = (minute: number) => (
+      <FleetAgreements
+        game={{
+          ...game,
+          timeline:
+            minute === receipt.startMinute ? [activeTick] : game.timeline,
+          date: getDateFromMinute(minute, game.startingYear),
+        }}
+        sensors={[]}
+        onDragStart={jest.fn()}
+        onDragEnd={jest.fn()}
+      />
+    );
+    const { container, rerender } = render(view(game.date.minute));
+    expect(
+      screen.getByRole("region", { name: "Fleet agreements" }),
+    ).toBeVisible();
+    rerender(view(receipt.startMinute));
+    expect(
+      screen.getByRole("button", {
+        name: `Reorder Pacific Northwest: Firm supply, Importing · ${reading}`,
+      }),
+    ).toHaveTextContent(`Importing · ${reading}`);
+    rerender(view(quote.receipt.endMinute));
+    expect(container).toBeEmptyDOMElement();
+  },
+);
 
 it("keeps the regional offer’s binding MW and monthly MWh quantities", () => {
   const dialog = reviewRegional("Firm supply", 60);

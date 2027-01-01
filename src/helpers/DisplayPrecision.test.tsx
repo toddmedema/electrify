@@ -129,25 +129,51 @@ it.each([
 );
 
 it.each([
-  [999.9e6, 1e9, "<100% of 1GW", "less than 100% of 1GW"],
-  [-999.9e3, 1e6, "<100% of 1MW", "less than 100% of 1MW"],
-  [1e9, 999.9e6, "Above capacity", "above capacity"],
-  [194.852e6, 194.862e6, "Below capacity", "below capacity"],
-  [194.872e6, 194.862e6, "Above capacity", "above capacity"],
-  [194.862e6, 194.862e6, "190/190MW", "190MW of 190MW"],
-  [1.23e9, 1.24e9, "1.23/1.24GW", "1.23GW of 1.24GW"],
-  [1.24001e9, 1.24002e9, "Below capacity", "below capacity"],
-  [999.9e9, 1e12, "<100% of 1TW", "less than 100% of 1TW"],
-  [999.9, 1000, "<100% of 1kW", "less than 100% of 1kW"],
-  [999e6, 1e9, "999MW/1GW", "999MW of 1GW"],
-  [-1e9, 1e9, "1/1GW", "1GW of 1GW"],
+  [999.9e6, 1e9, "<100% of 1GW", "less than 100% of 1GW", true],
+  [-999.9e3, 1e6, "<100% of 1MW", "less than 100% of 1MW", true],
+  [1e9, 999.9e6, "1GW/999.9MW", "1GW of 999.9MW", true],
+  [194.852e6, 194.862e6, "194.852/194.862MW", "194.852MW of 194.862MW", true],
+  [194.872e6, 194.862e6, "194.872/194.862MW", "194.872MW of 194.862MW", true],
+  [194.862e6, 194.862e6, "190/190MW", "190MW of 190MW", false],
+  [1.23e9, 1.24e9, "1.23/1.24GW", "1.23GW of 1.24GW", false],
+  [
+    1.24001e9,
+    1.24002e9,
+    "≈1.24GW (below capacity)",
+    "about 1.24GW, below capacity",
+    true,
+  ],
+  [
+    -1.24003e9,
+    1.24002e9,
+    "≈1.24GW (above capacity)",
+    "about 1.24GW, above capacity",
+    true,
+  ],
+  [999.9e9, 1e12, "<100% of 1TW", "less than 100% of 1TW", true],
+  [999.9, 1000, "<100% of 1kW", "less than 100% of 1kW", true],
+  [999e6, 1e9, "999MW/1GW", "999MW of 1GW", false],
+  [-1e9, 1e9, "1/1GW", "1GW of 1GW", false],
+  [199.9e6, 200e6, "<100% of 200MW", "less than 100% of 200MW", true],
+  [200.1e6, 200e6, ">100% of 200MW", "more than 100% of 200MW", true],
+  [199e6, 200e6, "199/200MW", "199MW of 200MW", false],
+  [0, 0, "0/0W", "0W of 0W", false],
+  [0.000012345, 1, "0.0000123/1W", "0.0000123W of 1W", false],
+  [
+    0.000012345,
+    0.000012345,
+    "0.0000123/0.0000123W",
+    "0.0000123W of 0.0000123W",
+    false,
+  ],
+  [0.000012345, 0, "0.0000123/0W", "0.0000123W of 0W", true],
 ] as const)(
   "keeps displayed comparisons meaningful across unit boundaries (%s of %s)",
-  (current, peak, reading, spoken) => {
+  (current, peak, reading, spoken, qualified) => {
     expect(formatPeakReading(current, peak)).toEqual({
       reading,
       spoken,
-      qualified: !reading.includes("/"),
+      qualified,
     });
     expect(formatWattHoursOfPeak(current, peak)).toBe(
       reading.replace(/W/g, "Wh"),

@@ -157,7 +157,7 @@ describe("ChartForecastPowerExchange", () => {
         <ChartForecastPowerExchange
           {...common}
           multiyear={monthly}
-          domain={{ x: [0, (monthly ? 14 : 6) * step] }}
+          domain={{ x: [0, (monthly ? 14 : 8) * step] }}
           currentMinute={2 * step}
           timeline={[
             tick(0, 173, 123, 52.7, 174),
@@ -166,7 +166,9 @@ describe("ChartForecastPowerExchange", () => {
             tick(3 * step, 174, 173, 52.7, 174),
             tick(4 * step, 123, 123, 52.7, 123),
             tick(5 * step, 1000, 999.8, 52.7, 999.9),
-            tick(6 * step, 0, 0),
+            tick(6 * step, 1240.01, 1240.03, 52.7, 1240.02),
+            tick(7 * step, 69.2, 12.345, 52.7, 69.35),
+            tick(8 * step, 0, 0),
           ]}
         />,
       );
@@ -177,7 +179,9 @@ describe("ChartForecastPowerExchange", () => {
         ["173MW", "174MW", "174MW"],
         ["174MW", "173MW", "174MW"],
         ["120MW", "120MW", "120MW"],
-        ["Above capacity", "Below capacity", "1000MW"],
+        ["1GW", "999.8MW", "999.9MW"],
+        ["≈1.24GW (below capacity)", "≈1.24GW (above capacity)", "1.24GW"],
+        ["69.2MW", "12.345MW", "69.35MW"],
       ];
       rows.forEach(([imports, exports, capacity], i) => {
         const [header, ...lines] = tooltip(i, state).split("\n");

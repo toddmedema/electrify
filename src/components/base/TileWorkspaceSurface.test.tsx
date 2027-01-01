@@ -147,25 +147,32 @@ it.each(["Hydro", "Natural Gas"] as const)(
   },
 );
 
-it("shows generator utilization once when only a partial qualifier fits", () => {
-  const game = createGame({ scenarioId: 108, seed: 4242 });
-  const plant = game.facilities.find((f) => f.fuel === "Natural Gas")!;
-  Object.assign(plant, {
-    currentW: 199.9e6,
-    peakW: 200e6,
-    minuteOperational: game.date.minute,
-  });
-  render(
-    <TileWorkspaceSurface
-      title="Gas"
-      focusKey="plant"
-      onClose={jest.fn()}
-      operatingFacility={{ facility: plant, minute: game.date.minute }}
-    >
-      Plant controls
-    </TileWorkspaceSurface>,
-  );
-  const panel = screen.getByRole("dialog", { name: "Gas" });
-  expect(panel).toHaveTextContent("<100% of 200MW");
-  expect(panel).not.toHaveTextContent("200MW · <100%");
-});
+it.each([
+  [199.9e6, 200e6, "<100% of 200MW"],
+  [194.852e6, 194.862e6, "194.852/194.862MW"],
+] as const)(
+  "shows generator utilization once when output %d needs a qualifier",
+  (currentW, peakW, reading) => {
+    const game = createGame({ scenarioId: 108, seed: 4242 });
+    const plant = game.facilities.find((f) => f.fuel === "Natural Gas")!;
+    Object.assign(plant, {
+      currentW,
+      peakW,
+      minuteOperational: game.date.minute,
+    });
+    render(
+      <TileWorkspaceSurface
+        title="Gas"
+        focusKey="plant"
+        onClose={jest.fn()}
+        operatingFacility={{ facility: plant, minute: game.date.minute }}
+      >
+        Plant controls
+      </TileWorkspaceSurface>,
+    );
+    const panel = screen.getByRole("dialog", { name: "Gas" });
+    expect(panel).toHaveTextContent(reading);
+    expect(panel).not.toHaveTextContent(`${reading} · <100%`);
+    expect(panel).not.toHaveTextContent(`${reading} · 100%`);
+  },
+);

@@ -446,6 +446,33 @@ describe("the fleet list", () => {
     },
   );
 
+  it("keeps a fractional output pair without appending a rounded utilization", () => {
+    const state = createGame({ scenarioId: 104, seed: 61 });
+    Object.assign(state.facilities[0], {
+      peakW: 194.862e6,
+      currentW: 194.852e6,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    expect(rows()[0]).toHaveTextContent("194.852/194.862MW");
+    expect(rows()[0]).not.toHaveTextContent(/194.862MW · .*%/);
+  });
+
+  it("retains the actual charge and capacity on a nearly full meter", () => {
+    const state = createGame({ scenarioId: 100, seed: 61 });
+    Object.assign(state.facilities[0], {
+      name: "Battery",
+      peakWh: 69.35e6,
+      currentWh: 69.2e6,
+      currentW: 0,
+      minuteOperational: state.date.minute,
+    });
+    renderFacilities(state, null);
+    expect(
+      screen.getByRole("meter", { name: "Stored energy" }),
+    ).toHaveAttribute("aria-valuetext", "69.2/69.35MWh");
+  });
+
   it("does not announce a partial charge as full when the rounded meter would reach 100", () => {
     const state = createGame({ scenarioId: 100, seed: 61 });
     Object.assign(state.facilities[0], {
@@ -1567,6 +1594,17 @@ describe("unified connections", () => {
         name: /^Typical year of import room/,
       }),
     ).toBeInTheDocument();
+  });
+
+  it("speaks the export magnitude against the unrounded directional limit", () => {
+    const game = connectedGame();
+    const line = game.transmission!.lines[0];
+    Object.assign(line, { capacityW: 69.35e6, currentFlowW: -69.2e6 });
+    renderFacilities(game, null);
+    const button = screen.getByRole("button", {
+      name: `Inspect ${line.name}, exporting 69.2MW of 69.35MW`,
+    });
+    expect(button).toHaveTextContent("Exporting 69.2/69.35MW");
   });
 
   it.each([
