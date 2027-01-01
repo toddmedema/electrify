@@ -41,6 +41,7 @@ import { HEX_NEIGHBORS, hexWires } from "../TerritoryHexGeometry";
 import { facilityContactModel } from "./ContactShadows";
 import { MeshBuilder } from "./MeshBuilder";
 import { PALETTE } from "./Palette";
+import * as riverWidths from "./RiverWidths";
 import { SceneBuilder, structureKind } from "./SceneBuilder";
 import type { MapModel } from "./Types";
 import {
@@ -981,6 +982,63 @@ test("a wildfire follows raised terrain and joins only adjacent active fuel", ()
   expect(joined.every(({ origin }) => origin[0] < 1.5)).toBe(true);
   expect(buildWildfireEmitters([...active].reverse())).toEqual(joined);
 });
+test.each(["forest", "plains"] as const)(
+  "renders a surveyed link across %s without losing the tower or its dry plot",
+  (terrain) => {
+    const land = view();
+    land.tile = { ...land.tile, terrain };
+    const banks = [-1, 1].map((q) => {
+      const bank = view(q);
+      bank.tile = {
+        ...bank.tile,
+        id: `frontier:${q}:0`,
+        terrain: "river",
+        waterMask: q < 0 ? 16 : 2,
+      };
+      return bank;
+    });
+    const views = [banks[0], land, banks[1]];
+    const board = views.map(({ tile }) => tile);
+    // Isolate the scene from the survey. A straight east-west channel
+    // continues through the middle tile and out both sides of the board.
+    const routes = jest
+      .spyOn(riverWidths, "riverChannels")
+      .mockReturnValueOnce(
+        new Map(
+          board.map((tile) => [
+            tile.q + ",0",
+            { ...tile, terrain: "river", waterMask: 18 },
+          ]),
+        ),
+      );
+    const terrainModel = jest.fn(getTerrainModel);
+    const builder = new SceneBuilder({
+      terrain: terrainModel,
+      structure: getStructureModel,
+    });
+    try {
+      const scene = builder.build(views, board, [], 0, "run");
+      expect(
+        terrainModel.mock.calls.map(([kind, options]) => [
+          kind,
+          options?.ports,
+        ]),
+      ).toEqual(Array(3).fill(["river", [1, 4]]));
+      const ground = scene.find(
+        ({ id }) => id === `terrain:${land.tile.id}`,
+      )!.model;
+      const tower = scene.find(
+        ({ id }) => id === `structure:${land.tile.id}`,
+      )!.model;
+      expect(ground.parts.some((p) => p.material === "river-water")).toBe(true);
+      expect(isDryRiverLot(cityProjectBounds(tower), ground)).toBe(true);
+      expect(land.tile.terrain).toBe(terrain);
+    } finally {
+      routes.mockRestore();
+    }
+  },
+);
+
 test("open water has no pylon while developed dry land has a quiet tower", () => {
   const land = view(),
     { builder, structure } = setup();
