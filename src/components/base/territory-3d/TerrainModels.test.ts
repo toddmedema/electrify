@@ -4,12 +4,23 @@ import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { hydroTerrain } from "./HydroWater";
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
-import { GROUND_RADIUS, tilePosition3D } from "./Projection";
+import {
+  CAMERA_COS,
+  CAMERA_SIN,
+  GROUND_RADIUS,
+  tilePosition3D,
+} from "./Projection";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
 import { getStructureModel } from "./StructureModels";
 import { surfaceHeight } from "./SurfaceHeight";
 import { damChannel, getTerrainModel } from "./TerrainModels";
-import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
+import type {
+  MapMesh,
+  MapModel,
+  ModelPart,
+  TerrainModelOptions,
+  Vec3,
+} from "./Types";
 import {
   RESERVOIR_DAM_CUT,
   RESERVOIR_FULL_HEIGHT,
@@ -1505,6 +1516,84 @@ it("draws a small, continuous Jukskei at Lone Hill in Load Shedding", () => {
     ).toBeLessThan(0.14);
   }
 });
+
+it.each([1, 2])(
+  "keeps class %i horizontal streams visible above the near bank at low water",
+  (size) => {
+    const widths = size << 2;
+    const straight = getTerrainModel("river", {
+      ports: [1, 4],
+      riverWidths: widths | (size << 8),
+    });
+    const [far, near] = edgeWater(straight, 1).sort((a, b) => a[2] - b[2]);
+    const span = (near[2] - far[2]) * CAMERA_SIN;
+    const [low] = WATERSHED_LEVEL_OFFSETS;
+    // The camera sees the far waterline behind the near rim at ground level.
+    const exposed = span + (low + far[1]) * CAMERA_COS;
+    expect(exposed).toBeGreaterThan(span * 0.45);
+    expect(low + far[1]).toBeLessThan(WATERSHED_LEVEL_OFFSETS[1]);
+
+    const cases: TerrainModelOptions[] = [
+      { ports: [1], riverCourse: "source" },
+      { ports: [1, 2], riverCourse: [1] },
+      { ports: [1, 3] },
+      { ports: [1, 4] },
+      { ports: [1, 2, 4] },
+      { ports: [1, 2, 4, 5], riverCourse: [1, 4] },
+    ];
+    for (const { ports = [], riverCourse } of cases) {
+      const options = { ports, riverCourse, riverWidths: widths };
+      const model = getTerrainModel("river", options);
+      const banks = {
+        waterMask: ports.reduce((m, p) => m | (1 << p), 0),
+        lakeEdges: 0,
+        widths,
+      };
+      for (const tile of [
+        model,
+        getTerrainModel("river", { ...options, impounded: true }),
+        hydroTerrain(model, 3, false, banks),
+        hydroTerrain(model, -3, false, banks),
+        hydroTerrain(model, 3, true, banks),
+        hydroTerrain(model, -3, true, banks),
+      ]) {
+        for (const port of ports) {
+          const rim = edgeWater(tile, port);
+          expect(rim.length).toBeGreaterThanOrEqual(2);
+          for (const [, rise] of rim)
+            expect(rise).toBeCloseTo(port === 1 ? far[1] : 0, 6);
+        }
+      }
+    }
+  },
+);
+
+it.each([0, 1])(
+  "rounds off a short regional reach without the long pointed spur (variant %i)",
+  (variant) => {
+    const model = getTerrainModel("river", {
+      ports: [1],
+      riverCourse: "source",
+      variant,
+    });
+    const water = waterTriangles(model);
+    const vertices = water.flat();
+    const widthAt = (distance: number) => {
+      const z = vertices.filter(([x]) => x === distance).map((p) => p[2]);
+      return Math.max(...z) - Math.min(...z);
+    };
+    const mouth = widthAt(0.5);
+    expect(mouth).toBeCloseTo(0.29);
+    expect(widthAt(0)).toBeGreaterThan(0.6 * mouth);
+    expect(Math.min(...vertices.map(([x]) => x))).toBeGreaterThan(-0.1);
+    const dry = triangles(model.parts[0].mesh).filter((face) =>
+      face.every((p) => p[1] === 0),
+    );
+    expect(
+      [...dry, ...water].reduce((n, face) => n + projectedArea(face), 0),
+    ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+  },
+);
 
 it("matches a thin tributary at bends, junctions and dams without shrinking the main channel", () => {
   for (let edge = 0; edge < 6; edge++) {
