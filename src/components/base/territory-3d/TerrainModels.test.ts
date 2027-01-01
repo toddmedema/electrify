@@ -1666,3 +1666,27 @@ it("keeps both passes of a winding river separate, with full coverage of the dry
     }
   }
 });
+
+it.each([1, 2, 3])(
+  "rounds the outside bank of Ahmedabad's three-way bend at class %i",
+  (size) => {
+    const ports = [3, 4, 5];
+    const model = getTerrainModel("river", {
+      ports,
+      riverWidths: ports.reduce((w, e) => w | (size << (2 * e)), 0),
+    });
+    // Three consecutive west-facing openings leave one continuous eastern
+    // bank. Its apex should turn gradually, not jut out in a single spike.
+    const water = waterTriangles(model);
+    const rim = [
+      ...new Map(water.flat().map((p) => [p.join(","), p])).values(),
+    ].sort((a, b) => b[0] - a[0]);
+    const [tip, a, b] = rim;
+    const slope = (p: Vec3) => (tip[0] - p[0]) / (tip[2] - p[2]);
+    expect((tip[2] - a[2]) * (tip[2] - b[2])).toBeLessThan(0);
+    expect(Math.abs(Math.atan(slope(a)) - Math.atan(slope(b)))).toBeLessThan(
+      Math.PI / 6,
+    );
+    for (const e of ports) expect(edgeWater(model, e)).toHaveLength(2);
+  },
+);
