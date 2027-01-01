@@ -149,53 +149,60 @@ describe("ChartForecastPowerExchange", () => {
     expect(text.split("\n")[0]).toMatch(/2020/);
   });
 
-  it.each([false, true])(
-    "compares both flows with the same capacity before and after now (monthly=%s)",
-    (monthly) => {
-      const step = monthly ? MINUTES_PER_MONTH : HOUR;
-      render(
-        <ChartForecastPowerExchange
-          {...common}
-          multiyear={monthly}
-          domain={{ x: [0, (monthly ? 14 : 8) * step] }}
-          currentMinute={2 * step}
-          timeline={[
-            tick(0, 173, 123, 52.7, 174),
-            tick(step, 123, 173, 52.7, 174),
-            tick(2 * step, 173, 174, 52.7, 174),
-            tick(3 * step, 174, 173, 52.7, 174),
-            tick(4 * step, 123, 123, 52.7, 123),
-            tick(5 * step, 1000, 999.8, 52.7, 999.9),
-            tick(6 * step, 1240.01, 1240.03, 52.7, 1240.02),
-            tick(7 * step, 69.2, 12.345, 52.7, 69.35),
-            tick(8 * step, 0, 0),
-          ]}
-        />,
-      );
-      const { tooltip, state } = chartProps();
-      const rows = [
-        ["173MW", "123MW", "174MW"],
-        ["123MW", "173MW", "174MW"],
-        ["173MW", "174MW", "174MW"],
-        ["174MW", "173MW", "174MW"],
-        ["120MW", "120MW", "120MW"],
-        ["1GW", "999.8MW", "999.9MW"],
-        ["≈1.24GW (below capacity)", "≈1.24GW (above capacity)", "1.24GW"],
-        ["69.2MW", "12.345MW", "69.35MW"],
-      ];
-      rows.forEach(([imports, exports, capacity], i) => {
-        const [header, ...lines] = tooltip(i, state).split("\n");
-        expect(header).toContain("2020");
-        expect(header.includes("forecast average")).toBe(monthly && i >= 2);
-        expect(lines).toEqual([
-          `Imports: ${imports}`,
-          `Exports: ${exports}`,
-          "Neighbor price: $53/MWh",
-          `Line capacity: ${capacity}`,
-        ]);
-      });
-    },
-  );
+  describe.each([false, true])("exchange tooltip (monthly=%s)", (monthly) => {
+    it.each([
+      [60, 12.345, 69.35, "60MW", "12MW", "69MW"],
+      [69.2, 12.345, 69.35, "69.2MW", "12MW", "69.35MW"],
+      [150, 123, 174, "150MW", "120MW", "170MW"],
+      [173, 123, 174, "173MW", "120MW", "174MW"],
+      [173, 174, 174, "173MW", "174MW", "174MW"],
+      [123, 123, 123, "120MW", "120MW", "120MW"],
+      [172, 173.46, 173.45, "172MW", "173.46MW", "173.45MW"],
+      [172.345, 173.46, 173.45, "172MW", "173.46MW", "173.45MW"],
+      [1000, 999.8, 999.9, "1GW", "999.8MW", "999.9MW"],
+      [
+        1240.01,
+        1240.03,
+        1240.02,
+        "≈1.24GW (below capacity)",
+        "≈1.24GW (above capacity)",
+        "1.24GW",
+      ],
+      [0, 0.000012345 / MW, 1, "0W", "0.0000123W", "1MW"],
+    ] as const)(
+      "compares %s and %s MW independently against one %s MW limit in history and forecast",
+      (a, b, limit, first, second, capacity) => {
+        const step = monthly ? MINUTES_PER_MONTH : HOUR;
+        render(
+          <ChartForecastPowerExchange
+            {...common}
+            multiyear={monthly}
+            domain={{ x: [0, (monthly ? 14 : 4) * step] }}
+            currentMinute={2 * step}
+            timeline={[
+              tick(0, a, b, 52.7, limit),
+              tick(step, b, a, 52.7, limit),
+              tick(2 * step, a, b, 52.7, limit),
+              tick(3 * step, b, a, 52.7, limit),
+              tick(4 * step, 0, 0),
+            ]}
+          />,
+        );
+        const { tooltip, state } = chartProps();
+        for (const i of [0, 1, 2, 3]) {
+          const [header, ...lines] = tooltip(i, state).split("\n");
+          expect(header).toContain("2020");
+          expect(header.includes("forecast average")).toBe(monthly && i >= 2);
+          expect(lines).toEqual([
+            `Imports: ${i % 2 ? second : first}`,
+            `Exports: ${i % 2 ? first : second}`,
+            "Neighbor price: $53/MWh",
+            `Line capacity: ${capacity}`,
+          ]);
+        }
+      },
+    );
+  });
 
   it("marks where the forecast begins, but not on the chart's own edge", () => {
     const { rerender } = render(
