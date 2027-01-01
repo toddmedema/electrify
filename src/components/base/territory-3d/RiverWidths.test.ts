@@ -514,3 +514,48 @@ it.each([
     }
   },
 );
+
+it.each([
+  ["Kingston", ["0,-1", "0,-2", "-1,-1"], [16, 4, 30]],
+  ["Darwin", ["14,-2", "15,-2", "14,-1", "15,-1"], [4, 4, 34, 48]],
+  ["StLouis", ["0,-4", "-1,-4"], [18, 38]],
+] as const)("preserves distinct river ends in %s", (id, cells, masks) => {
+  const geo = geography(id);
+  const tiles = riverChannels(
+    regionalHexes(18).map((c) => ({
+      ...c,
+      terrain: geo.terrainAt(c),
+      waterMask: geo.waterMaskAt!(c),
+    })),
+    survey,
+    regionalProjection(geo.center),
+  );
+  expect(cells.map((cell) => tiles.get(cell)?.waterMask)).toEqual(masks);
+  if (id === "Kingston") expect(tiles.get("-1,-1")?.bends).toEqual([1, 3]);
+});
+it.each([
+  ["Memphis", -1, 0, 1, 0],
+  ["Niamey", 0, 2, 2, 3],
+  ["Niamey", 0, 3, 1, 3],
+  ["Niamey", 0, 4, 0, 3],
+  ["Niamey", 0, 4, 2, 3],
+] as const)(
+  "retains the trunk width alongside a reserved parcel in %s at %i,%i face %i",
+  (id, q, r, e, size) => {
+    const geo = geography(id),
+      projection = regionalProjection(geo.center);
+    const tiles = riverChannels(
+      regionalHexes(18).map((c) => ({
+        ...c,
+        terrain: geo.terrainAt(c),
+        waterMask: geo.waterMaskAt!(c),
+      })),
+      survey,
+      projection,
+    );
+    const t = tiles.get(q + "," + r)!;
+    expect((portWidths(t, [e], tiles, survey, projection) >> (2 * e)) & 3).toBe(
+      size,
+    );
+  },
+);
