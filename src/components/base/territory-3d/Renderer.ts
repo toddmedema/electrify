@@ -199,8 +199,8 @@ void main() {
   bool fixedWaterHeight = aMaterial.z == ${RIVER_WATER_MATERIAL}.0 && aMaterial.x == ${RIVER_FIXED_HEIGHT}.0;
   if ((aMaterial.z == 2.0 || river) && !fixedWaterHeight) {
     world.y += mix(${WATERSHED_LEVEL_OFFSETS[0]}, ${WATERSHED_LEVEL_OFFSETS[1]}, uWeather.z);
-    if (river) world.y -= aPosition.y * uWeather.z;
   }
+  if (river) world.y -= aPosition.y * (fixedWaterHeight ? aMaterial.y : uWeather.z);
   if (reservoir) {
     vec2 local = abs(aPosition.xz);
     float hexEdge = max(local.x, dot(local, vec2(${HEX_FLANK_X}, ${HEX_FLANK_Z})));
@@ -985,7 +985,12 @@ export class MapRenderer {
         const reservoir = part.material === "reservoir-water";
         const watershed = river || usesWatershedLevel(part, instance);
         const waterLevel = this.paintedAtmosphere?.waterLevel;
-        const riverRiseFade = river ? waterLevelOffset([0, 1], waterLevel) : 0;
+        const riverRiseFade =
+          pose[22] === RIVER_WATER_MATERIAL && pose[20] === RIVER_FIXED_HEIGHT
+            ? pose[21]
+            : river || pose[22] === RIVER_WATER_MATERIAL
+              ? waterLevelOffset([0, 1], waterLevel)
+              : 0;
         const surfaceOffset = watershed
           ? waterLevelOffset(WATERSHED_LEVEL_OFFSETS, waterLevel)
           : 0;
@@ -1808,7 +1813,6 @@ export class MapRenderer {
     if (part.material === "reservoir-water")
       pose[20] = instance.waterLevel ?? 0;
     if (part.material === "river-water") pose[20] = instance.riverCurrent ?? 0;
-    if (sharedReservoir && !watershed) pose[20] = RIVER_FIXED_HEIGHT;
     if (part.material === "spillway-water")
       pose[20] = part.spillwayBearing ?? 0;
     pose[21] =
@@ -1817,6 +1821,12 @@ export class MapRenderer {
       instance.spillwayActive
         ? part.spillwayBearing - TAILWATER_BEARING_OFFSET
         : (part.reservoirBearing ?? (highlight ? 1.14 : 1));
+    if (sharedReservoir && !watershed) {
+      pose[20] = RIVER_FIXED_HEIGHT;
+      // Shared basins have no spillway bearing. Use that slot to fade
+      // the stream's dry-water relief with storage instead of the weather.
+      pose[21] = waterLevelOffset([0, 1], instance.waterLevel);
+    }
     pose[22] =
       part.material === "water"
         ? 1
