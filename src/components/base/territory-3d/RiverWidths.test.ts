@@ -67,22 +67,44 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
       const courses = [0, 0, 0, 0, 0];
       for (const t of board) {
         const rendered = tiles.get(t.q + "," + t.r);
-        if (!rendered || t.terrain !== "river") continue;
+        if (!rendered || rendered.terrain !== "river") continue;
+        if (
+          t.terrain !== "river" &&
+          t.terrain !== "forest" &&
+          t.terrain !== "plains"
+        )
+          throw new Error(id + " crossed reserved ground");
         const changed = (t.waterMask ?? 0) ^ (rendered.waterMask ?? 0);
-        if (changed && "siteKind" in t && t.siteKind === "hydro")
+        if (
+          changed &&
+          "siteKind" in t &&
+          t.siteKind === "hydro" &&
+          (changed & ((t.waterMask ?? 0) | (t.damBankMask ?? 0)) ||
+            changed & (changed - 1) ||
+            !t.waterMask ||
+            t.waterMask & (t.waterMask - 1))
+        )
           throw new Error(id + " rerouted a hydro site");
         for (let e = 0; e < 3; e++)
           if (changed & (1 << e))
             courses[rendered.waterMask! & (1 << e) ? 0 : 1]++;
       }
       const terrain = new Map(
-        board.map(({ q, r, terrain }) => [q + "," + r, terrain] as const),
+        board.map(
+          ({ q, r, terrain }) =>
+            [q + "," + r, tiles.get(q + "," + r)?.terrain ?? terrain] as const,
+        ),
       );
       const counts = [0, 0, 0, 0, 0];
       for (const tile of tiles.values()) {
         if (tile.terrain !== "river") continue;
         const { q, r } = tile;
         const ports = waterPorts(tile, terrain);
+        if (
+          ports.length < 2 &&
+          board.find((t) => t.q === q && t.r === r)?.terrain !== "river"
+        )
+          throw new Error(id + " partial route at " + q + "," + r);
         const widths = portWidths(tile, ports, tiles, survey, projection);
         const riverCourse = regionalCourse(tile, ports);
         if (riverCourse === "source") courses[3]++;

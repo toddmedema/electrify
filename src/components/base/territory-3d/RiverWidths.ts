@@ -4,9 +4,11 @@ import { HEX_NEIGHBORS } from "../../../helpers/HexNeighbors";
 import type { HexCoordinate } from "../../../data/RegionalGeography";
 import { GROUND_HEX_CORNERS } from "./Projection";
 
+type Link = { id: string; mask: number };
 type Traversals = Record<string, number[]>;
 export interface RiverSurvey {
   buckets: ReadonlyMap<string, Uint8Array>;
+  links: ReadonlyMap<string, Link[][]>;
   courses: ReadonlyMap<string, Traversals>;
 }
 
@@ -14,11 +16,12 @@ export interface RiverSurvey {
 // crossed by a rendered port, including the two sides of the antimeridian.
 export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
   const view = new DataView(buffer);
+  const links = new Map<string, Link[][]>();
   const courses = new Map<string, Traversals>();
   const buckets = new Map<string, Uint8Array>();
   for (let offset = 0; offset < view.byteLength;) {
     const longitude = view.getInt16(offset, true);
-    if (longitude === -181) {
+    if (longitude === -181 || longitude === -182) {
       // Catalog projection center in microdegrees, then q, r and the
       // ordered survey's face pairs for each candidate tile.
       const center =
@@ -26,6 +29,35 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
       const paths: Traversals = {};
       const count = view.getUint16(offset + 10, true);
       offset += 12;
+      if (longitude === -182) {
+        const routes: Link[][] = [];
+        for (let i = 0; i < count; i++) {
+          const length = view.getUint8(offset++);
+          if (length < 2 || length > 4) throw new Error("Invalid river route");
+          const route: Link[] = [];
+          let last: HexCoordinate | undefined;
+          for (let j = 0; j < length; j++) {
+            const q = view.getInt8(offset++),
+              r = view.getInt8(offset++);
+            const link = { id: q + "," + r, mask: 0 };
+            if (last) {
+              const { q: x, r: y } = last;
+              const edge = HEX_NEIGHBORS.findIndex(
+                ([dq, dr]) => x + dq === q && y + dr === r,
+              );
+              if (edge < 0 || route.some((t) => t.id === link.id))
+                throw new Error("Invalid river route");
+              route[j - 1].mask |= 1 << edge;
+              link.mask = 1 << ((edge + 3) % 6);
+            }
+            route.push(link);
+            last = { q, r };
+          }
+          routes.push(route);
+        }
+        links.set(center, routes);
+        continue;
+      }
       for (let i = 0; i < count; i++) {
         const id = view.getInt8(offset++) + "," + view.getInt8(offset++);
         const n = view.getUint8(offset++);
@@ -55,7 +87,7 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
     offset += size;
   }
   if (!buckets.size) throw new Error("Empty river survey");
-  return { buckets, courses };
+  return { buckets, courses, links };
 }
 
 // Project the actual face onto the source layer. Nearby parallel channels
@@ -185,7 +217,13 @@ export function portWidths(
   return widths;
 }
 
-export type RiverChannel = WaterTile & { siteKind?: string; bends?: number[] };
+export type RiverChannel = WaterTile & {
+  siteKind?: string;
+  bends?: number[];
+  city?: unknown;
+  landmark?: unknown;
+  damBankMask?: number;
+};
 
 const neighbor = (
   channels: Map<string, RiverChannel>,
@@ -277,6 +315,63 @@ function simplifyLoops(
   }
 }
 
+// Apply a traced gap atomically. A board may crop the path, reserve a
+// parcel, or already have a competing channel. Never move a dam or its banks.
+function joinGaps(
+  tiles: readonly RiverChannel[],
+  channels: Map<string, RiverChannel>,
+  routes: Link[][],
+) {
+  const board = new Map(tiles.map((t) => [key(t), t]));
+  for (const route of routes) {
+    let source = false;
+    const additions: RiverChannel[] = [];
+    for (const [i, { id, mask }] of route.entries()) {
+      const t = channels.get(id) ?? board.get(id);
+      if (!t) break;
+      if (i === 0 || i === route.length - 1) {
+        const old = t.waterMask;
+        if (
+          t.terrain !== "river" ||
+          !old ||
+          t.bends ||
+          old & mask ||
+          (t.damBankMask ?? 0) & mask
+        )
+          break;
+        const rest = old & (old - 1);
+        if (!rest) source = true;
+        else if (t.siteKind === "hydro" || rest & (rest - 1)) break;
+        // Reject a short cut across an existing bend.
+        const edge = Math.log2(mask);
+        const other = neighbor(channels, t, edge);
+        if (
+          other &&
+          [1, 5].some(
+            (d) =>
+              old & (1 << ((edge + d) % 6)) &&
+              (other.waterMask ?? 0) & (1 << ((edge + 2 * d) % 6)),
+          )
+        )
+          break;
+      } else if (
+        (t.terrain !== "forest" && t.terrain !== "plains") ||
+        t.city ||
+        t.landmark ||
+        (t.siteKind && t.siteKind !== "general")
+      )
+        break;
+      additions.push({
+        ...t,
+        terrain: "river",
+        waterMask: (t.waterMask ?? 0) | mask,
+      });
+    }
+    if (source && additions.length === route.length)
+      for (const t of additions) channels.set(key(t), t);
+  }
+}
+
 /** Use surveyed courses only on the grid they were traced against.
  * Never change the physical board, dam sites or saved drainage. */
 export function riverChannels(
@@ -293,12 +388,10 @@ export function riverChannels(
     channels.set(key(t), t);
   if (!projection) return channels;
   const center = projection.coordinates({ q: 0, r: 0 });
-  const paths: Traversals =
-    projection.tileKm === 10
-      ? (survey?.courses.get(
-          Math.round(center.lat * 1e6) + "," + Math.round(center.long * 1e6),
-        ) ?? {})
-      : {};
+  const region =
+    Math.round(center.lat * 1e6) + "," + Math.round(center.long * 1e6);
+  const atlas = projection.tileKm === 10 ? survey : undefined;
+  const paths: Traversals = atlas?.courses.get(region) ?? {};
 
   const extra = new Map<string, number>();
   const add = (t: RiverChannel, bit: number) =>
@@ -338,6 +431,8 @@ export function riverChannels(
       channels.set(id, { ...t, waterMask: mask, bends });
   }
   simplifyLoops(channels, paths, extra);
+  const routes = atlas?.links.get(region);
+  if (routes) joinGaps(tiles, channels, routes);
   return channels;
 }
 
