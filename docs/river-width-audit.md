@@ -1,6 +1,6 @@
 # River scale by location
 
-Three reviewers covered shards 01–10, 11–20 and 21–29 respectively. Each checked current Data Center openings (2025, $5M, seed 931), the 18-ring physical map, GRWL and the linked local evidence from the [earlier audit](regional-geography-audit.md). The last column identifies a review focus, including features below map resolution. Follow the shard link and matching location ID for local sources and historical gaps. These are data and map checks, not a field survey or a screenshot of every location.
+Three reviewers covered shards 01–10, 11–20 and 21–29 respectively. Each checked current Data Center openings (2025, 5M customer accounts, seed 931), the 18-ring physical map, GRWL and the linked local evidence from the [earlier audit](regional-geography-audit.md). The last column identifies a review focus, including features below map resolution. Follow the shard link and matching location ID for local sources and historical gaps. These are data and map checks, not a field survey or a screenshot of every location.
 
 Each profile counts internal river faces once in the order **minimum / small / medium / broad / lake join**. Minimum includes missing measurements. Broad includes single gaps flanked entirely by broad crossings. Lake joins retain the basin opening. See [source classes and limitations](regional-maps.md#river-widths). All-zero rows retain the existing geography without adding rivers. Opening counts reflect the placed fleet and land allocation. The expanded column samples the underlying atlas before those adjustments.
 
