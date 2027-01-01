@@ -1,4 +1,4 @@
-import { formatScore } from "./Format";
+import { formatRankedScore, formatScore } from "./SummaryFormat";
 import { SCENARIOS } from "../data/Scenarios";
 
 // Sharing a score, which is the whole point of putting a name and a rank on the board. Kept out
@@ -7,6 +7,7 @@ import { SCENARIOS } from "../data/Scenarios";
 export interface ShareScoreType {
   scenarioId?: number;
   score: number;
+  ranked?: boolean;
   scenarioName: string;
   difficulty: string;
 }
@@ -26,10 +27,11 @@ export type ShareResultType =
 
 export function buildShareText({
   score,
+  ranked,
   scenarioName,
   difficulty,
 }: ShareScoreType): string {
-  const formatted = formatScore(score);
+  const formatted = ranked ? formatRankedScore(score) : formatScore(score);
   return `I scored ${formatted} running ${scenarioName} at ${difficulty} difficulty on Electrify - electrifygame.com`;
 }
 

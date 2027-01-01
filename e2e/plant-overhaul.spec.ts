@@ -125,7 +125,7 @@ test("hydro retrofit restores turbine power and leaves sediment in place", async
   const row = page.locator('.facilityRow[data-fuel="Hydro"]:visible').first();
   await row.locator(".facilityDisclosure").click();
   const water = row.getByRole("region", { name: "Water", exact: true });
-  await expect(water).toContainText("73/146GWh");
+  await expect(water).toContainText("73/150GWh");
   await expect(row).toContainText("97%");
   await row.getByRole("button", { name: /^Retrofit/ }).click();
   const review = page.getByRole("dialog", { name: "Retrofit Hydro?" });
@@ -137,7 +137,7 @@ test("hydro retrofit restores turbine power and leaves sediment in place", async
   await expect(
     row.getByRole("button", { name: "Cancel retrofit of Hydro" }),
   ).toBeVisible();
-  await expect(water).toContainText("73/146GWh");
+  await expect(water).toContainText("73/150GWh");
   await water.getByRole("button", { name: "What is reservoir?" }).click();
   await expect(page.getByText(/A dam’s turbines lose/).first()).toBeVisible();
 });

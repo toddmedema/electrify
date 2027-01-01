@@ -5,10 +5,9 @@ import { Provider } from "react-redux";
 import { acquisitionQuote } from "../../helpers/Expansion";
 import { currentTick } from "../../helpers/GameSelectors";
 import {
+  formatNumber,
   formatMoneyConcise,
   formatPurchasePrice,
-  formatNumber,
-  formatWatts,
   formatForecastWatts,
 } from "../../helpers/Format";
 import { copyOfficialGame } from "../../testing/OfficialScenarioExecutionFixtures";
@@ -80,7 +79,7 @@ it.each(pricingTargets)(
     expect(
       screen.getByText(
         targetId === "valley-electric"
-          ? "90k → 249k (+177%)"
+          ? "90k → 250k (+180%)"
           : "90k → 140k (+56%)",
       ),
     ).toBeVisible();
@@ -127,7 +126,7 @@ it.each(pricingTargets)(
     );
     for (const plant of quote.facilities) {
       expect(plants.getByText(plant.name)).toBeVisible();
-      expect(plants.getByText(formatWatts(plant.peakW))).toBeVisible();
+      expect(plants.getByText(formatForecastWatts(plant.peakW))).toBeVisible();
     }
     for (const contract of quote.contracts)
       expect(within(assets).getByText(contract.name)).toBeVisible();
@@ -155,6 +154,13 @@ it.each(pricingTargets)(
     expect(schedule).toHaveTextContent("Jan 2020");
   },
 );
+
+it("keeps fractional plant age after wiring to Valley takes two months", () => {
+  review("valley-electric");
+  expect(
+    within(disclosure("Plants & agreements")).getByText("20.2 years old"),
+  ).toBeInTheDocument();
+});
 
 it("keeps Valley’s inherited supply and future reduction discoverable", async () => {
   review("valley-electric");
@@ -211,8 +217,8 @@ it("explains expired power rights from a 2025 purchase", () => {
 });
 
 it.each([
-  [50000, "50k → 209k (+319%)"],
-  [0, "0 → 159k"],
+  [50000, "50k → 210k (+320%)"],
+  [0, "0 → 160k"],
 ] as const)(
   "shows customer impact from an existing base of %i",
   (customers, value) => {

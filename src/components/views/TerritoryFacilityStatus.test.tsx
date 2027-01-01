@@ -99,6 +99,15 @@ function show(
   };
 }
 
+it("shows utilization for output within the aged wind rating", () => {
+  const { game, facility, tileId } = ready();
+  facility.currentW = 3e6;
+  const { target } = show(game, tileId);
+  fireEvent.click(target);
+  const inspector = within(screen.getByRole("dialog"));
+  expect(inspector.getByText("3/5.9MW · 51%")).toBeVisible();
+});
+
 it.each([
   [true, 0.25, "construction", "Under construction; operation paused"],
   [true, 0, "paused", "Operation paused"],
@@ -139,7 +148,7 @@ it.each([
       inspector.queryByText(/^(Your utility|You)$/),
     ).not.toBeInTheDocument();
     expect(
-      inspector.getByText(years ? "Expected online" : /^20\/.*MW · \d+%$/),
+      inspector.getByText(years ? "Expected online" : "20/5.9MW"),
     ).toBeVisible();
     expect(
       inspector.getByRole("button", {
@@ -186,7 +195,7 @@ it("keeps economics and sale in the secondary facility layer", () => {
   const { target } = show(game, tileId);
   fireEvent.click(target);
   const inspector = within(screen.getByRole("dialog"));
-  expect(inspector.getByText(/^20\/.*MW · \d+%$/)).toBeVisible();
+  expect(inspector.getByText("20/5.9MW")).toBeVisible();
   expect(
     inspector.queryByRole("region", { name: "Economics" }),
   ).not.toBeInTheDocument();
@@ -378,7 +387,7 @@ it("reports staged retrofit output rather than an outage in the inspector", () =
   expect(
     inspector.getByRole("progressbar", { name: "Retrofit progress" }),
   ).toHaveAttribute("aria-valuenow", "50");
-  expect(inspector.getByText(/^20\/.*MW · \d+%$/)).toBeVisible();
+  expect(inspector.getByText("20/5.9MW")).toBeVisible();
 });
 
 it("shows added-capacity progress in the tile inspector while the plant runs", () => {

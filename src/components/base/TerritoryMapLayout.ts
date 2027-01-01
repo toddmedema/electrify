@@ -72,7 +72,7 @@ export function tilePurchaseBenefitLabel(quote: {
   switch (quote.benefit) {
     case "residential":
     case "industrial":
-      return `${formatCount(quote.customers)} customers`;
+      return `${formatCount(quote.customers, 2)} customers`;
     case "hydro":
       return "Hydro site";
     case "geothermal":

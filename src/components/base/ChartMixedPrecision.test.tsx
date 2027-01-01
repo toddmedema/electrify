@@ -65,11 +65,11 @@ it.each([
     "Dispatchable",
   ],
 ])(
-  "keeps historical and projected %s tooltips at their own precision",
+  "keeps historical and projected %s tooltips at the same precision",
   (_name, component, label) => {
     render(component);
     const chart = chartProps();
-    expect(chart.tooltip!(0, chart.state)).toContain(`${label}: 123MW`);
+    expect(chart.tooltip!(0, chart.state)).toContain(`${label}: 120MW`);
     expect(chart.tooltip!(1, chart.state)).toContain(`${label}: 120MW`);
     expect(chart.tooltip!(2, chart.state)).toContain(`${label}: 120MW`);
   },
@@ -89,7 +89,7 @@ it("uses each point's meaning for mixed stacked and exchange summaries", () => {
       series: number,
       point: number,
     ) => string;
-    expect(format(123e6, 0, 0)).toBe("123MW");
+    expect(format(123e6, 0, 0)).toBe("120MW");
     expect(format(123e6, 0, 1)).toBe("120MW");
   }
 });
@@ -114,11 +114,11 @@ it.each([false, true])(
     for (const [component, label] of [
       [
         <ChartForecastSupplyByFuel {...props} fuels={["Coal"]} />,
-        "Coal cumulative supply: latest 130MW, recorded range 123MW to 123MW, forecast range 120MW to 130MW, trend up",
+        "Coal cumulative supply: latest 130MW, recorded range 120MW to 120MW, forecast range 120MW to 130MW, trend up",
       ],
       [
         <ChartForecastPowerExchange {...props} />,
-        "Imports: latest 130MW, recorded range 127MW to 127MW, forecast range 130MW to 130MW, trend down",
+        "Imports: latest 130MW, recorded range 130MW to 130MW, forecast range 130MW to 130MW, trend down",
       ],
     ] as const) {
       const view = render(component);
@@ -132,7 +132,7 @@ it.each([false, true])(
   },
 );
 
-it("keeps the split historical and forecast summary series at their own precision", () => {
+it("keeps the split historical and forecast summary series at the same precision", () => {
   for (const component of [
     <ChartForecastSupplyDemand {...common} blackouts={[]} />,
     <ChartSupplyDemandRanges
@@ -142,12 +142,10 @@ it("keeps the split historical and forecast summary series at their own precisio
   ]) {
     render(component);
     const chart = chartProps();
-    expect(chart.tooltip!(0, chart.state)).toContain("Supply: 123MW");
+    expect(chart.tooltip!(0, chart.state)).toContain("Supply: 120MW");
     expect(chart.tooltip!(1, chart.state)).toContain("Supply: 120MW");
     for (let series = 0; series < chart.data.length - 1; series++) {
-      expect(chart.formatSummaryValue!(123e6, series, 0)).toBe(
-        series % 2 === 0 ? "123MW" : "120MW",
-      );
+      expect(chart.formatSummaryValue!(123e6, series, 0)).toBe("120MW");
     }
   }
 });
@@ -163,9 +161,9 @@ it.each([false, true])(
     );
     const chart = chartProps();
     expect(chart.tooltip!(0, chart.state)).toContain(
-      "Neighbor price: $123/MWh",
+      "Neighbor price: $120/MWh",
     );
-    expect(chart.tooltip!(0, chart.state)).toContain("Line capacity: 123MW");
+    expect(chart.tooltip!(0, chart.state)).toContain("Line capacity: 120MW");
     expect(chart.tooltip!(1, chart.state)).toContain(
       "Neighbor price: $120/MWh",
     );
@@ -176,10 +174,10 @@ it.each([false, true])(
   },
 );
 
-it("keeps recorded daily weather and forecast weather at their own precision", () => {
+it("keeps recorded daily weather and forecast weather at the same precision", () => {
   render(<ChartSupplyDemand {...common} location={LOCATIONS.SF} />);
   const chart = chartProps();
-  expect(chart.tooltip!(0, chart.state)).toContain("Windy 123 km/h");
+  expect(chart.tooltip!(0, chart.state)).toContain("Windy 120 km/h");
   expect(chart.tooltip!(1, chart.state)).toContain("Windy 120 km/h");
 });
 
@@ -205,7 +203,7 @@ it("preserves recorded meaning when a chart has no forecast boundary", () => {
     />,
   );
   const chart = chartProps();
-  expect(chart.tooltip!(1, chart.state)).toContain("Supply: 123MW");
+  expect(chart.tooltip!(1, chart.state)).toContain("Supply: 120MW");
 });
 
 it.each([10, 123, 0.1])(

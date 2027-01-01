@@ -56,9 +56,12 @@ import {
   floorToTwoSignificantDigits,
   formatBuildMonths,
   formatForecastPercent,
-  formatWattHours,
   formatWatts,
 } from "../../helpers/Format";
+import {
+  formatSummaryWattHours,
+  formatSummaryWatts,
+} from "../../helpers/SummaryFormat";
 import {
   FUELS,
   MONTH_NAMES,
@@ -108,7 +111,7 @@ import {
 } from "../../helpers/ExpectedOutput";
 import { MANUAL_ENTRY, MANUAL_SECTION } from "../base/ManualEntries";
 import {
-  formatLargeMassValueConcise,
+  formatLargeMassValue,
   formatMass,
   largeMassUnit,
 } from "../../helpers/Units";
@@ -350,8 +353,12 @@ export function GeneratorBuildItem(
 }
 
 function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
-  const { formatMoneyConcise, formatForecastMoney, formatPurchasePrice } =
-    useMoney();
+  const {
+    formatSummaryRate,
+    formatSummaryMoney,
+    formatForecastMoney,
+    formatPurchasePrice,
+  } = useMoney();
   const { generator, cash } = props;
   const units = useUnits();
   const fuelPrices = fleetFuelPrices(
@@ -749,7 +756,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
         asDetailRow={props.preview}
         label="Build cost"
         entry={MANUAL_ENTRY.TOTAL_COST_OF_ENERGY}
-        value={formatPurchasePrice(generator.buildCost)}
+        value={formatSummaryMoney(generator.buildCost)}
         comparison={comparison?.buildCost}
         note={
           [
@@ -938,7 +945,9 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
                 label="Lifetime output"
                 entry={MANUAL_ENTRY.CAPACITY_FACTOR}
                 value={
-                  lifetime ? formatWattHours(lifetime.outputWh) : "Calculating…"
+                  lifetime
+                    ? formatSummaryWattHours(lifetime.outputWh)
+                    : "Calculating…"
                 }
               />
             )}
@@ -964,21 +973,23 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
                 value={
                   percent(generator.minimumStableOutput) +
                   " · " +
-                  formatWatts(generator.peakW * generator.minimumStableOutput)
+                  formatSummaryWatts(
+                    generator.peakW * generator.minimumStableOutput,
+                  )
                 }
                 entry={MANUAL_ENTRY.RAMP_RATE}
               />
             )}
             <BuildDetailRow
               label="Fixed cost"
-              value={formatMoneyConcise(generator.annualOperatingCost) + "/yr"}
+              value={formatSummaryMoney(generator.annualOperatingCost) + "/yr"}
               entry={MANUAL_ENTRY.OPERATING_COSTS}
             />
             {hasVariableOM && (
               <BuildDetailRow
                 label="Variable cost"
                 value={
-                  formatMoneyConcise(
+                  formatSummaryRate(
                     generator.variableOperatingCostPerMWh || 0,
                   ) + "/MWh"
                 }
@@ -988,7 +999,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
             {generator.costPerStart !== undefined && (
               <BuildDetailRow
                 label="Startup cost"
-                value={formatMoneyConcise(generator.costPerStart) + "/start"}
+                value={formatSummaryMoney(generator.costPerStart) + "/start"}
                 entry={MANUAL_ENTRY.OPERATING_COSTS}
               />
             )}
@@ -1006,7 +1017,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
               <BuildDetailRow
                 label="Lifetime average fuel cost"
                 value={
-                  formatMoneyConcise(
+                  formatSummaryRate(
                     generatorFuelCostPerMWh(
                       { ...generator, btuPerWh: lifetimeHeatRate(generator) },
                       fuelPrices,
@@ -1032,7 +1043,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
             {!startingGrid && (
               <BuildDetailRow
                 label="Construction emissions"
-                value={`${formatLargeMassValueConcise(
+                value={`${formatLargeMassValue(
                   constructionKgco2eTotal,
                   units,
                 )} ${largeMassUnit(units)}`}
@@ -1134,7 +1145,7 @@ function GeneratorBuildCard(props: GeneratorBuildItemProps): React.JSX.Element {
             concept: "supply",
             label: "Average output over a year",
             // The selected quote's trackers add their morning and evening energy
-            value: `+${formatWatts(
+            value: `+${formatSummaryWatts(
               typicalOutputW *
                 (quote.resilience?.solarTrackers
                   ? TRACKER_ANNUAL_ENERGY_MULTIPLIER
@@ -1180,7 +1191,7 @@ function GeneratorComparison(props: {
   onClear: () => void;
   onRemove: (name: string) => void;
 }): React.JSX.Element | null {
-  const { formatForecastMoney, formatPurchasePrice } = useMoney();
+  const { formatForecastMoney, formatSummaryMoney } = useMoney();
   const scale = React.useSyncExternalStore(
     subscribeInterfaceScale,
     getInterfaceScale,
@@ -1243,7 +1254,7 @@ function GeneratorComparison(props: {
               line with "·" */}
               <Typography variant="caption">
                 <span className="nowrap">
-                  {formatPurchasePrice(generator.buildCost)} ·
+                  {formatSummaryMoney(generator.buildCost)} ·
                 </span>{" "}
                 <span className="nowrap">
                   {props.startingGrid
@@ -1257,7 +1268,7 @@ function GeneratorComparison(props: {
                   "Calculating output and energy costs…"
                 ) : (
                   <>
-                    {formatWatts(
+                    {formatSummaryWatts(
                       generator.peakW *
                         typicalCapacityFactor(
                           generator,

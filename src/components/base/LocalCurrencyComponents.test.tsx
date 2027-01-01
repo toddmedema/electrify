@@ -35,18 +35,18 @@ it("keeps a completed custom result in its saved currency when the active locati
       {content}
     </CurrencyContext.Provider>,
   );
-  expect(screen.getByText("¥157M")).toBeInTheDocument();
+  expect(screen.getByText("¥160M")).toBeInTheDocument();
   rerender(
     <CurrencyContext.Provider value={currencyByCode("INR")}>
       {content}
     </CurrencyContext.Provider>,
   );
-  expect(screen.getByText("¥157M")).toBeInTheDocument();
+  expect(screen.getByText("¥160M")).toBeInTheDocument();
   expect(debrief.finalCash).toBe(1e6);
 });
 
 it.each([
-  [115, "₹89.9M"],
+  [115, "₹90M"],
   [126, "SUR 1M"],
 ])(
   "infers legacy official result currency from scenario %i",

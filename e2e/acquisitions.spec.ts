@@ -1,3 +1,8 @@
+import { facilityRatedW } from "../src/helpers/Financials";
+import {
+  formatWattsOfPeak,
+  formatSummaryPercent,
+} from "../src/helpers/SummaryFormat";
 import { acquisitionQuote, utilityOffer } from "../src/helpers/Expansion";
 import { TERRAIN_LABELS } from "../src/data/TerrainLabels";
 import type { Locator, Page } from "@playwright/test";
@@ -914,7 +919,10 @@ for (const theme of ["dark"] as const) {
     );
     const output = surface.locator(".tileWorkspaceHeading .tileFacilityOutput");
     await expect(output).toBeInViewport();
-    await expect(output).toHaveText(/\S+\/\S+W · \d+%$/);
+    const rated = facilityRatedW(hydro, before.date.minute);
+    await expect(output).toHaveText(
+      `${formatWattsOfPeak(hydro.currentW, rated)} · ${formatSummaryPercent(hydro.currentW / rated)}`,
+    );
     await expect(
       surface.locator(".tileWorkspaceHeading .outputProgressBar"),
     ).toBeVisible();

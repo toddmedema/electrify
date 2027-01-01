@@ -31,7 +31,7 @@ import {
   selectProject,
   type ProjectSelection,
 } from "../../helpers/ProjectBuild";
-import { formatPurchasePrice } from "../../helpers/Format";
+import { formatSummaryMoney } from "../../helpers/SummaryFormat";
 import { wToSliderTick } from "../../helpers/BuildSizing";
 import { tileFitsFacility } from "../../helpers/TerritoryTiles";
 import { COOP_TEST_SPEC, coopSeats } from "../../testing/MultiplayerFixtures";
@@ -1316,7 +1316,7 @@ it("shows the owning site quote directly in the preview build cost", () => {
   ).not.toBeInTheDocument();
   expect(
     within(within(preview).getByRole("row", { name: /^Build cost/ })).getByText(
-      formatPurchasePrice(quote.facility.buildCost),
+      formatSummaryMoney(quote.facility.buildCost),
     ),
   ).toBeInTheDocument();
   expect(

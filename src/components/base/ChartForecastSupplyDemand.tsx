@@ -21,9 +21,7 @@ import { TickPresentFutureType } from "../../Types";
 import { formatMinuteAsTooltipHeader } from "../../helpers/DateTime";
 import {
   formatForecastReserveLine,
-  formatReserveLine,
   formatForecastWatts,
-  formatWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
 import { chartPalette } from "../../Theme";
@@ -131,10 +129,8 @@ function tooltip(
   minute = state.timeline[idx].minute,
 ): string {
   const d = state.timeline[idx];
-  const projected =
-    state.currentMinute !== undefined && d.minute >= state.currentMinute;
-  const watts = projected ? formatForecastWatts : formatWatts;
-  const reserveLine = projected ? formatForecastReserveLine : formatReserveLine;
+  const watts = formatForecastWatts;
+  const reserveLine = formatForecastReserveLine;
   const header = formatMinuteAsTooltipHeader(minute, state.startingYear);
   const reserve =
     d.reserveW === undefined
@@ -193,9 +189,7 @@ export default class chartForecastSupplyDemand extends React.PureComponent<
       <UPlotChart<State>
         id="chartForecastSupplyDemand"
         ariaLabel="Chart of estimated electricity supply and demand"
-        formatSummaryValue={(value, series) =>
-          (series % 2 === 0 ? formatWatts : formatForecastWatts)(value)
-        }
+        formatSummaryValue={formatForecastWatts}
         height={height}
         state={state}
         data={[

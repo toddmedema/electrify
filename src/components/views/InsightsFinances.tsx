@@ -15,7 +15,10 @@ import {
   reduceHistories,
 } from "../../helpers/DateTime";
 import { facilityLifetime } from "../../helpers/Financials";
-import { currencyFormatters, formatWattHours } from "../../helpers/Format";
+import {
+  summaryCurrencyFormatters,
+  formatSummaryWattHours,
+} from "../../helpers/SummaryFormat";
 import { currentTick } from "../../helpers/GameSelectors";
 import { LOW_CASH_THRESHOLD } from "../../helpers/LowCashRate";
 import { signature } from "../base/DeferredProjection";
@@ -96,8 +99,7 @@ export default function InsightsFinances({
   const currency = useCurrency(
     currencyForLocation(game.location, game.startingYear),
   );
-  const { formatMoneyConcise, formatForecastMoney } =
-    currencyFormatters(currency);
+  const { formatSummaryMoney } = summaryCurrencyFormatters(currency);
 
   const recorded = game.monthlyHistory;
   const currentDate = { year: game.date.year, month: game.date.monthNumber };
@@ -171,9 +173,7 @@ export default function InsightsFinances({
     if (!period.result) return "—";
     const value = period.result[key];
     // Earlier saves may not have costs for programs or power purchases.
-    return (period.projected ? formatForecastMoney : formatMoneyConcise)(
-      value ?? 0,
-    );
+    return formatSummaryMoney(value ?? 0);
   }
 
   return (
@@ -258,8 +258,9 @@ export default function InsightsFinances({
       </table>
       {selected && lifetime && (
         <div className="selectedFacilitySummary">
-          <strong>{selected.name}</strong> · {formatWattHours(lifetime.wh)}{" "}
-          delivered · {formatMoneyConcise(lifetime.profit)} profit
+          <strong>{selected.name}</strong> ·{" "}
+          {formatSummaryWattHours(lifetime.wh)} delivered ·{" "}
+          {formatSummaryMoney(lifetime.profit)} profit
         </div>
       )}
     </div>

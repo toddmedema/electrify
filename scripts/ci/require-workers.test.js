@@ -14,10 +14,9 @@ const {
 const script = path.join(__dirname, "require-workers.js");
 
 const succeeded = Object.fromEntries(
-  ["build", "platform", "cpu", "browser", "desktop"].map((name) => [
-    name,
-    { result: "success" },
-  ]),
+  ["build", "platform", "cpu", "simulation", "browser", "desktop"].map(
+    (name) => [name, { result: "success" }],
+  ),
 );
 const withResult = (name, result) => ({ ...succeeded, [name]: { result } });
 
@@ -71,6 +70,16 @@ test("a run where every worker succeeded passes without reading the job list", (
     problems: [],
     unverified: [],
   });
+});
+
+test("a missing CPU or simulation result fails the gate even when all reported workers passed", () => {
+  for (const worker of ["cpu", "simulation"]) {
+    const partial = { ...succeeded };
+    delete partial[worker];
+    assert.deepEqual(evaluate(partial, mustNotLoadJobs).problems, [
+      worker + " was not reported",
+    ]);
+  }
 });
 
 test("a native build that never got a runner is reported but does not fail the gate", () => {
@@ -146,6 +155,7 @@ test("the needs context calls a build that never got a runner abandoned", () => 
     build: { result: "success", outputs: {} },
     platform: { result: "abandoned", outputs: {} },
     cpu: { result: "success", outputs: {} },
+    simulation: { result: "success", outputs: {} },
     browser: { result: "success", outputs: {} },
     desktop: { result: "success", outputs: {} },
   };
@@ -163,7 +173,7 @@ test("the needs context calls a build that never got a runner abandoned", () => 
 });
 
 test("no other worker is forgiven for never getting a runner", () => {
-  for (const worker of ["build", "cpu", "browser", "desktop"])
+  for (const worker of ["build", "cpu", "simulation", "browser", "desktop"])
     for (const result of ["cancelled", "abandoned", "failure", "skipped"]) {
       assert.deepEqual(
         evaluate(withResult(worker, result), () => [macNeverGotRunner])

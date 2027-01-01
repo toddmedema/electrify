@@ -5,11 +5,10 @@ import { Typography } from "@mui/material";
 import { MONTH_NAMES, MONTHS } from "../../Constants";
 import { MANUAL_ENTRY } from "./ManualEntries";
 import {
-  formatPercent,
-  formatForecastPercent,
-  formatWattHours,
+  formatSummaryPercent,
+  formatSummaryWattHours,
   formatWattHoursOfPeak,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import {
   describeHydroStatus,
   ReservoirOutlookPoint,
@@ -94,9 +93,9 @@ export default function HydroWaterSection(props: {
   // The combined level would contradict this dam's own Reservoir stat above, so it's only
   // shown for a lone dam
   const outlookLabels = [
-    fleet ? undefined : `Now ${formatPercent(values[0])}`,
+    fleet ? undefined : `Now ${formatSummaryPercent(values[0])}`,
     lowIndex > 0 && lowPoint
-      ? `Low ${MONTHS[lowPoint.monthNumber - 1]} ${formatForecastPercent(lowPoint.fraction)}`
+      ? `Low ${MONTHS[lowPoint.monthNumber - 1]} ${formatSummaryPercent(lowPoint.fraction)}`
       : undefined,
   ].filter(Boolean);
   // A line pressed flat against the baseline says nothing a sentence can't say better
@@ -119,7 +118,7 @@ export default function HydroWaterSection(props: {
           entry={MANUAL_ENTRY.HYDROPOWER}
           value={
             now
-              ? formatWattHours(
+              ? formatSummaryWattHours(
                   (facility.hydroWhPerMm || 0) * now.hydroRunoffMm,
                 )
               : "—"
@@ -167,7 +166,7 @@ export default function HydroWaterSection(props: {
                           {MONTHS[point.monthNumber - 1]} {point.year}
                         </span>{" "}
                         <span>
-                          {formatForecastPercent(values[index])} full
+                          {formatSummaryPercent(values[index])} full
                           {index > 0 ? " · month end" : ""}
                         </span>
                       </>
@@ -181,7 +180,7 @@ export default function HydroWaterSection(props: {
                   baseline
                   lowMarker
                   stretch
-                  ariaLabel={`Reservoir forecast for the next ${values.length - 1} months: now ${formatPercent(values[0])}, lowest in ${MONTH_NAMES[lowPoint.monthNumber - 1]} at ${formatForecastPercent(lowPoint.fraction)}.`}
+                  ariaLabel={`Reservoir forecast for the next ${values.length - 1} months: now ${formatSummaryPercent(values[0])}, lowest in ${MONTH_NAMES[lowPoint.monthNumber - 1]} at ${formatSummaryPercent(lowPoint.fraction)}.`}
                 />
               )}
             </dd>

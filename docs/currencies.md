@@ -75,7 +75,9 @@ argument. `currencyFormatters(currency)` binds those functions for callback use.
 rounding; callers choose decimal places for exact prices and converted increments.
 
 USD retail labels retain cents. Other currencies show major units per kWh with
-three significant digits, including enough fractional precision for small prices.
+up to two significant digits in summaries. Use `formatSummaryRetailRate` for retail
+labels and `formatSummaryRate` for other unit prices so tiny rates stay visible.
+Keep the precision of editable rates, targets and quoted agreement prices.
 Callers add the `/kWh` unit where the surrounding label requires it.
 
 `CurrencyProvider` sits above the compositor and follows `game.location` and

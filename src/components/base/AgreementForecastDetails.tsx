@@ -4,7 +4,10 @@ import { Button, Typography } from "@mui/material";
 import { Tooltip } from "./ThemedTooltip";
 import type { PowerAgreementAccount } from "../../Types";
 import { agreementDate } from "../../helpers/PowerAgreements";
-import { formatNumber, formatPercent } from "../../helpers/Format";
+import {
+  formatSummaryNumber,
+  formatSummaryPercent,
+} from "../../helpers/SummaryFormat";
 import type { useAgreementForecast } from "./useAgreementForecast";
 import BuildDetails, { BuildDetailRow } from "./BuildDetails";
 
@@ -38,10 +41,10 @@ export default function AgreementForecastDetails({
     withAgreement.demandMWh > 0 &&
     withoutAgreement.demandMWh > 0
       ? {
-          without: formatPercent(
+          without: formatSummaryPercent(
             withoutAgreement.servedMWh / withoutAgreement.demandMWh,
           ),
-          with: formatPercent(
+          with: formatSummaryPercent(
             withAgreement.servedMWh / withAgreement.demandMWh,
           ),
         }
@@ -121,7 +124,7 @@ export function RecordedAgreementHistory({
   selling?: boolean;
   startingYear?: number;
 }) {
-  const { formatMoneyConcise } = useMoney(currency);
+  const { formatSummaryMoney } = useMoney(currency);
   if (!account)
     return (
       <Typography color="textSecondary">Earlier history unavailable</Typography>
@@ -138,7 +141,7 @@ export function RecordedAgreementHistory({
       <BuildDetails label="Recorded agreement history">
         <BuildDetailRow
           label={`Recorded since ${agreementDate(account.accountingStartMinute, false, startingYear)}`}
-          value={`${formatNumber(totals.usefulMWh, { maximumFractionDigits: 0 })} MWh ${selling ? "sold" : "used"} · ${formatMoneyConcise(totals.payment)} ${selling ? "earned" : "paid"}`}
+          value={`${formatSummaryNumber(totals.usefulMWh, { maximumFractionDigits: 0 })} MWh ${selling ? "sold" : "used"} · ${formatSummaryMoney(totals.payment)} ${selling ? "earned" : "paid"}`}
         />
       </BuildDetails>
       {account.accountingStartMinute > startMinute && (

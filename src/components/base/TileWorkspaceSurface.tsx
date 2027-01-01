@@ -9,10 +9,10 @@ import {
   facilityRatedW,
 } from "../../helpers/Financials";
 import {
-  formatPercent,
-  formatWattsOfPeak,
+  formatSummaryPercent,
+  formatPeakReading,
   formatWattHoursOfPeak,
-} from "../../helpers/Format";
+} from "../../helpers/SummaryFormat";
 import {
   facilityOperatingStatus,
   type FacilityMapStatusKind,
@@ -124,6 +124,7 @@ export default function TileWorkspaceSurface({
   const ratedW = operatingFacility
     ? facilityRatedW(operatingFacility.facility, operatingFacility.minute)
     : 0;
+  const power = formatPeakReading(outputW, ratedW);
   const outputFraction = ratedW > 0 ? outputW / ratedW : 0;
   const titleId = React.useId();
   const surface = React.useRef<HTMLElement>(null);
@@ -266,9 +267,11 @@ export default function TileWorkspaceSurface({
         {facility && status && (
           <div className="tileWorkspaceFacilityReadout">
             <span className="tileFacilityOutput">
-              {formatWattsOfPeak(outputW, ratedW)}
+              {power.reading}
               {!storage &&
-                ` · ${formatPercent(Math.min(1, Math.abs(outputFraction)))}`}
+                !power.qualified &&
+                Math.abs(outputW) <= ratedW &&
+                ` · ${formatSummaryPercent(Math.abs(outputFraction))}`}
             </span>
             {" · "}
             <span className="tileFacilityStatus">{status.label}</span>

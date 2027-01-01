@@ -37,7 +37,7 @@ import {
   getTotalDebt,
   facilityPermanentlyShutdown,
 } from "../../helpers/Financials";
-import { formatFacilitySize } from "../../helpers/Format";
+import { formatFacilitySize } from "../../helpers/SummaryFormat";
 import ConfirmDialog from "../base/ConfirmDialog";
 import type { DispatchProps } from "./Facilities";
 

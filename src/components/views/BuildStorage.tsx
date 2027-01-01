@@ -33,10 +33,13 @@ import { getTimeFromTimeline } from "../../helpers/DateTime";
 import { facilityLoanMonths, purchaseTerms } from "../../helpers/Financials";
 import {
   floorToTwoSignificantDigits,
-  formatNumber,
   formatWattHours,
   formatWatts,
 } from "../../helpers/Format";
+import {
+  formatSummaryNumber,
+  formatSummaryWatts,
+} from "../../helpers/SummaryFormat";
 import {
   multiplayerBuildAvailability,
   multiplayerTerritoryTile,
@@ -69,10 +72,7 @@ import BuildPurchaseReviewDialog, {
   type FacilityPurchaseSubmission,
 } from "../base/BuildPurchaseReviewDialog";
 import BuildMetric from "../base/BuildMetric";
-import {
-  formatLargeMassValueConcise,
-  largeMassUnit,
-} from "../../helpers/Units";
+import { formatLargeMassValue, largeMassUnit } from "../../helpers/Units";
 import { useUnits } from "../base/UnitsContext";
 import ConstructionBuildHeader from "../base/ConstructionBuildHeader";
 import useBuildRowReveal from "../base/useBuildRowReveal";
@@ -119,7 +119,7 @@ interface StorageBuildItemProps {
 export function StorageBuildItem(
   props: StorageBuildItemProps,
 ): React.JSX.Element {
-  const { formatMoneyConcise, formatPurchasePrice } = useMoney();
+  const { formatSummaryMoney } = useMoney();
   const { storage, cash } = props;
   // The catalog key also identifies facilities in saves and mods.
   const displayName =
@@ -280,7 +280,7 @@ export function StorageBuildItem(
       asDetailRow={props.preview}
       label="Discharge power"
       entry={MANUAL_ENTRY.POWER_AND_ENERGY}
-      value={formatWatts(storage.peakW)}
+      value={formatSummaryWatts(storage.peakW)}
       comparison={comparison?.dischargePower}
     />
   );
@@ -291,7 +291,7 @@ export function StorageBuildItem(
         asDetailRow={props.preview}
         label="Build cost"
         entry={MANUAL_ENTRY.TOTAL_COST_OF_ENERGY}
-        value={formatPurchasePrice(storage.buildCost)}
+        value={formatSummaryMoney(storage.buildCost)}
         comparison={comparison?.buildCost}
         note={showSelectSite ? "Before site costs" : undefined}
       />
@@ -311,7 +311,7 @@ export function StorageBuildItem(
         asDetailRow={props.preview}
         label={props.preview ? "Duration at full power" : "At full power"}
         entry={MANUAL_ENTRY.POWER_AND_ENERGY}
-        value={`${formatNumber(storage.peakWh / storage.peakW)} hr`}
+        value={`${formatSummaryNumber(storage.peakWh / storage.peakW)} hr`}
         comparison={comparison?.duration}
       />
       <BuildMetric
@@ -401,7 +401,7 @@ export function StorageBuildItem(
           >
             <BuildDetailRow
               label="Fixed cost"
-              value={`${formatMoneyConcise(storage.annualOperatingCost)}/yr`}
+              value={`${formatSummaryMoney(storage.annualOperatingCost)}/yr`}
               entry={MANUAL_ENTRY.OPERATING_COSTS}
             />
             <BuildDetailRow
@@ -416,13 +416,13 @@ export function StorageBuildItem(
             />
             <BuildDetailRow
               label="Stored energy lost per hour"
-              value={`${formatNumber(storage.hourlyLoss * 100)}%`}
+              value={`${formatSummaryNumber(storage.hourlyLoss * 100)}%`}
               entry={MANUAL_ENTRY.ROUND_TRIP_EFFICIENCY}
             />
             {!startingGrid && (
               <BuildDetailRow
                 label="Construction emissions"
-                value={`${formatLargeMassValueConcise(
+                value={`${formatLargeMassValue(
                   (storage.constructionKgco2ePerWh || 0) * storage.peakWh,
                   units,
                 )} ${largeMassUnit(units)}`}

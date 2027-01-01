@@ -14,7 +14,6 @@ import {
 } from "../../helpers/DateTime";
 import {
   formatForecastWatts,
-  formatWatts,
   formatForecastWattsAxis as formatWattsAxis,
 } from "../../helpers/Format";
 import { FuelNameType, TickPresentFutureType } from "../../Types";
@@ -218,7 +217,7 @@ function buildOptions(
 function tooltip(idx: number, state: State): string {
   const projected =
     state.nowMinute !== undefined && state.minutes[idx] >= state.nowMinute;
-  const watts = projected ? formatForecastWatts : formatWatts;
+  const watts = formatForecastWatts;
   let header: string;
   if (state.monthly) {
     const date = getDateFromMinute(state.minutes[idx], state.startingYear);
@@ -320,11 +319,7 @@ export default class ChartForecastSupplyByFuel extends React.PureComponent<
       <div id="chartForecastSupplyByFuel">
         <UPlotChart<State>
           ariaLabel="Chart of predicted electricity supply by fuel type"
-          formatSummaryValue={(value, _series, point) =>
-            (currentMinute !== undefined && minutes[point] >= currentMinute
-              ? formatForecastWatts
-              : formatWatts)(value)
-          }
+          formatSummaryValue={formatForecastWatts}
           summaryRangeGroup={(_series, point) =>
             currentMinute !== undefined && minutes[point] >= currentMinute
               ? "forecast"

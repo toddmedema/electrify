@@ -7,7 +7,7 @@ import type {
 } from "../../Types";
 import { useAppDispatch, useAppSelector } from "../../Store";
 import { constructionCompletionTitle } from "../../helpers/BuildConsequences";
-import { formatFacilitySize } from "../../helpers/Format";
+import { formatFacilitySize } from "../../helpers/SummaryFormat";
 import { navigate } from "../../reducers/Card";
 import { NotificationCard } from "./NotificationActions";
 import {

@@ -2,7 +2,7 @@ import * as React from "react";
 import { Box, Typography } from "@mui/material";
 import { DIFFICULTY_LABELS } from "../../Constants";
 import { DifficultyType, ScoreType } from "../../Types";
-import { formatScore } from "../../helpers/Format";
+import { formatRankedScore } from "../../helpers/SummaryFormat";
 import { loadLeaderboard, loadLeaderboardRank } from "../../Leaderboard";
 
 type Standing = Pick<ScoreType, "uid" | "displayName" | "score"> & {
@@ -125,11 +125,11 @@ export default function ResultLeaderboard({
                     : `Rank ${entry.rank}`
                 }
               >
-                {entry.rank === undefined ? "—" : formatScore(entry.rank)}
+                {entry.rank === undefined ? "—" : entry.rank}
               </td>
               <td>{entry.displayName || "Anonymous"}</td>
-              <td aria-label={`Score ${formatScore(entry.score)}`}>
-                {formatScore(entry.score)}
+              <td aria-label={`Score ${formatRankedScore(entry.score)}`}>
+                {formatRankedScore(entry.score)}
               </td>
             </tr>
           ))}

@@ -68,9 +68,11 @@ import {
   formatForecastPercent,
   formatForecastWatts,
   formatForecastWattHours,
-  formatCustomerCount,
-  formatPercent,
 } from "../../helpers/Format";
+import {
+  formatCustomerCount,
+  formatSummaryPercent,
+} from "../../helpers/SummaryFormat";
 import {
   getStorageJson,
   getStorageString,
@@ -1832,11 +1834,7 @@ export default class Insights extends React.Component<Props, State> {
             title={finance.label}
             format={id === "customers" ? formatCustomerCount : finance.format}
             formatProjected={finance.formatProjected}
-            formatAxis={
-              id === "customers"
-                ? (value) => formatCustomerCount(value, 2)
-                : undefined
-            }
+            formatAxis={id === "customers" ? formatCustomerCount : undefined}
             // Cash clips at zero and says so; profit keeps its axis and names its losses
             domainMin={finance.key === "cash" ? 0 : undefined}
             negativeNote={
@@ -1872,7 +1870,7 @@ export default class Insights extends React.Component<Props, State> {
                   title={
                     key === "inflationRate" ? "Inflation" : "Interest rate"
                   }
-                  format={(value) => formatPercent(value, 2)}
+                  format={(value) => formatSummaryPercent(value)}
                   formatProjected={formatForecastPercent}
                   startingYear={game.startingYear}
                   domain={projection.domain.x}

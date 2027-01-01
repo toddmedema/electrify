@@ -44,6 +44,10 @@ import {
   formatPurchasePrice,
   formatWatts,
 } from "../../helpers/Format";
+import {
+  formatSummaryWatts,
+  formatSummaryMoney,
+} from "../../helpers/SummaryFormat";
 import type { GameToolType, GameType, TerritoryTileId } from "../../Types";
 import { GameToolMemoryContext } from "../base/GameToolMemory";
 import {
@@ -706,10 +710,10 @@ it("shows the city's real sector demand in the existing demand-by-use chart", ()
   inspect(HOME);
   const tick = currentTick(game)!;
   expect(surface()).toHaveTextContent(
-    `Grid customers${formatCount(tick.customers)}`,
+    `Grid customers${formatCount(tick.customers, 2)}`,
   );
   expect(surface()).toHaveTextContent(
-    `Grid demand${formatWatts(tick.demandW)}`,
+    `Grid demand${formatSummaryWatts(tick.demandW)}`,
   );
   expect(
     within(surface()).getByRole("img", {
@@ -733,8 +737,8 @@ it.each(["valley-electric", "ridge-electric", "vergennes-electric"] as const)(
         0,
       ),
     );
-    const peak = formatWatts(Math.max(...profile));
-    expect(peak).not.toBe(formatWatts(profile[0]));
+    const peak = formatSummaryWatts(Math.max(...profile));
+    expect(peak).not.toBe(formatSummaryWatts(profile[0]));
     expect(surface()).toHaveTextContent(`Peak demand${peak}`);
     const chart = within(surface()).getByRole("region", {
       name: "City demand by use",
@@ -787,7 +791,7 @@ it("reviews the forest's exact Solar maximum and price without choosing another 
     .getAllByRole("listitem")
     .find((item) => item.getAttribute("data-build-option") === "Solar");
   expect(solar).toHaveTextContent(
-    formatPurchasePrice(quote.facility!.buildCost),
+    formatSummaryMoney(quote.facility!.buildCost),
   );
   expect(catalogue()).not.toHaveTextContent("Before site costs");
   fireEvent.click(review);
@@ -1001,7 +1005,7 @@ it("shows the same grown customer count before and after a delayed utility acqui
   expect(
     within(surface()).getByText("Customers", { exact: true }),
   ).toBeVisible();
-  expect(surface()).toHaveTextContent(formatCount(quote.customers));
+  expect(surface()).toHaveTextContent(formatCount(quote.customers, 2));
   act(() =>
     app.store.dispatch(
       acquireUtility({
@@ -1012,7 +1016,7 @@ it("shows the same grown customer count before and after a delayed utility acqui
     ),
   );
   expect(surface()).toHaveTextContent("Customers transferred");
-  expect(surface()).toHaveTextContent(formatCount(quote.customers));
+  expect(surface()).toHaveTextContent(formatCount(quote.customers, 2));
 });
 
 it("keeps fleet controls reachable after buying a utility", () => {

@@ -57,8 +57,11 @@ import {
   formatForecastPercent,
   formatForecastWatts,
   formatWatts,
-  formatWattsOfPeak,
 } from "../../helpers/Format";
+import {
+  formatSummaryWatts,
+  formatPeakReading,
+} from "../../helpers/SummaryFormat";
 import {
   adjacentMarketPricePerMWh,
   intertieContextForGame,
@@ -83,7 +86,7 @@ import {
   UnitSystemType,
 } from "../../Types";
 import {
-  formatLargeMassValueConcise,
+  formatLargeMassValue,
   formatMass,
   largeMassUnit,
 } from "../../helpers/Units";
@@ -248,7 +251,7 @@ function IntertieBuildItem(props: {
   exportCapacityW: number;
   year: number;
 }): React.JSX.Element {
-  const { currency, formatPurchasePrice } = useMoney();
+  const { currency, formatSummaryMoney } = useMoney();
   const { cash, corridor, outlook, units } = props;
   const market = adjacentMarketForCorridor(corridor.id);
   const name = market?.name || corridor.name;
@@ -305,12 +308,12 @@ function IntertieBuildItem(props: {
           <BuildMetric
             label="Import capacity"
             entry={MANUAL_ENTRY.AGREEMENTS}
-            value={formatWatts(props.importCapacityW)}
+            value={formatSummaryWatts(props.importCapacityW)}
           />
           <BuildMetric
             label="Export capacity"
             entry={MANUAL_ENTRY.AGREEMENTS}
-            value={formatWatts(props.exportCapacityW)}
+            value={formatSummaryWatts(props.exportCapacityW)}
           />
           <BuildMetric
             label="Build time"
@@ -320,7 +323,7 @@ function IntertieBuildItem(props: {
           <BuildMetric
             label="Total cost"
             entry={MANUAL_ENTRY.AGREEMENTS}
-            value={formatPurchasePrice(corridor.buildCost)}
+            value={formatSummaryMoney(corridor.buildCost)}
           />
           {market && (
             <BuildMetric
@@ -377,7 +380,7 @@ function IntertieBuildItem(props: {
             )}
             <BuildDetailRow
               label="Construction emissions"
-              value={`${formatLargeMassValueConcise(corridor.constructionKgco2eTotal, units)} ${largeMassUnit(units)}`}
+              value={`${formatLargeMassValue(corridor.constructionKgco2eTotal, units)} ${largeMassUnit(units)}`}
               entry={MANUAL_ENTRY.EMISSIONS}
             />
           </BuildDetails>
@@ -416,8 +419,8 @@ function tradingFlowText(game: GameType): string | null {
   const now = currentTick(game);
   const importedW = now?.importedW || 0;
   const exportedW = now?.exportedW || 0;
-  if (importedW > 0) return "Importing " + formatWatts(importedW);
-  if (exportedW > 0) return "Exporting " + formatWatts(exportedW);
+  if (importedW > 0) return "Importing " + formatSummaryWatts(importedW);
+  if (exportedW > 0) return "Exporting " + formatSummaryWatts(exportedW);
   return "No power flowing";
 }
 
@@ -499,7 +502,8 @@ export default function TransmissionPanel({
   showAgreements = false,
   lineSelection,
 }: TransmissionPanelProps) {
-  const { formatMoneyConcise } = useMoney();
+  const { formatMoneyConcise, formatSummaryMoney, formatSummaryRate } =
+    useMoney();
   const units = useUnits();
   const theme = useTheme();
   const headingId = React.useId();
@@ -658,14 +662,14 @@ export default function TransmissionPanel({
               sx={{ px: 2, pb: 1 }}
               data-testid="import-uses"
             >
-              {formatWatts(
+              {formatSummaryWatts(
                 Math.max(
                   0,
                   (now?.importedW || 0) - (now?.storageImportedW || 0),
                 ),
               )}{" "}
-              for customers · {formatWatts(now?.storageImportedW || 0)} for
-              storage
+              for customers · {formatSummaryWatts(now?.storageImportedW || 0)}{" "}
+              for storage
             </Typography>
           )}
           {!state.lines.length && (
@@ -746,7 +750,7 @@ export default function TransmissionPanel({
               const direction: IntertieDirection =
                 flowW > 0 ? "IMPORTING" : flowW < 0 ? "EXPORTING" : "IDLE";
               const word = DIRECTION_WORDS[direction];
-              const flowReading = formatWattsOfPeak(flowW, flowCapacityW);
+              const flow = formatPeakReading(flowW, flowCapacityW);
               // aria-label replaces a button's descendant content for its accessible name, so a
               // visually hidden span inside the row would never be announced. The label repeats
               // the visible direction word, so speech input can name what the screen shows.
@@ -755,8 +759,8 @@ export default function TransmissionPanel({
                 : line.paused
                   ? "paused"
                   : direction === "IDLE"
-                    ? `idle, ${formatWatts(flowCapacityW)} available`
-                    : `${word.toLowerCase()} ${formatWatts(Math.abs(flowW))} of ${formatWatts(flowCapacityW)}`;
+                    ? `idle, ${formatSummaryWatts(flowCapacityW)} available`
+                    : `${word.toLowerCase()} ${flow.spoken}`;
               // Badged like a storage row's activity, but on the left/right axis the exchange
               // summary uses, so exporting never borrows a battery's up/down "charging" arrow.
               // Decorative: the reading and the button's name already say it.
@@ -840,8 +844,8 @@ export default function TransmissionPanel({
                                 : line.paused
                                   ? "Paused"
                                   : inherited && direction === "IDLE"
-                                    ? `Idle · ${formatWatts(flowCapacityW)}`
-                                    : `${word} ${flowReading}`
+                                    ? `Idle · ${formatSummaryWatts(flowCapacityW)}`
+                                    : `${word} ${flow.reading}`
                             }
                             detail={construction?.detail}
                             progress={
@@ -877,13 +881,13 @@ export default function TransmissionPanel({
                           <div className="facilityStat">
                             <dt>Import capacity</dt>
                             <dd className="facilityStatValue">
-                              {formatWatts(capacities.importCapacityW, 3)}
+                              {formatSummaryWatts(capacities.importCapacityW)}
                             </dd>
                           </div>
                           <div className="facilityStat">
                             <dt>Export capacity</dt>
                             <dd className="facilityStatValue">
-                              {formatWatts(capacities.exportCapacityW, 3)}
+                              {formatSummaryWatts(capacities.exportCapacityW)}
                             </dd>
                           </div>
                           {building && (
@@ -908,7 +912,7 @@ export default function TransmissionPanel({
                                   {inherited ? "Market price now" : "Price now"}
                                 </dt>
                                 <dd className="facilityStatValue">
-                                  {formatMoneyConcise(
+                                  {formatSummaryRate(
                                     peer
                                       ? (game.multiplayer?.pricePerMWh ?? 0)
                                       : adjacentMarketPricePerMWh(
@@ -928,7 +932,7 @@ export default function TransmissionPanel({
                                     : "Import available now"}
                                 </dt>
                                 <dd className="facilityStatValue">
-                                  {formatWatts(importableW)}
+                                  {formatSummaryWatts(importableW)}
                                 </dd>
                               </div>
                             </>
@@ -962,7 +966,7 @@ export default function TransmissionPanel({
                             <div className="facilityStat">
                               <dt>Loan balance</dt>
                               <dd className="facilityStatValue">
-                                {formatMoneyConcise(line.loanAmountLeft)}
+                                {formatSummaryMoney(line.loanAmountLeft)}
                               </dd>
                             </div>
                           )}
