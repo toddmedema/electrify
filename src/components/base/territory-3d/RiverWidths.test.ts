@@ -281,6 +281,9 @@ it("keeps Pittsburgh's three rivers continuous with separate channels where a be
 });
 
 it.each([
+  ["LaPaz", 7, -11, 2],
+  ["LaPaz", 8, -11, 48],
+  ["LaPaz", 8, -12, 21],
   ["Ahmedabad", 16, -4, 17],
   ["Toronto", 0, 6, 40],
   ["Tromso", 8, 8, 36],
