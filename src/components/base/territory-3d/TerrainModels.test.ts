@@ -1,3 +1,6 @@
+import { SceneBuilder } from "./SceneBuilder";
+import { createGame } from "../../../testing/Simulator";
+import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { hydroTerrain } from "./HydroWater";
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
@@ -1472,3 +1475,33 @@ it.each(["city", "ocean", "plains"] as const)(
     }
   },
 );
+
+it("draws a small, continuous Jukskei at Lone Hill in Load Shedding", () => {
+  const views = regionalMapViews(createGame({ scenarioId: 113, seed: 931 }));
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const tiles = views.map(({ tile }) => tile);
+  const scene = builder.build(views, tiles, [], 0, "load-shedding");
+  for (const [r, edge] of [
+    [-2, 2],
+    [-1, 5],
+  ]) {
+    const tile = tiles.find((t) => t.q === 1 && t.r === r)!;
+    expect(tile.terrain).toBe("river");
+    const model = scene.find((i) => i.id === "terrain:" + tile.id)!.model;
+    const points = edgeWater(model, edge);
+    expect(points).toHaveLength(2);
+    const [a, b] = points;
+    const width = Math.hypot(a[0] - b[0], a[2] - b[2]);
+    expect(width).toBeGreaterThan(0.04);
+    expect(width).toBeLessThan(0.09);
+    expect(
+      waterTriangles(model).reduce(
+        (area, face) => area + projectedArea(face),
+        0,
+      ),
+    ).toBeLessThan(0.14);
+  }
+});
