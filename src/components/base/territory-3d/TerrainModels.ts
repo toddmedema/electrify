@@ -601,6 +601,51 @@ function throughRiver(
 const isHeadwater = (ports: number) =>
   ports !== 0 && (ports & (ports - 1)) === 0;
 
+// A reach can enter the same hex twice. Two arcs about different corners
+// preserve those passes and leave a dry strip between them. Their maximum
+// outer radius is 0.434, below half the separation of nonadjacent corners.
+function separateBends(
+  floor: GroundBuilder,
+  water: MeshBuilder,
+  bends: readonly number[],
+  widths: number,
+) {
+  const land: GroundPoint[] = [];
+  for (let e = 0; e < 6; e++) {
+    if (!bends.includes((e + 5) % 6)) land.push(HEX[e]);
+    if (!bends.includes(e)) continue;
+    const next = (e + 1) % 6;
+    const corner = HEX[next];
+    const inner: GroundPoint[] = [],
+      outer: GroundPoint[] = [];
+    let lastBed: ReturnType<typeof riverBed> | undefined;
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      const half =
+        (1 - t) * portHalfWidth(widths, e) + t * portHalfWidth(widths, next);
+      const angle = ((e - 2 * t) * Math.PI) / 3;
+      const at = (radius: number): GroundPoint => [
+        corner[0] - radius * Math.cos(angle + Math.PI / 6),
+        corner[1] - radius * Math.sin(angle + Math.PI / 6),
+      ];
+      const a = at(GROUND_RADIUS / 2 + half),
+        b = at(GROUND_RADIUS / 2 - half);
+      const bed = riverBed(a, b);
+      if (lastBed) {
+        riverShelf(floor, outer[i - 1], a, lastBed[0], bed[0]);
+        riverShelf(floor, b, inner[i - 1], bed[1], lastBed[1]);
+      }
+      outer.push(a);
+      inner.push(b);
+      lastBed = bed;
+    }
+    land.push(...outer);
+    shorelineSurface(floor, [corner, ...inner.slice().reverse()], floor.turf);
+    shorelineSurface(water, [...inner, ...outer.reverse()], PALETTE.riverWater);
+  }
+  shorelineSurface(floor, land, floor.turf);
+}
+
 function river(
   floor: GroundBuilder,
   water: MeshBuilder,
@@ -1200,6 +1245,7 @@ function build(
   impounded = false,
   shoreEdges = 0,
   widths = 0,
+  course?: TerrainModelOptions["riverCourse"],
 ): MapModel {
   const detailedFarms = farmStyle === "detailed";
   const clear =
@@ -1232,7 +1278,29 @@ function build(
     );
   switch (terrain) {
     case "river":
-      river(floor, water, mask, variant, widths);
+      if (course === "source") {
+        const edge = Math.log2(mask);
+        const bend = variant ? 0.04 : -0.04;
+        riverAlongAxis(
+          floor,
+          water,
+          riverAxis(edge),
+          [
+            [-0.5, 0, 0],
+            [-0.24, bend, 0],
+            [-0.16, bend, 0.02],
+            [-0.05, bend * 0.7, 0.045],
+            [0, -bend * 0.2, 0.055],
+            [0.13, -bend, 0.08],
+            [0.27, -bend, 0.108],
+            [0.41, 0, 0.135],
+            [0.5, 0, RIVER_PORT_HALF_WIDTH],
+          ],
+          headwaterRise,
+          portHalfWidth(widths, edge) / RIVER_PORT_HALF_WIDTH,
+        );
+      } else if (course) separateBends(floor, water, course, widths);
+      else river(floor, water, mask, variant, widths);
       break;
     case "lake":
       lake(floor, water, mask, variant, lakeEdges, waterfront);
@@ -1327,7 +1395,7 @@ function build(
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${shoreEdges ? `:shore:${shoreEdges}` : ""}${widths ? `:widths:${widths}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${shoreEdges ? `:shore:${shoreEdges}` : ""}${widths ? `:widths:${widths}` : ""}${course ? ":course" : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1500,7 +1568,9 @@ export function getTerrainModel(
   const waterfront = terrain === "lake" && !!options?.waterfront;
   const impounded = terrain === "river" && !!options?.impounded;
   const widths = options?.riverWidths ?? 0;
+  const course = terrain === "river" ? options?.riverCourse : undefined;
   const shape =
+    (course ? 4096 : 0) * 512 +
     widths * 512 +
     lakeEdges * 4 +
     modelVariant +
@@ -1521,6 +1591,7 @@ export function getTerrainModel(
     impounded,
     0,
     widths,
+    course,
   ));
 }
 

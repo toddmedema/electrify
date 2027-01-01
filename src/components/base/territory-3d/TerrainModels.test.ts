@@ -1537,3 +1537,43 @@ it("matches a thin tributary at bends, junctions and dams without shrinking the 
     }
   }
 });
+
+it("keeps both passes of a winding river separate, with full coverage of the dry banks", () => {
+  for (let edge = 0; edge < 6; edge++) {
+    for (const delta of [2, 3]) {
+      const bends = [edge, (edge + delta) % 6];
+      const ports = bends.flatMap((e) => [e, (e + 1) % 6]);
+      const model = getTerrainModel("river", {
+        ports,
+        riverCourse: bends,
+        riverWidths: 1 << (2 * edge),
+      });
+      const water = waterTriangles(model);
+      const dry = triangles(model.parts[0].mesh).filter((face) =>
+        face.every((p) => p[1] === 0),
+      );
+      expect(
+        [...dry, ...water].reduce((n, face) => n + projectedArea(face), 0),
+      ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+      // Flood from one mouth through shared mesh vertices.
+      const connected = new Set(edgeWater(model, edge).map((p) => p.join(",")));
+      let size;
+      do {
+        size = connected.size;
+        for (const face of water)
+          if (face.some((p) => connected.has(p.join(","))))
+            for (const p of face) connected.add(p.join(","));
+      } while (size !== connected.size);
+      for (const [i, port] of ports.entries()) {
+        const points = edgeWater(model, port);
+        expect(points).toHaveLength(2);
+        expect(points.every((p) => connected.has(p.join(",")))).toBe(i < 2);
+        const [a, b] = points;
+        expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeCloseTo(
+          port === edge ? 0.07 : 0.29,
+          5,
+        );
+      }
+    }
+  }
+});

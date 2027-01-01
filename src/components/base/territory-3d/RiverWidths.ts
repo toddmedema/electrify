@@ -4,15 +4,45 @@ import { HEX_NEIGHBORS } from "../../../helpers/HexNeighbors";
 import type { HexCoordinate } from "../../../data/RegionalGeography";
 import { GROUND_HEX_CORNERS } from "./Projection";
 
-export type RiverSurvey = ReadonlyMap<string, Uint8Array>;
+type Traversals = Record<string, number[]>;
+export interface RiverSurvey {
+  buckets: ReadonlyMap<string, Uint8Array>;
+  courses: ReadonlyMap<string, Traversals>;
+}
 
 // Byte ranges reference the original buffer. Decode only degree squares
 // crossed by a rendered port, including the two sides of the antimeridian.
 export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
   const view = new DataView(buffer);
+  const courses = new Map<string, Traversals>();
   const buckets = new Map<string, Uint8Array>();
   for (let offset = 0; offset < view.byteLength;) {
-    const key = view.getInt16(offset, true) + "," + view.getInt8(offset + 2);
+    const longitude = view.getInt16(offset, true);
+    if (longitude === -181) {
+      // Catalog projection center in microdegrees, then q, r and the
+      // ordered survey's face pairs for each candidate tile.
+      const center =
+        view.getInt32(offset + 2, true) + "," + view.getInt32(offset + 6, true);
+      const paths: Traversals = {};
+      const count = view.getUint16(offset + 10, true);
+      offset += 12;
+      for (let i = 0; i < count; i++) {
+        const id = view.getInt8(offset++) + "," + view.getInt8(offset++);
+        const n = view.getUint8(offset++);
+        const pairs = [];
+        for (let j = 0; j < n; j++) {
+          const pair = view.getUint8(offset++);
+          const rest = pair & (pair - 1);
+          if (pair > 63 || !rest || rest & (rest - 1))
+            throw new Error("Invalid river crossing");
+          pairs.push(pair);
+        }
+        paths[id] = pairs;
+      }
+      courses.set(center, paths);
+      continue;
+    }
+    const key = longitude + "," + view.getInt8(offset + 2);
     const size = view.getUint16(offset + 3, true);
     offset += 5;
     const data = new Uint8Array(buffer, offset, size);
@@ -24,7 +54,8 @@ export function readRiverSurvey(buffer: ArrayBuffer): RiverSurvey {
     buckets.set(key, data);
     offset += size;
   }
-  return buckets;
+  if (!buckets.size) throw new Error("Empty river survey");
+  return { buckets, courses };
 }
 
 // Project the actual face onto the source layer. Nearby parallel channels
@@ -55,7 +86,7 @@ export function riverClass(
       y <= Math.floor(Math.max(a.lat, b.lat));
       y++
     ) {
-      const data = survey.get(wrapLongitude(x) + "," + y);
+      const data = survey.buckets.get(wrapLongitude(x) + "," + y);
       if (!data) continue;
       for (let i = 0; i < data.length;) {
         const tag = data[i++],
@@ -154,6 +185,172 @@ export function portWidths(
   return widths;
 }
 
-export function riverChannels<T extends WaterTile>(tiles:readonly T[], survey?:RiverSurvey, projection?:RegionalProjection){
- return new Map(tiles.map(t=>[key(t),{...t,bends:undefined as number[]|undefined}]))
+export type RiverChannel = WaterTile & { siteKind?: string; bends?: number[] };
+
+const neighbor = (
+  channels: Map<string, RiverChannel>,
+  t: WaterTile,
+  e: number,
+) => {
+  const [dq, dr] = HEX_NEIGHBORS[e];
+  return channels.get(t.q + dq + "," + (t.r + dr));
+};
+const editable = (
+  t?: RiverChannel,
+): t is RiverChannel & { waterMask: number } =>
+  t?.terrain === "river" && !!t.waterMask && t.siteKind !== "hydro";
+
+// The survey can visit a tile twice. Treat two disjoint adjacent pairs
+// as separate bends, never as a four-way junction.
+function separate(mask: number, pairs: number[]) {
+  if (
+    pairs.length !== 2 ||
+    (pairs[0] | pairs[1]) !== mask ||
+    pairs[0] & pairs[1]
+  )
+    return;
+  const bends = HEX_NEIGHBORS.flatMap((_, e) =>
+    pairs.includes((1 << e) | (1 << ((e + 1) % 6))) ? [e] : [],
+  );
+  return bends.length === 2 ? bends : undefined;
+}
+
+// Three neighboring river cells can outline a tiny triangle rather than
+// one winding channel. Keep the route through all three. Prefer removing
+// a shortcut between two junctions. Never move a dam mouth.
+function simplifyLoops(
+  channels: Map<string, RiverChannel>,
+  paths: Traversals,
+  extra: Map<string, number>,
+) {
+  const branching = (mask: number) => {
+    const rest = mask & (mask - 1);
+    return !!(rest & (rest - 1));
+  };
+  for (const [id, cell] of channels) {
+    if (cell.terrain !== "river" || !cell.waterMask) continue;
+    // Only the westernmost cell visits a triangle, in either orientation.
+    for (const e of [0, 1]) {
+      const a = channels.get(id)!;
+      if ((a.waterMask! & (3 << e)) !== 3 << e) continue;
+      const b = neighbor(channels, a, e),
+        c = neighbor(channels, a, e + 1);
+      if (
+        b?.terrain !== "river" ||
+        c?.terrain !== "river" ||
+        (a.bends && !a.bends.includes(e)) ||
+        (b.bends && !b.bends.includes(e + 2)) ||
+        (c.bends && !c.bends.includes(e + 4)) ||
+        !(b.waterMask! & (1 << (e + 2)))
+      )
+        continue;
+      const sides: [RiverChannel, RiverChannel, number][] = [
+        [a, b, e],
+        [b, c, e + 2],
+        [a, c, e + 1],
+      ];
+      const allowed = sides.filter(
+        ([x, y]) => editable(x) && editable(y) && !x.bends && !y.bends,
+      );
+      if (!allowed.length) continue;
+      // Avoid new dead ends. Use survey evidence to break remaining ties.
+      // For equal branching discard an added link before an original one.
+      const score = ([x, y, i]: (typeof sides)[number]) => {
+        const supported = (t: RiverChannel, e: number) =>
+          paths[key(t)]?.some((pair) => pair & (1 << e));
+        return [
+          Number(branching(x.waterMask!)) + Number(branching(y.waterMask!)),
+          -Number(!!supported(x, i)) - Number(!!supported(y, (i + 3) % 6)),
+          Number(!!((extra.get(key(x)) ?? 0) & (1 << i))),
+        ];
+      };
+      const [x, y, edge] = allowed.sort((u, v) => {
+        const a = score(u),
+          b = score(v);
+        return b[0] - a[0] || b[2] - a[2] || b[1] - a[1];
+      })[0];
+      const close = (t: RiverChannel, i: number) =>
+        channels.set(key(t), { ...t, waterMask: t.waterMask! & ~(1 << i) });
+      close(x, edge);
+      close(y, (edge + 3) % 6);
+    }
+  }
+}
+
+/** Use surveyed courses only on the grid they were traced against.
+ * Never change the physical board, dam sites or saved drainage. */
+export function riverChannels(
+  tiles: readonly RiverChannel[],
+  survey?: RiverSurvey,
+  projection?: RegionalProjection,
+) {
+  const channels = new Map<string, RiverChannel>();
+  // Neighboring loops can share an edge. Give both seats and every
+  // camera a stable order, independent of which tiles were visible first.
+  for (const t of tiles
+    .filter((t) => t.waterMask !== undefined)
+    .sort((a, b) => a.q - b.q || a.r - b.r))
+    channels.set(key(t), t);
+  if (!projection) return channels;
+  const center = projection.coordinates({ q: 0, r: 0 });
+  const paths: Traversals =
+    projection.tileKm === 10
+      ? (survey?.courses.get(
+          Math.round(center.lat * 1e6) + "," + Math.round(center.long * 1e6),
+        ) ?? {})
+      : {};
+
+  const extra = new Map<string, number>();
+  const add = (t: RiverChannel, bit: number) =>
+    extra.set(key(t), (extra.get(key(t)) ?? 0) | bit);
+  for (const t of channels.values()) {
+    if (!editable(t) || t.waterMask & (t.waterMask - 1)) continue;
+    for (const pair of paths[key(t)] ?? []) {
+      if (!(pair & t.waterMask)) continue;
+      const bit = pair ^ t.waterMask,
+        e = Math.log2(bit);
+      const other = neighbor(channels, t, e);
+      if (!editable(other)) continue;
+      add(t, bit);
+      add(other, 1 << ((e + 3) % 6));
+    }
+  }
+  // Evaluate both ends against the simultaneous proposals. A path
+  // continuing solely into absent faces belongs to a different reach.
+  for (const [id, bits] of extra) {
+    const t = channels.get(id)!;
+    const mask = t.waterMask! | bits;
+    for (const e of HEX_NEIGHBORS.keys()) {
+      if (!(bits & (1 << e))) continue;
+      const through = paths[key(t)]?.filter((pair) => pair & (1 << e));
+      if (through?.length && !through.some((pair) => (mask & pair) === pair)) {
+        const other = neighbor(channels, t, e)!;
+        extra.set(id, extra.get(id)! & ~(1 << e));
+        extra.set(key(other), extra.get(key(other))! & ~(1 << ((e + 3) % 6)));
+      }
+    }
+  }
+  for (const [id, t] of channels) {
+    if (!editable(t)) continue;
+    const mask = t.waterMask | (extra.get(id) ?? 0);
+    const bends = separate(mask, paths[id] ?? []);
+    if (bends || mask !== t.waterMask)
+      channels.set(id, { ...t, waterMask: mask, bends });
+  }
+  simplifyLoops(channels, paths, extra);
+  return channels;
+}
+
+export function regionalCourse(
+  channel: RiverChannel,
+  ports: readonly number[],
+) {
+  if (channel.terrain !== "river") return;
+  if (ports.length === 1) return "source" as const;
+  if (ports.length === 4) return channel.bends;
+  if (ports.length === 2) {
+    const corner = ports.find((e) => ports.includes((e + 1) % 6));
+    if (corner !== undefined) return [corner];
+  }
+  return;
 }

@@ -12,7 +12,13 @@ import { getSimLocation } from "../../../testing/SimData";
 import { createGame } from "../../../testing/Simulator";
 import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { HEX_NEIGHBORS, waterPorts } from "../../../helpers/HexNeighbors";
-import { riverChannels, portWidths, readRiverSurvey, riverClass } from "./RiverWidths";
+import {
+  regionalCourse,
+  riverChannels,
+  portWidths,
+  readRiverSurvey,
+  riverClass,
+} from "./RiverWidths";
 import { portHalfWidth } from "./WaterSurface";
 import { getTerrainModel } from "./TerrainModels";
 
@@ -34,7 +40,7 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
   const rows = new Map(
     Array.from(
       record.matchAll(
-        /^\|\s*(\w+)\s*\|\s*(\d+)\s*\|\s*([\d/]+)\s*\|\s*([\d/]+)\s*\|/gm,
+        /^\|\s*(\w+)\s*\|\s*(\d+)\s*\|\s*([\d/]+)\s*\|\s*([\d/]+)\s*\|\s*([\d/]+)\s*\|\s*([\d/]+)\s*\|/gm,
       ),
       (m) => [m[1], m.slice(2)],
     ),
@@ -57,9 +63,18 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
       waterMask: geo.waterMaskAt!(c),
     }));
     const profiles = [opening, expanded].map((board) => {
-      const tiles = new Map(
-        board.map((tile) => [tile.q + "," + tile.r, tile] as const),
-      );
+      const tiles = riverChannels(board, survey, projection);
+      const courses = [0, 0, 0, 0, 0];
+      for (const t of board) {
+        const rendered = tiles.get(t.q + "," + t.r);
+        if (!rendered || t.terrain !== "river") continue;
+        const changed = (t.waterMask ?? 0) ^ (rendered.waterMask ?? 0);
+        if (changed && "siteKind" in t && t.siteKind === "hydro")
+          throw new Error(id + " rerouted a hydro site");
+        for (let e = 0; e < 3; e++)
+          if (changed & (1 << e))
+            courses[rendered.waterMask! & (1 << e) ? 0 : 1]++;
+      }
       const terrain = new Map(
         board.map(({ q, r, terrain }) => [q + "," + r, terrain] as const),
       );
@@ -69,12 +84,45 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
         const { q, r } = tile;
         const ports = waterPorts(tile, terrain);
         const widths = portWidths(tile, ports, tiles, survey, projection);
-        getTerrainModel("river", { ports, riverWidths: widths });
+        const riverCourse = regionalCourse(tile, ports);
+        if (riverCourse === "source") courses[3]++;
+        else if (riverCourse) courses[riverCourse.length === 2 ? 2 : 4]++;
+        getTerrainModel("river", { ports, riverWidths: widths, riverCourse });
+        // A triangle has one western vertex and two neighbors to its east.
+        for (const edge of [0, 1]) {
+          if (
+            (tile.bends && !tile.bends.includes(edge)) ||
+            !ports.includes(edge) ||
+            !ports.includes(edge + 1)
+          )
+            continue;
+          const next = (e: number) =>
+            tiles.get(
+              q + HEX_NEIGHBORS[e][0] + "," + (r + HEX_NEIGHBORS[e][1]),
+            );
+          const a = next(edge),
+            b = next(edge + 1);
+          if (
+            a?.terrain === "river" &&
+            b?.terrain === "river" &&
+            (!a.bends || a.bends.includes(edge + 2)) &&
+            (!b.bends || b.bends.includes(edge + 4)) &&
+            a.waterMask! & (1 << (edge + 2)) &&
+            [tile, a, b].filter((t) => t.siteKind === "hydro" || t.bends)
+              .length < 2
+          )
+            throw new Error(id + " triangular shortcut at " + q + "," + r);
+        }
         for (const edge of ports) {
           const [dq, dr] = HEX_NEIGHBORS[edge];
           const other = tiles.get(q + dq + "," + (r + dr));
-          if (!other || (edge >= 3 && other.terrain === "river")) continue;
+          if (!other) continue;
           const reverse = (edge + 3) % 6;
+          if (other.terrain === "river") {
+            if (!(other.waterMask! & (1 << reverse)))
+              throw new Error(id + " severed river at " + q + "," + r);
+            if (edge >= 3) continue;
+          }
           const opposite = portWidths(
             other,
             [reverse],
@@ -89,9 +137,21 @@ it("matches the audited catalog and renders reciprocal crossings through ring 18
           counts[other.terrain === "lake" ? 4 : (widths >> (edge * 2)) & 3]++;
         }
       }
-      return [counts[1], counts[2], counts[3], counts[0], counts[4]].join("/");
+      return [
+        [counts[1], counts[2], counts[3], counts[0], counts[4]].join("/"),
+        courses.join("/"),
+      ];
     });
-    expect({ id, profiles: [String(opening.length), ...profiles] }).toEqual({
+    expect({
+      id,
+      profiles: [
+        String(opening.length),
+        profiles[0][0],
+        profiles[1][0],
+        profiles[0][1],
+        profiles[1][1],
+      ],
+    }).toEqual({
       id,
       profiles: rows.get(id),
     });
@@ -117,6 +177,16 @@ it.each([
     ).toEqual(size);
   },
 );
+it("rejects empty surveys and malformed course data", () => {
+  expect(() => readRiverSurvey(new ArrayBuffer(0))).toThrow();
+  const bytes = fs.readFileSync(path.join(__dirname, "RiverWidths.bin"));
+  const broken = Uint8Array.from(bytes);
+  broken[broken.length - 1] = 63;
+  expect(() => readRiverSurvey(broken.buffer)).toThrow(
+    "Invalid river crossing",
+  );
+});
+
 it("rejects an incomplete survey path", () => {
   expect(() =>
     readRiverSurvey(new Uint8Array([0, 0, 0, 1, 0, 8]).buffer),
@@ -167,15 +237,56 @@ it("keeps a lake join and a charted sea passage open beside a thin stream", () =
 
 it("keeps Pittsburgh's three rivers continuous with separate channels where a bend revisits a tile", () => {
   const geo = geography("PIT");
-  const tiles = regionalHexes(8).map(c => ({...c,terrain:geo.terrainAt(c),waterMask:geo.waterMaskAt!(c)}));
+  const tiles = regionalHexes(8).map((c) => ({
+    ...c,
+    terrain: geo.terrainAt(c),
+    waterMask: geo.waterMaskAt!(c),
+  }));
   const channels = riverChannels(tiles, survey, regionalProjection(geo.center));
-  const at = (q:number,r:number) => channels.get(q+","+r);
-  expect(at(-3,-2)?.waterMask).toBe(33);
-  expect(at(-2,-3)?.waterMask).toBe(10);
-  expect(at(0,0)?.waterMask).toBe(37);
-  expect(at(1,-1)?.waterMask).toBe(12);
-  expect(at(2,-1)?.waterMask).toBe(9);
-  expect(at(1,0)?.bends).toEqual([2,5]);
-  expect(at(0,1)?.bends).toEqual([1,5]);
-  expect(at(-1,4)?.waterMask).toBe(5);
+  const at = (q: number, r: number) => channels.get(q + "," + r);
+  expect(at(-3, -2)?.waterMask).toBe(33);
+  expect(at(-2, -3)?.waterMask).toBe(10);
+  expect(at(0, 0)?.waterMask).toBe(37);
+  expect(at(1, -1)?.waterMask).toBe(12);
+  expect(at(2, -1)?.waterMask).toBe(9);
+  expect(at(1, 0)?.bends).toEqual([2, 5]);
+  expect(at(0, 1)?.bends).toEqual([1, 5]);
+  expect(at(-1, 4)?.waterMask).toBe(5);
+  expect(at(5, -3)?.waterMask).toBe(56);
+  expect(at(5, -2)?.waterMask).toBe(24);
+  expect(at(5, -1)?.waterMask).toBe(20);
+  expect(geo.waterMaskAt!({ q: -3, r: -2 })).toBe(32);
+});
+
+it.each([
+  ["London", 3, 1, 33],
+  ["London", 4, 0, 10],
+  ["Lhasa", -5, 4, 17],
+  ["Chittagong", 5, -2, 15],
+] as const)("shows the surveyed course in %s at %i,%i", (id, q, r, mask) => {
+  const geo = geography(id);
+  const tiles = regionalHexes(8).map((c) => ({
+    ...c,
+    terrain: geo.terrainAt(c),
+    waterMask: geo.waterMaskAt!(c),
+  }));
+  expect(
+    riverChannels(tiles, survey, regionalProjection(geo.center)).get(
+      q + "," + r,
+    )?.waterMask,
+  ).toBe(mask);
+});
+
+it("draws the same channels regardless of board enumeration order", () => {
+  const geo = geography("Barcelona");
+  const projection = regionalProjection(geo.center);
+  const board = regionalHexes(18).map((c) => ({
+    ...c,
+    terrain: geo.terrainAt(c),
+    waterMask: geo.waterMaskAt!(c),
+  }));
+  const forward = riverChannels(board, survey, projection);
+  const reversed = riverChannels([...board].reverse(), survey, projection);
+  for (const [id, tile] of forward)
+    expect(reversed.get(id)?.waterMask).toEqual(tile.waterMask);
 });

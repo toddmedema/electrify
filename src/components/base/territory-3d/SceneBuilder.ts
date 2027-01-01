@@ -33,7 +33,13 @@ import {
 import { MeshBuilder } from "./MeshBuilder";
 import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
 import { PALETTE, rgb } from "./Palette";
-import { portWidths, type RiverSurvey } from "./RiverWidths";
+import {
+  portWidths,
+  regionalCourse,
+  riverChannels,
+  type RiverChannel,
+  type RiverSurvey,
+} from "./RiverWidths";
 import type { RegionalProjection } from "../../../data/RegionalProjection";
 import { coastEdges, groundCornerFog, oceanShoreMask } from "./Shoreline";
 import { coastStyle, getCoastModel, scorchedCoast } from "./CoastModels";
@@ -308,7 +314,7 @@ export class SceneBuilder {
     stepsToOutlet: new Map(),
     upstreamWater: new Map(),
   };
-  private waterways = new Map<string, TerritoryTileDefinition>();
+  private waterways = new Map<string, RiverChannel>();
   private projection?: RegionalProjection;
   private survey?: RiverSurvey;
   private downstream?: readonly [number, number];
@@ -345,11 +351,7 @@ export class SceneBuilder {
       this.terrainAt = new Map(
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
       );
-      this.waterways = new Map(
-        allTiles
-          .filter((tile) => tile.waterMask !== undefined)
-          .map((tile) => [tile.q + "," + tile.r, tile]),
-      );
+      this.waterways = riverChannels(allTiles, survey, projection);
       this.landmarks = mapLandmarks(allTiles, this.factories.sites);
       this.passages = new Set(
         allTiles.filter(bankedSea).map(({ q, r }) => `${q},${r}`),
@@ -551,28 +553,47 @@ export class SceneBuilder {
         const lakeEdges = tile.terrain === "lake" ? neighborEdges("lake") : 0;
         const narrowLakeEdges = lakeEdges & (tile.narrowWaterMask ?? 0);
         const wideLakeEdges = lakeEdges & ~narrowLakeEdges;
+        const riverKey = `${tile.q},${tile.r}`;
+        const channel = this.waterways.get(riverKey);
         const ports =
           surface === "river" || surface === "lake"
             ? [
-                ...waterPorts(tile, this.terrainAt, view.offMapRiverEdge),
+                ...waterPorts(
+                  channel ?? tile,
+                  this.terrainAt,
+                  view.offMapRiverEdge,
+                ),
                 ...HEX_NEIGHBORS.flatMap((_, edge) =>
                   narrowLakeEdges & (1 << edge) ? [edge] : [],
                 ),
               ]
             : undefined;
+        const riverCourse =
+          channel && ports && damAngle === undefined
+            ? regionalCourse(channel, ports)
+            : undefined;
         const riverWidths =
           ports && tile.waterMask !== undefined
-            ? portWidths(tile, ports, this.waterways, survey, projection)
+            ? portWidths(
+                channel ?? tile,
+                ports,
+                this.waterways,
+                survey,
+                projection,
+              )
             : 0;
         const artHash = terrainArtHash(tile.q, tile.r);
         const terrainVariant = artHash >>> 30;
-        const riverKey = `${tile.q},${tile.r}`;
         const outlet =
           tile.terrain === "river"
             ? this.waterFlow.direction.get(riverKey)
             : undefined;
         let riverCurrent = 0;
-        if (outlet !== undefined && ports) {
+        if (
+          outlet !== undefined &&
+          ports?.includes(outlet) &&
+          !channel?.bends
+        ) {
           const [dq, dr] = HEX_NEIGHBORS[outlet];
           const receiver = this.terrainAt.get(`${tile.q + dq},${tile.r + dr}`);
           riverCurrent = packRiverCurrent(
@@ -604,6 +625,7 @@ export class SceneBuilder {
                   : undefined,
           ports,
           ...(riverWidths && { riverWidths }),
+          ...(riverCourse && { riverCourse }),
           ...(sharedReservoir &&
             damAngle === undefined &&
             tile.terrain === "river" && { impounded: true }),
