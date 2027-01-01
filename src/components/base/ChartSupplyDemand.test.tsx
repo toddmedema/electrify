@@ -430,7 +430,9 @@ it("names Trade in the legend, chart summary and tooltip", () => {
   );
   expect(screen.getByText("Trade")).toBeVisible();
   expect(screen.queryByText("Interties")).not.toBeInTheDocument();
-  expect(screen.getByRole("img")).toHaveAccessibleName(/Agreement imports/);
+  const chart = screen.getByRole("img");
+  expect(chart).toHaveAccessibleName(/Trade imports/);
+  expect(chart).toHaveAccessibleName(/Trade exports/);
   const stack = supplyDemandStack(timeline, []);
   expect(
     formatProductionTooltip(0, {
