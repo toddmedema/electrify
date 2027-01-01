@@ -324,6 +324,20 @@ it("draws the same channels regardless of board enumeration order", () => {
 
 it.each([
   [
+    "Portland",
+    [
+      [1, -3, 40],
+      [0, -2, 7],
+    ],
+  ],
+  [
+    "Zurich",
+    [
+      [-1, -2, 12],
+      [-1, -1, 36],
+    ],
+  ],
+  [
     "Madrid",
     [
       [0, 1, 36],
