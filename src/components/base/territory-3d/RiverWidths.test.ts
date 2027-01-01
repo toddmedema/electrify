@@ -567,3 +567,48 @@ it.each([
     );
   },
 );
+
+it.each([
+  ["Ahmedabad", -3, 4, 1],
+  ["Geneva", -1, -4, 4],
+  ["Hyderabad", -2, -3, 5],
+] as const)(
+  "keeps a short surveyed return close to its bank in %s",
+  (id, q, r, e) => {
+    const geo = geography(id),
+      projection = regionalProjection(geo.center);
+    const tiles = riverChannels(
+      regionalHexes(18).map((c) => ({
+        ...c,
+        terrain: geo.terrainAt(c),
+        waterMask: geo.waterMaskAt!(c),
+      })),
+      survey,
+      projection,
+    );
+    const t = tiles.get(q + "," + r)!;
+    expect(t.waterMask).toBe(1 << e);
+    const riverCourse = regionalCourse(t, [e]);
+    const options = {
+      ports: [e],
+      riverWidths: portWidths(t, [e], tiles, survey, projection),
+    };
+    const normal = getTerrainModel("river", {
+      ...options,
+      riverCourse: "source",
+    });
+    const model = getTerrainModel("river", { ...options, riverCourse });
+    const p = model.parts.find((p) => p.material === "river-water")!.mesh
+      .positions;
+    const [dq, dr] = HEX_NEIGHBORS[e];
+    let depth = 0;
+    for (let i = 0; i < p.length; i += 3)
+      depth = Math.max(
+        depth,
+        0.5 - (p[i] * (dq + dr / 2) + p[i + 2] * dr * Math.sqrt(0.75)),
+      );
+    expect(depth).toBeLessThan(0.2);
+    expect(depth).toBeGreaterThan(0.1);
+    expect(model.key).not.toEqual(normal.key);
+  },
+);

@@ -829,11 +829,20 @@ function curvedRiver(
         // the two radial axes, rounding the turn near the center.
         const axis = (edge: number) =>
           lerp(HEX[edge], HEX[(edge + 1) % 6], 0.5);
+        // Three adjacent mouths leave one long outside bank. Join its
+        // radial segments with a tangent-matched quadratic at the turn.
+        const u = 3 * t - 1;
         const center = opposite
           ? lerp(sample.rim, opposite[i].rim, 0.5)
-          : t < 0.5
-            ? scaled(axis(first), 1 - 2 * t)
-            : scaled(axis(last), 2 * t - 1);
+          : edges.length === 3 && (last + 6 - first) % 6 === 4 && u > 0 && u < 1
+            ? lerp(
+                scaled(axis(first), (1 - u) / 3),
+                scaled(axis(last), u / 3),
+                u,
+              )
+            : t < 0.5
+              ? scaled(axis(first), 1 - 2 * t)
+              : scaled(axis(last), 2 * t - 1);
         sample.rim = lerp(center, sample.rim, scale);
         sample.bed = lerp(center, sample.bed, scale);
         rises.set(sample.rim, streamRise(half));
