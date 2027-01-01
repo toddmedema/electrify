@@ -1502,6 +1502,26 @@ describe("unified connections", () => {
   });
 
   it.each([
+    [196e6, "Importing 196/200MW", "importing 196MW of 200MW"],
+    [200e6, "Importing 200/200MW", "importing 200MW of 200MW"],
+    [-146e6, "Exporting 146/150MW", "exporting 146MW of 150MW"],
+    [-150e6, "Exporting 150/150MW", "exporting 150MW of 150MW"],
+    [199.9e6, "Importing <100% of 200MW", "importing less than 100% of 200MW"],
+  ] as const)(
+    "distinguishes partial flow from the directional limit (%d W)",
+    (currentFlowW, visible, spoken) => {
+      const game = connectedGame();
+      const line = game.transmission!.lines[0];
+      Object.assign(line, { capacityW: 200e6, currentFlowW });
+      renderFacilities(game, null);
+      const button = screen.getByRole("button", {
+        name: `Inspect ${line.name}, ${spoken}`,
+      });
+      expect(button).toHaveTextContent(visible);
+    },
+  );
+
+  it.each([
     [42e6, "Importing", "42/210MW", "importing 42MW of 210MW"],
     [-42e6, "Exporting", "42/150MW", "exporting 42MW of 150MW"],
   ])(
