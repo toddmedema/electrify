@@ -440,7 +440,9 @@ describe("the fleet list", () => {
       });
       renderFacilities(state, null);
       expect(rows()[0]).toHaveTextContent(expected);
-      if (currentW < 200e6) expect(rows()[0]).not.toHaveTextContent(" · 100%");
+      expect(/·\s*100%/.test(rows()[0].textContent ?? "")).toBe(
+        currentW === 200e6,
+      );
     },
   );
 
