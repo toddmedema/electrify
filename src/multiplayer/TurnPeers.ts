@@ -240,13 +240,18 @@ export class TurnPeers {
       this.current() &&
       peer.leg.peer === peer &&
       now < peer.expiresAt &&
-      now < peer.confirmedUntil
+      // A queued packet can run before tick() refreshes an open relay.
+      // Only a mutually verified channel can outlive its signal confirmation.
+      (now < peer.confirmedUntil || this.verified(peer))
     );
   }
 
   private ready(peer: Peer): peer is Peer & { channel: RTCDataChannel } {
+    return this.usable(peer) && this.verified(peer);
+  }
+
+  private verified(peer: Peer): peer is Peer & { channel: RTCDataChannel } {
     return (
-      this.usable(peer) &&
       peer.localVerified &&
       peer.remoteVerified &&
       peer.proofMisses < 3 &&
