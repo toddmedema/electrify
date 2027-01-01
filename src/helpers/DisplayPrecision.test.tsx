@@ -118,7 +118,7 @@ it.each([
   [199.9e6, 200e6, "<100% of 200MW"],
   [200.1e6, 200e6, ">100% of 200MW"],
   [999e6, 1e9, "999MW/1GW"],
-  [1.23e9, 1.24e9, "<100% of 1.2GW"],
+  [1.23e9, 1.24e9, "1.23/1.24GW"],
   [0, 173e6, "0/170MW"],
 ] as const)(
   "distinguishes rounded power and energy comparisons (%s of %s)",
@@ -131,7 +131,12 @@ it.each([
 it.each([
   [999.9e6, 1e9, "<100% of 1GW", "less than 100% of 1GW"],
   [-999.9e3, 1e6, "<100% of 1MW", "less than 100% of 1MW"],
-  [1e9, 999.9e6, ">100% of 1GW", "more than 100% of 1GW"],
+  [1e9, 999.9e6, "Above capacity", "above capacity"],
+  [194.852e6, 194.862e6, "Below capacity", "below capacity"],
+  [194.872e6, 194.862e6, "Above capacity", "above capacity"],
+  [194.862e6, 194.862e6, "190/190MW", "190MW of 190MW"],
+  [1.23e9, 1.24e9, "1.23/1.24GW", "1.23GW of 1.24GW"],
+  [1.24001e9, 1.24002e9, "Below capacity", "below capacity"],
   [999.9e9, 1e12, "<100% of 1TW", "less than 100% of 1TW"],
   [999.9, 1000, "<100% of 1kW", "less than 100% of 1kW"],
   [999e6, 1e9, "999MW/1GW", "999MW of 1GW"],
@@ -139,7 +144,11 @@ it.each([
 ] as const)(
   "keeps displayed comparisons meaningful across unit boundaries (%s of %s)",
   (current, peak, reading, spoken) => {
-    expect(formatPeakReading(current, peak)).toMatchObject({ reading, spoken });
+    expect(formatPeakReading(current, peak)).toEqual({
+      reading,
+      spoken,
+      qualified: !reading.includes("/"),
+    });
     expect(formatWattHoursOfPeak(current, peak)).toBe(
       reading.replace(/W/g, "Wh"),
     );

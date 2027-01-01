@@ -149,6 +149,50 @@ describe("ChartForecastPowerExchange", () => {
     expect(text.split("\n")[0]).toMatch(/2020/);
   });
 
+  it.each([false, true])(
+    "compares both flows with the same capacity before and after now (monthly=%s)",
+    (monthly) => {
+      const step = monthly ? MINUTES_PER_MONTH : HOUR;
+      render(
+        <ChartForecastPowerExchange
+          {...common}
+          multiyear={monthly}
+          domain={{ x: [0, (monthly ? 14 : 6) * step] }}
+          currentMinute={2 * step}
+          timeline={[
+            tick(0, 173, 123, 52.7, 174),
+            tick(step, 123, 173, 52.7, 174),
+            tick(2 * step, 173, 174, 52.7, 174),
+            tick(3 * step, 174, 173, 52.7, 174),
+            tick(4 * step, 123, 123, 52.7, 123),
+            tick(5 * step, 1000, 999.8, 52.7, 999.9),
+            tick(6 * step, 0, 0),
+          ]}
+        />,
+      );
+      const { tooltip, state } = chartProps();
+      const rows = [
+        ["173MW", "123MW", "174MW"],
+        ["123MW", "173MW", "174MW"],
+        ["173MW", "174MW", "174MW"],
+        ["174MW", "173MW", "174MW"],
+        ["120MW", "120MW", "120MW"],
+        ["Above capacity", "Below capacity", "1000MW"],
+      ];
+      rows.forEach(([imports, exports, capacity], i) => {
+        const [header, ...lines] = tooltip(i, state).split("\n");
+        expect(header).toContain("2020");
+        expect(header.includes("forecast average")).toBe(monthly && i >= 2);
+        expect(lines).toEqual([
+          `Imports: ${imports}`,
+          `Exports: ${exports}`,
+          "Neighbor price: $53/MWh",
+          `Line capacity: ${capacity}`,
+        ]);
+      });
+    },
+  );
+
   it("marks where the forecast begins, but not on the chart's own edge", () => {
     const { rerender } = render(
       <ChartForecastPowerExchange
