@@ -74,11 +74,22 @@ function wattLabel(
 ) {
   const text = formatWattsInUnit(value, unit, decimals, digits);
   const number = text.slice(0, -unit.suffix.length - 1);
-  return { text, number, watts: Number(number) * unit.divisor, unit };
+  return powerLabel(number, unit);
 }
 
-// Fleet shares the rated unit after the struck nameplate. The exchange shows
-// three independent readings, each of which needs its own unit.
+function powerLabel(number: string, unit: ReturnType<typeof getWattUnit>) {
+  // Shift the decimal before parsing: 0.597 MW and 597 kW are the same label.
+  const exponent = String(unit.divisor).length - 1;
+  return {
+    text: number + unit.suffix + "W",
+    number,
+    watts: exponent ? Number(number + "e" + exponent) : Number(number),
+    unit,
+  };
+}
+
+// Fleet can share a unit after the struck rating. First choose independently
+// rounded readings, then share only if the displayed quantity is unchanged.
 function powerLimits(
   current: number,
   rated: number,
@@ -86,78 +97,89 @@ function powerLimits(
   shared: boolean,
 ) {
   const amount = Math.abs(current);
-  const labels = (digits: 2 | 3) => {
-    const unitFor = digits === 3 ? getWattUnit : getSummaryWattUnit;
-    const unit = unitFor(rated);
-    const available = wattLabel(
-      limit,
-      shared ? unit : unitFor(limit),
-      digits,
-      3,
-    );
-    return {
-      output: wattLabel(
-        amount,
-        shared && amount === 0 ? unit : unitFor(amount),
-        digits,
-        3,
-      ),
-      nameplate: wattLabel(rated, unit, digits, 3),
-      available,
+  const labels = (precision: 2 | 3 | "fractional") => {
+    const unitFor = precision === 2 ? getSummaryWattUnit : getWattUnit;
+    const label = (value: number, unit = unitFor(value)) => {
+      const result =
+        precision === "fractional"
+          ? powerLabel(
+              formatDecimalNumber(value / unit.divisor, {
+                digits: 3,
+                trim: true,
+                group: false,
+              }),
+              unit,
+            )
+          : wattLabel(value, unit, precision, 3);
+      // At the smallest unit there is no smaller suffix to fall back to.
+      return unit.divisor === 1 && value > 0 && result.watts === 0
+        ? powerLabel(String(value), unit)
+        : result;
     };
+    const output = label(amount);
+    const nameplate = label(rated);
+    const natural = label(limit);
+    const candidate = shared ? label(limit, nameplate.unit) : natural;
+    const canShare = shared && candidate.watts === natural.watts;
+    const available = canShare ? candidate : natural;
+    return { output, nameplate, available, canShare };
   };
-  let { output, nameplate, available } = labels(2);
-  const hitsLimit = () => amount !== limit && output.watts === available.watts;
-  const hitsRating = () =>
-    limit !== rated && available.watts === nameplate.watts;
-  if (hitsLimit() || hitsRating() || (limit > 0 && !available.watts)) {
-    ({ output, nameplate, available } = labels(3));
-  }
-  if (limit > 0 && !available.watts)
-    available = wattLabel(limit, getWattUnit(limit), 3, 3);
 
-  // A raw 196.7 exceeds a 196.588 limit, but neither is above 197.
-  // If the bound itself rounded, expose the fractional amounts first.
-  if (
-    (hitsLimit() && limit !== available.watts) ||
-    (hitsRating() && rated !== nameplate.watts)
-  ) {
-    const precise = (value: number, { unit }: ReturnType<typeof wattLabel>) => {
-      const number = formatDecimalNumber(value / unit.divisor, {
-        digits: 3,
-        trim: true,
-        group: false,
-      });
-      return {
-        number,
-        text: number + unit.suffix + "W",
-        unit,
-        watts: Number(number) * unit.divisor,
-      };
-    };
-    output = precise(amount, output);
-    nameplate = precise(rated, nameplate);
-    available = precise(limit, available);
+  // With a precise reference we can qualify a tie (195.9 becomes <196).
+  // A rounded reference such as 196.588 cannot justify calling 196.7 ">197".
+  const needsDetail = (
+    { output, available, nameplate }: ReturnType<typeof labels>,
+    allowQualifier: boolean,
+  ) => {
+    const changed = (a: number, b: number, shown: number, bound: number) =>
+      Math.sign(a - b) !== Math.sign(shown - bound) &&
+      !(allowQualifier && b === bound && shown === bound);
+    return (
+      changed(amount, limit, output.watts, available.watts) ||
+      changed(limit, rated, available.watts, nameplate.watts) ||
+      changed(amount, rated, output.watts, nameplate.watts)
+    );
+  };
+  let readings = labels(2);
+  if ((shared && !readings.canShare) || needsDetail(readings, false)) {
+    readings = labels(3);
+    if (needsDetail(readings, true)) readings = labels("fractional");
   }
-  const qualifier = (value: number, displayed: number) =>
-    value < displayed ? "<" : value > displayed ? ">" : "";
-  const cap =
-    hitsRating() || (limit > 0 && !available.watts)
-      ? qualifier(limit, available.watts)
-      : "";
-  const flow =
-    hitsLimit() || (cap && output.watts === nameplate.watts)
-      ? qualifier(amount, output.watts)
-      : "";
-  const sameUnit = available.unit.divisor === nameplate.unit.divisor;
+
+  const { output, available, nameplate, canShare } = readings;
+  const short = (label: typeof output) =>
+    canShare && (label.unit === nameplate.unit || label.watts === 0)
+      ? label.number
+      : label.text;
+  // Only qualify a number when the reference really is that number. When
+  // both limits round together, name the reference instead of saying <200 twice.
+  const relative = (
+    a: number,
+    b: number,
+    bound: typeof output,
+    text: string,
+    reference: string,
+  ) =>
+    b === bound.watts
+      ? (a < b ? "<" : ">") + text
+      : (a < b ? "Below " : "Above ") + reference;
+  const capped = limit !== rated && available.watts === nameplate.watts;
+  const capacity = capped
+    ? relative(limit, rated, nameplate, nameplate.text, "rated")
+    : available.text;
+  let reading = short(output);
+  if (amount === limit && capped) reading = capacity;
+  else if (amount !== limit && output.watts === available.watts)
+    reading = relative(amount, limit, available, short(available), "limit");
+  else if (amount !== rated && output.watts === nameplate.watts)
+    reading = relative(amount, rated, nameplate, short(nameplate), "rated");
   return {
-    output:
-      flow +
-      (shared && sameUnit && output.unit.divisor === nameplate.unit.divisor
-        ? output.number
-        : output.text),
-    nameplate: shared && sameUnit ? nameplate.number : nameplate.text,
-    available: cap + available.text,
+    output: reading,
+    nameplate:
+      canShare && (!capped || rated === nameplate.watts)
+        ? nameplate.number
+        : nameplate.text,
+    available: capacity,
   };
 }
 
