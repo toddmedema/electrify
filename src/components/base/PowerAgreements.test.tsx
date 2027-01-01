@@ -708,9 +708,7 @@ it("drops the Fleet agreements list once every regional agreement has ended", ()
     />
   );
   const { container, rerender } = render(view(game.date.minute));
-  expect(
-    screen.getByRole("region", { name: "Fleet agreements" }),
-  ).toBeVisible();
+  expect(screen.getByRole("region", { name: "Fleet trade" })).toBeVisible();
   rerender(view(quote.receipt.endMinute));
   expect(container).toBeEmptyDOMElement();
 });

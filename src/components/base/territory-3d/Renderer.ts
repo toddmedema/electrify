@@ -283,7 +283,12 @@ ${high ? "  if (aColor.a > 1.0) vMaterial.z = aColor.a;\n" : ""}  if (reservoir)
   }
   // After unpacking water bearings, y is the brightness multiplier.
   // Recover more of plant and landmark silhouettes under moonlight.
-  if (vMaterial.y > 1.0) vMaterial.y = mix(vMaterial.y, 1.5, uNight);
+  if (vMaterial.y > 1.0) {
+    vMaterial.y = mix(vMaterial.y, 1.5, uNight);
+    // Urban landmarks have no avenue lighting. Fill their shaded faces
+    // against the dark city blocks, leaving daylight and bridge lamps alone.
+    if (aMaterial.z == 0.0) vStyle.z += 0.16 * uNight;
+  }
   if (aMaterial.z == ${SPILLWAY_WATER_MATERIAL}.0) vMaterial.x = 0.0;
   if (aMaterial.z == ${CITY_WINDOW_MATERIAL}.0) {
     float service = mix(1.0, uCityService, aMaterial.x);

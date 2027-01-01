@@ -51,7 +51,7 @@ export default function FleetAgreements({
   const wattsPerMWh = totalMWh > 0 ? contractedW / totalMWh : 0;
   const awaitingReading = !meteredW && !totalMWh && contractedW > 0;
   return (
-    <section className="fleetAgreements" aria-label="Fleet agreements">
+    <section className="fleetAgreements" aria-label="Fleet trade">
       <div className="facilitySectionLabel fleetAgreementsHeading">
         <span className="facilitySectionTitle">Trade</span>
         <span className="facilitySectionFlow">

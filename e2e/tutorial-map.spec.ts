@@ -1058,9 +1058,9 @@ test("selecting Fleet explains Trade, then focuses the import clock", async ({
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
   await expect(fleet.locator("#chartSupplyDemand")).toBeVisible();
   await goal(page, "Read Trade in Fleet");
-  await expect(
-    fleet.getByRole("region", { name: "Fleet agreements" }),
-  ).toHaveClass(/tutorialTarget/);
+  await expect(fleet.getByRole("region", { name: "Fleet trade" })).toHaveClass(
+    /tutorialTarget/,
+  );
   await expect(page.locator("#speedChangeButtons")).not.toHaveClass(
     /tutorialTarget/,
   );
@@ -1301,7 +1301,7 @@ test("Mission 7 · sign a trade and find live imports in Fleet", async ({
   await expect(fleet).toHaveAttribute("data-map-window-front", "true");
   await goal(page, "Read Trade in Fleet");
   const agreements = fleet.getByRole("region", {
-    name: "Fleet agreements",
+    name: "Fleet trade",
   });
   const agreementHeading = agreements.locator(".fleetAgreementsHeading");
   const dispatchOrder = agreements.getByRole("list", {
