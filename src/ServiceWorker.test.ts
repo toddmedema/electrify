@@ -667,12 +667,14 @@ describe("cacheBuild", () => {
       const repair = async () => {
         try {
           await started;
+          const bodies = [];
           if (original) {
-            expect(await (await original.result).text()).toBe("");
+            bodies.push(await (await original.result).text());
             const overlap = read();
             work.push(...overlap.work);
-            expect(await (await overlap.result).text()).toBe("");
+            bodies.push(await (await overlap.result).text());
           }
+          expect(bodies).toEqual(prewarm ? [] : ["", ""]);
           const retry = read(repairHeaders);
           work.push(...retry.work);
           let delivered = false;
