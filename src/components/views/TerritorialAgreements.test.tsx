@@ -56,7 +56,7 @@ it("shows trade rules only once both tiles are connected", () => {
   expect(screen.getByLabelText("Selling")).toBeVisible();
 });
 
-it("reviews the same winter offer from each side and only bills delivered power", () => {
+it("reviews the same winter offer from each side and only bills delivered power", async () => {
   const world = createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch");
   let seat = "0";
   const show = () => view(roomView(world, seat).game!);
@@ -95,7 +95,14 @@ it("reviews the same winter offer from each side and only bills delivered power"
       screen.getByText("Earn up to $290k/mo at full delivery"),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Buy" }));
-    fireEvent.click(screen.getByRole("button", { name: "Send offer" }));
+    const send = screen.getByRole("button", { name: "Send offer" });
+    fireEvent.submit(
+      screen.getByRole("spinbutton", { name: /Power/ }).closest("form")!,
+    );
+    expect(world.edges[0].season).toBeUndefined();
+    expect(send).toBeDisabled();
+    expect(await screen.findByText(/Lowest line capacity/)).toBeVisible();
+    fireEvent.click(send);
     rerender(show());
     expect(screen.getByText(/You buy up to 5 MW/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
@@ -108,7 +115,11 @@ it("reviews the same winter offer from each side and only bills delivered power"
     expect(screen.getByText(/You pay/)).toHaveTextContent(
       "You pay $160 per missing MWh (2×)",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    const accept = screen.getByRole("button", { name: "Accept" });
+    expect(accept).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Decline" })).toBeEnabled();
+    expect(await screen.findByText(/Lowest line capacity/)).toBeVisible();
+    fireEvent.click(accept);
     rerender(show());
     expect(world.edges[0].season).toMatchObject({
       accepted: true,
@@ -211,6 +222,7 @@ it("warns only above the seasonal forecast and still allows the full rated line"
     screen.getByRole("button", { name: "Propose seasonal trade" }),
   );
   const input = screen.getByRole("spinbutton", { name: /Power/ });
+  expect(screen.getByRole("button", { name: "Send offer" })).toBeDisabled();
   const low = await screen.findByText(/Lowest line capacity/);
   const limit = () => Number(low.textContent!.match(/[\d.]+/)![0]);
   expect(limit()).toBeLessThan(100);
@@ -265,4 +277,30 @@ it("uses the hotter remote endpoint and allows an offer exactly at the low", asy
   expect(screen.getByRole("alert")).toHaveTextContent(
     /^Lowest line capacity · 90 MW$/,
   );
+});
+
+it("acceptance waits for the outlook but remains possible without a remote line forecast", async () => {
+  const game = roomView(
+    createWorld(COOP_TEST_SPEC, coopSeats(2), "match", "epoch"),
+    "0",
+  ).game!;
+  const peer = game.multiplayer!.peers![0];
+  peer.locationId = "unknown";
+  peer.trading!.season = {
+    id: 1,
+    proposer: "b",
+    seller: "a",
+    mw: 1,
+    usd: 80,
+    start: 0,
+    end: 1,
+    accepted: false,
+    promisedMWh: 0,
+    deliveredMWh: 0,
+  };
+  render(view(game));
+  const accept = screen.getByRole("button", { name: "Accept" });
+  expect(accept).toBeDisabled();
+  expect(await screen.findByText("Line forecast unavailable")).toBeVisible();
+  expect(accept).toBeEnabled();
 });
