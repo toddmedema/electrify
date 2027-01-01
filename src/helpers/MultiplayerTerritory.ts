@@ -166,6 +166,7 @@ function openingSite(facility: FacilityOperatingType): OpeningSite {
 }
 
 interface Board {
+  projection?: ReturnType<typeof regionalProjection>;
   byId: Map<FrontierTerritoryId, BoardTile>;
   homes: FrontierTerritoryId[];
   starts: FrontierTerritoryId[][];
@@ -901,6 +902,7 @@ function boardFor(
   }
   const board = {
     byId: finishedTiles,
+    projection,
     homes: homes.map(({ id }) => id),
     starts,
     radius: mapRadius,
@@ -1486,6 +1488,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
   )?.name;
   const groundClimate = regionalGroundClimate(game.location);
   const tiles = multiplayerTerritoryTiles(game);
+  const waterProjection = territories(game)?.projection;
   const routes = claimRoutes(game, tiles);
   const fade = territoryFade(tiles.filter(({ id }) => own.has(id)));
   return tiles.map((tile) => {
@@ -1500,6 +1503,7 @@ export function multiplayerTerritoryViews(game: GameType): TerritoryTileView[] {
         ? { ...tile, city: { ...tile.city, size: homeSize } }
         : tile,
       groundClimate: tile.groundClimate ?? groundClimate,
+      waterProjection,
       ownerKey: owned ? "you" : owner && `peer:${owner.seat}`,
       ownerName: owned
         ? (owner?.name ?? ownName ?? "")

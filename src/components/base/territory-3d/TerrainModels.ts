@@ -21,6 +21,7 @@ import type {
 } from "./Types";
 import {
   RIVER_PORT_HALF_WIDTH,
+  portHalfWidth,
   RESERVOIR_DAM_CUT,
   RESERVOIR_FULL_HEIGHT,
   waterEdgeBlend,
@@ -135,6 +136,7 @@ function substrate(
   ports: number,
   lakeEdges = 0,
   bottom = -DEPTH,
+  widths = 0,
 ) {
   const side = water ? PALETTE.oceanFloor : PALETTE.earthShade;
   for (let i = 0; i < 6; i++) {
@@ -142,7 +144,7 @@ function substrate(
       b = HEX[(i + 1) % 6];
     const edge: Vec3[] = [];
     if (ports & (1 << i)) {
-      const [left, right] = waterMouth(i, lakeEdges);
+      const [left, right] = waterMouth(i, lakeEdges, widths);
       const [bedLeft, bedRight] = riverBed(left, right);
       // The same shelf profile cuts the tile wall below the waterline.
       const [leftRim, leftShelf, leftBed] = riverShelfProfile(left, bedLeft);
@@ -315,9 +317,10 @@ function riverPort(
   a: GroundPoint,
   b: GroundPoint,
   sharedLake = false,
+  width = RIVER_PORT_HALF_WIDTH,
 ): [GroundPoint, GroundPoint] {
   // A shared basin has only a narrow shore at the corners of its join.
-  const half = sharedLake ? 0.425 : RIVER_PORT_HALF_WIDTH / GROUND_RADIUS;
+  const half = sharedLake ? 0.425 : width / GROUND_RADIUS;
   return [lerp(a, b, 0.5 - half), lerp(a, b, 0.5 + half)];
 }
 
@@ -326,11 +329,17 @@ function riverPort(
 function waterMouth(
   edge: number,
   lakeEdges: number,
+  widths = 0,
 ): [GroundPoint, GroundPoint] {
   const a = HEX[edge];
   const b = HEX[(edge + 1) % HEX.length];
   const sharedLake = !!(lakeEdges & (1 << edge));
-  const [left, right] = riverPort(a, b, sharedLake);
+  const [left, right] = riverPort(
+    a,
+    b,
+    sharedLake,
+    portHalfWidth(widths, edge),
+  );
   if (!sharedLake) return [left, right];
   return [
     lakeEdges & (1 << ((edge + HEX.length - 1) % HEX.length)) ? a : left,
@@ -428,6 +437,7 @@ function riverAlongAxis(
   along: ReturnType<typeof riverAxis>,
   profile: readonly ChannelProfile[],
   dryWaterRiseAt?: (x: number) => number,
+  scale = 1,
 ) {
   let previous: RiverSection | undefined;
   for (const [x, center, halfWidth] of profile) {
@@ -435,8 +445,8 @@ function riverAlongAxis(
     const section = channelSection(
       along,
       x,
-      center,
-      halfWidth,
+      center * scale,
+      halfWidth * scale,
       -land,
       land,
       dryWaterRiseAt?.(x),
@@ -463,6 +473,7 @@ function feederReach(
   along: ReturnType<typeof riverAxis>,
   profile: readonly FeederProfile[],
   joiningBank: number,
+  scale: number,
 ) {
   let previous: RiverSection[] = [];
   for (const [row, [x, ...branches]] of profile.entries()) {
@@ -473,10 +484,10 @@ function feederReach(
       return channelSection(
         along,
         x,
-        center,
-        width,
-        left ? (left[0] + left[1] + center - width) / 2 : -land,
-        right ? (right[0] - right[1] + center + width) / 2 : land,
+        center * scale,
+        width * scale,
+        left ? ((left[0] + left[1] + center - width) * scale) / 2 : -land,
+        right ? ((right[0] - right[1] + center + width) * scale) / 2 : land,
         headwaterRise(x),
       );
     });
@@ -499,6 +510,7 @@ function headwaters(
   water: MeshBuilder,
   axis: number,
   variant: number,
+  scale: number,
 ) {
   const rotate = riverAxis(axis);
   const along = (x: number, z: number) => rotate(x, variant ? -z : z);
@@ -525,6 +537,7 @@ function headwaters(
       [-0.07, [-0.12, 0.03], [-0.02, 0.07], [0.217, 0.025]],
     ],
     0,
+    scale,
   );
   feederReach(
     floor,
@@ -541,6 +554,7 @@ function headwaters(
       [0.16, [-0.025, 0.1], [0.11, 0.035]],
     ],
     0,
+    scale,
   );
   riverAlongAxis(
     floor,
@@ -555,6 +569,7 @@ function headwaters(
       [0.5, 0, RIVER_PORT_HALF_WIDTH],
     ],
     headwaterRise,
+    scale,
   );
 }
 
@@ -565,15 +580,19 @@ function throughRiver(
   water: MeshBuilder,
   axis: number,
   variant: number,
+  widths: number,
 ) {
   const [bend, skew, spread] = RIVER_BENDS[variant];
   const profile = Array.from({ length: 9 }, (_, step): ChannelProfile => {
     const x = step / 8 - 0.5;
     const envelope = (1 - 4 * x * x) * (1 - 4 * x * x);
+    const half =
+      portHalfWidth(widths, axis) * (0.5 + x) +
+      portHalfWidth(widths, axis + 3) * (0.5 - x);
     return [
       x,
       envelope * (bend + skew * 3 * x),
-      RIVER_PORT_HALF_WIDTH + envelope * spread,
+      half * (1 + (envelope * spread) / RIVER_PORT_HALF_WIDTH),
     ];
   });
   riverAlongAxis(floor, water, riverAxis(axis), profile);
@@ -587,19 +606,26 @@ function river(
   water: MeshBuilder,
   ports: number,
   variant: number,
+  widths: number,
 ) {
   const axis = OPPOSITE_RIVER_PORTS.indexOf(ports);
   if (axis !== -1) {
-    throughRiver(floor, water, axis, variant);
+    throughRiver(floor, water, axis, variant, widths);
     return;
   }
 
   if (isHeadwater(ports)) {
-    headwaters(floor, water, Math.log2(ports), variant);
+    headwaters(
+      floor,
+      water,
+      Math.log2(ports),
+      variant,
+      portHalfWidth(widths, Math.log2(ports)) / RIVER_PORT_HALF_WIDTH,
+    );
     return;
   }
   if (ports) {
-    curvedRiver(floor, water, ports, variant);
+    curvedRiver(floor, water, ports, variant, widths);
     return;
   }
   const pool = HEX.map((corner) => scaled(corner, 0.2));
@@ -719,12 +745,38 @@ function curvedRiver(
   water: MeshBuilder,
   ports: number,
   variant: number,
+  widths: number,
 ) {
   const edges = HEX.flatMap((_, edge) => (ports & (1 << edge) ? [edge] : []));
   const outline: GroundPoint[] = [];
   for (const [index, first] of edges.entries()) {
     const last = edges[(index + 1) % edges.length];
     const bank = curvedBank(first, last, BANK_SKEW[variant]);
+    if (widths) {
+      // A bend has two opposite banks. Shrink each toward the same
+      // centerline, preserving both the meander and the submerged shelf.
+      const opposite =
+        edges.length === 2
+          ? curvedBank(last, first, BANK_SKEW[variant]).reverse()
+          : undefined;
+      const start = portHalfWidth(widths, first);
+      const end = portHalfWidth(widths, last);
+      bank.forEach((sample, i) => {
+        const t = i / (bank.length - 1);
+        const scale = (start * (1 - t) + end * t) / RIVER_PORT_HALF_WIDTH;
+        // At junctions each bank faces a different branch. Pull it toward
+        // the two radial axes, rounding the turn near the center.
+        const axis = (edge: number) =>
+          lerp(HEX[edge], HEX[(edge + 1) % 6], 0.5);
+        const center = opposite
+          ? lerp(sample.rim, opposite[i].rim, 0.5)
+          : t < 0.5
+            ? scaled(axis(first), 1 - 2 * t)
+            : scaled(axis(last), 2 * t - 1);
+        sample.rim = lerp(center, sample.rim, scale);
+        sample.bed = lerp(center, sample.bed, scale);
+      });
+    }
     const shore = bank.map(({ rim }) => rim);
     outline.push(...shore);
 
@@ -1147,6 +1199,7 @@ function build(
   waterfront = false,
   impounded = false,
   shoreEdges = 0,
+  widths = 0,
 ): MapModel {
   const detailedFarms = farmStyle === "detailed";
   const clear =
@@ -1175,10 +1228,11 @@ function build(
       terrain === "river" || terrain === "lake"
         ? WATERSHED_BANK_DEPTH - 0.006
         : undefined,
+      widths,
     );
   switch (terrain) {
     case "river":
-      river(floor, water, mask, variant);
+      river(floor, water, mask, variant, widths);
       break;
     case "lake":
       lake(floor, water, mask, variant, lakeEdges, waterfront);
@@ -1273,7 +1327,7 @@ function build(
   const groundKey = climate === "temperate" ? "" : `:${climate}`;
   const contact = contacts && contactShadowPart(contacts);
   return {
-    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${shoreEdges ? `:shore:${shoreEdges}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
+    key: `terrain:${terrain}:${bucket}:${mask}${hillSite ? `:${hillSite.q},${hillSite.r}` : ""}${variant ? `:${variant}` : ""}${lakeEdges ? `:lake:${lakeEdges}` : ""}${waterfront ? ":waterfront" : ""}${impounded ? ":impounded" : ""}${foothillEdges ? `:foothills:${foothillEdges}` : ""}${shoreEdges ? `:shore:${shoreEdges}` : ""}${widths ? `:widths:${widths}` : ""}${groundKey}${detailedFarms ? ":high" : farmStyle === "flat" ? ":flat" : ""}`,
     parts: [
       {
         mesh: floorMesh,
@@ -1445,8 +1499,12 @@ export function getTerrainModel(
         : 0;
   const waterfront = terrain === "lake" && !!options?.waterfront;
   const impounded = terrain === "river" && !!options?.impounded;
+  const widths = options?.riverWidths ?? 0;
   const shape =
-    lakeEdges * 4 + modelVariant + (waterfront || impounded ? 256 : 0);
+    widths * 512 +
+    lakeEdges * 4 +
+    modelVariant +
+    (waterfront || impounded ? 256 : 0);
   const index = (shape * CLEAR_WIDTHS.length + bucket) * 64 + ports;
   return (cache.models[terrain][index] ??= build(
     climate,
@@ -1461,6 +1519,8 @@ export function getTerrainModel(
     undefined,
     waterfront,
     impounded,
+    0,
+    widths,
   ));
 }
 
@@ -1510,6 +1570,7 @@ export function damChannel(
   lakeEdges: number,
   outlet: number,
   shared: boolean,
+  widths = 0,
 ) {
   const next = (edge: number) => (edge + 1) % 6;
   const a = HEX[outlet],
@@ -1525,7 +1586,14 @@ export function damChannel(
   });
   const pool = new MeshBuilder();
   const tail = new MeshBuilder();
-  substrate(floor, false, mask, lakeEdges, WATERSHED_BANK_DEPTH - 0.006);
+  substrate(
+    floor,
+    false,
+    mask,
+    lakeEdges,
+    WATERSHED_BANK_DEPTH - 0.006,
+    widths,
+  );
 
   const section = (along: number, half: number): RiverSection => {
     const at = (across: number): GroundPoint => [
@@ -1584,7 +1652,7 @@ export function damChannel(
       continue;
     }
     surface(pool, [[0, 0, 0], point(left), point(right)], deep);
-    const [l, r] = waterMouth(edge, lakeEdges);
+    const [l, r] = waterMouth(edge, lakeEdges, widths);
     const mouth: RiverSection = [HEX[edge], l, r, HEX[i]];
     if (edge === outlet) {
       const wall = section(RESERVOIR_DAM_CUT, 0.15);

@@ -1,5 +1,5 @@
 import type { RegionalGroundClimate } from "../../../data/RegionalGeography";
-import { RIVER_PORT_HALF_WIDTH, WATERSHED_BANK_DEPTH } from "./WaterSurface";
+import { portHalfWidth, WATERSHED_BANK_DEPTH } from "./WaterSurface";
 import { MeshBuilder } from "./MeshBuilder";
 import { scorchTerrainMesh } from "./TerrainWeatherMaterials";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
@@ -157,6 +157,7 @@ function deltaBanks(
   duneGrass: RGB,
   narrow: boolean,
   variant: number,
+  widths: number,
 ) {
   const frame = edgeFrame(edge, joins);
   const a = HEX[edge],
@@ -167,7 +168,7 @@ function deltaBanks(
       outward[i] * (0.5 + out) + ((b[i] - a[i]) * across) / GROUND_RADIUS;
     return [coord(0), y, coord(1)];
   };
-  const half = RIVER_PORT_HALF_WIDTH;
+  const half = portHalfWidth(widths, edge);
   // Bridge the variable freshwater level and the fixed sea surface.
   water.quad(
     at(-half, -0.14, WATERSHED_BANK_DEPTH),
@@ -287,12 +288,13 @@ export function getCoastModel(
   climate: RegionalGroundClimate = "temperate",
   delta = 0,
   variant = 0,
+  widths = 0,
 ): MapModel {
   edges &= 63;
   const joins = (edges | open | delta) & 63;
   const openKey = joins === edges ? "" : `/${joins}`;
   const duneKey = climate === "temperate" ? "" : `:${climate}`;
-  const key = `coast:${style}:${edges}${openKey}${duneKey}${delta ? `:delta:${delta}:${variant}` : ""}`;
+  const key = `coast:${style}:${edges}${openKey}${duneKey}${delta ? `:delta:${delta}:${variant}:${widths}` : ""}`;
   const cached = cache.get(key);
   if (cached) return cached;
   const builder = new MeshBuilder();
@@ -308,6 +310,7 @@ export function getCoastModel(
         duneGrass,
         style === "strand",
         variant,
+        widths,
       );
     else if (edges & (1 << edge))
       beach(

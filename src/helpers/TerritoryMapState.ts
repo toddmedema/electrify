@@ -64,6 +64,8 @@ export function territoryMapTileKey({
 }
 
 export interface TerritoryTileView {
+  /** Exact shared projection, including refined openings. View only. */
+  waterProjection?: import("../data/RegionalProjection").RegionalProjection;
   tile: TerritoryTileDefinition;
   groundClimate?: RegionalGroundClimate;
   /** The regional river's continuation outside the visible board, or null for a mapped source. */

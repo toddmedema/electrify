@@ -2698,6 +2698,13 @@ it("shows the changing reservoir level to both the owner and a co-op peer", () =
     cities,
   );
   const world = createWorld(spec, coopSeats(2), "folsom-reservoir", "opening");
+  const centers = world.seats.map(({ id }) => {
+    const views = multiplayerTerritoryViews(roomView(world, id).game!);
+    const projection = views[0].waterProjection!;
+    return projection.coordinates({ q: 0, r: 0 });
+  });
+  expect(centers[0]).toEqual(centers[1]);
+  expect(centers[0].lat).toBeCloseTo((cities[0].lat + cities[1].lat) / 2);
   const hydro = world.grids[0].facilities[0];
   if (isStorage(hydro) || hydro.fuel !== "Hydro")
     throw new Error("Expected a conventional hydro dam");

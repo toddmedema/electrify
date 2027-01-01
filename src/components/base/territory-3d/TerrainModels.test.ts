@@ -1505,3 +1505,35 @@ it("draws a small, continuous Jukskei at Lone Hill in Load Shedding", () => {
     ).toBeLessThan(0.14);
   }
 });
+
+it("matches a thin tributary at bends, junctions and dams without shrinking the main channel", () => {
+  for (let edge = 0; edge < 6; edge++) {
+    const widths = 1 << (edge * 2);
+    const opposite = (edge + 3) % 6;
+    for (const ports of [
+      [edge],
+      [edge, opposite],
+      [edge, (edge + 1) % 6],
+      [edge, opposite, (edge + 1) % 6],
+    ]) {
+      const ground = getTerrainModel("river", { ports, riverWidths: widths });
+      const mask = ports.reduce((mask, p) => mask | (1 << p), 0);
+      const dam = hydroTerrain(ground, 5 - 2 * edge, false, {
+        waterMask: mask,
+        lakeEdges: 0,
+        widths,
+      });
+      for (const model of [ground, dam]) {
+        for (const port of ports) {
+          const points = edgeWater(model, port);
+          const span = Math.max(
+            ...points.flatMap((a) =>
+              points.map((b) => Math.hypot(a[0] - b[0], a[2] - b[2])),
+            ),
+          );
+          expect(span).toBeCloseTo(port === edge ? 0.07 : 0.29, 5);
+        }
+      }
+    }
+  }
+});

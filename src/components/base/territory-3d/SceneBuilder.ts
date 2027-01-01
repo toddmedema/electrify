@@ -33,6 +33,8 @@ import {
 import { MeshBuilder } from "./MeshBuilder";
 import { overheadWire, OVERHEAD_WIRE_RADIUS } from "./OverheadWires";
 import { PALETTE, rgb } from "./Palette";
+import { portWidths, type RiverSurvey } from "./RiverWidths";
+import type { RegionalProjection } from "../../../data/RegionalProjection";
 import { coastEdges, groundCornerFog, oceanShoreMask } from "./Shoreline";
 import { coastStyle, getCoastModel, scorchedCoast } from "./CoastModels";
 import { GROUND_RADIUS, tilePosition3D } from "./Projection";
@@ -306,6 +308,9 @@ export class SceneBuilder {
     stepsToOutlet: new Map(),
     upstreamWater: new Map(),
   };
+  private waterways = new Map<string, TerritoryTileDefinition>();
+  private projection?: RegionalProjection;
+  private survey?: RiverSurvey;
   private downstream?: readonly [number, number];
   private fogBoard: readonly TerritoryTileView[] = [];
   private visibility = new Map<string, number>();
@@ -324,12 +329,26 @@ export class SceneBuilder {
     cityGrowth?: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>,
     boardViews: readonly TerritoryTileView[] = views,
     downstream?: readonly [dq: number, dr: number],
+    projection?: RegionalProjection,
+    survey?: RiverSurvey,
   ): MapInstance[] {
-    if (allTiles !== this.tiles || downstream !== this.downstream) {
+    if (
+      allTiles !== this.tiles ||
+      downstream !== this.downstream ||
+      projection !== this.projection ||
+      survey !== this.survey
+    ) {
+      this.projection = projection;
+      this.survey = survey;
       this.tiles = allTiles;
       this.downstream = downstream;
       this.terrainAt = new Map(
         allTiles.map(({ q, r, terrain }) => [`${q},${r}`, terrain]),
+      );
+      this.waterways = new Map(
+        allTiles
+          .filter((tile) => tile.waterMask !== undefined)
+          .map((tile) => [tile.q + "," + tile.r, tile]),
       );
       this.landmarks = mapLandmarks(allTiles, this.factories.sites);
       this.passages = new Set(
@@ -541,6 +560,10 @@ export class SceneBuilder {
                 ),
               ]
             : undefined;
+        const riverWidths =
+          ports && tile.waterMask !== undefined
+            ? portWidths(tile, ports, this.waterways, survey, projection)
+            : 0;
         const artHash = terrainArtHash(tile.q, tile.r);
         const terrainVariant = artHash >>> 30;
         const riverKey = `${tile.q},${tile.r}`;
@@ -580,6 +603,7 @@ export class SceneBuilder {
                   ? terrainVariant
                   : undefined,
           ports,
+          ...(riverWidths && { riverWidths }),
           ...(sharedReservoir &&
             damAngle === undefined &&
             tile.terrain === "river" && { impounded: true }),
@@ -602,6 +626,7 @@ export class SceneBuilder {
             ? hydroTerrain(ground, damAngle, sharedReservoir, {
                 climate: groundClimate,
                 bankMask: tile.damBankMask,
+                widths: riverWidths,
                 lakeEdges: wideLakeEdges,
                 waterMask: (ports ?? []).reduce(
                   (mask, edge) => mask | (1 << edge),
@@ -680,6 +705,7 @@ export class SceneBuilder {
                 delta,
                 // Adjacent mouths get different silhouettes on all six axes.
                 (tile.q & 1) | ((tile.r & 1) << 1),
+                riverWidths,
               )
             : undefined;
         cell = {

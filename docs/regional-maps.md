@@ -350,3 +350,22 @@ across national borders. Iqaluit has no qualifying neighbor. Review changed rows
 aliases, city districts, repeated population estimates, missing close neighbors and
 island access. Existing purchases reference stable IDs, positions and account counts.
 Treat changes to those terms as a save compatibility decision.
+
+## River widths
+
+The [286-location review](river-width-audit.md) covers the current weather catalog. The renderer intersects each existing river face with a simplified copy of Allen and Pavelsky's [GRWL V01.01](https://zenodo.org/records/1297434) summary centerlines ([paper](https://doi.org/10.1126/science.aat0636), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Both neighbors use the same face. A shared board supplies its actual projection, including placement retries. This artwork never adds a port or changes dam eligibility, land ownership, resource access or routing.
+
+| Reach median in metres | Stroke across the tile |
+| ---------------------- | ---------------------: |
+| Below 50 or no match   |                     7% |
+| 50 to below 150        |                  12.2% |
+| 150 to below 400       |                  19.2% |
+| 400 and above          |                    29% |
+
+These are legible symbols on a 10 km grid. The thresholds are design choices. The upper cutoff follows the existing atlas's broad-channel class. River, lake and tidal centerlines can supply evidence for an existing river, including the White Nile backwater at Khartoum. Where several reaches cross a face the widest class wins. A single missing or minimum face between two river cells inherits broad only when every other connected face on both sides directly matches broad and each side has at least one. This interpolation can overstate a small link between large branches. Lake joins flare to the original basin opening. Marine passages retain their original profile.
+
+Johannesburg's [Jukskei](../scripts/physical-water-supplement.geojson) at Lone Hill has a surveyed route but no qualifying width. Madrid's Manzanares also gets the minimum symbol. The Thames changes from a 67 m reach median to 868 m downstream. A reach median can miss substantial local variation, as shown by the [London Bridge survey](https://services.southwark.gov.uk/assets/attach/1866/1.1.1-Bankside-Borough-and-London-Bridge-Characterisation_Study_July_2013_LR.pdf#page=11). Width does not establish navigability, perennial flow or salinity.
+
+Run `python scripts/generate-river-widths.py /path/to/GRWL_summaryStats.shp` with the pinned archive above, PyShp 3.2.1 and Shapely 2.2.0. Regenerate after changing the catalog or its atlas centers. The generator clips reaches to degree squares within the catalog's 205 km sampling windows, simplifies them at 0.001° for broad reaches and 0.008° otherwise, and rounds to 0.004°. This can miss or displace crossings, particularly near corners. Distant shared maps outside coverage and unavailable surveys use the minimum stroke. The hashed binary ships with the renderer in the offline web manifest and desktop package. It is independent of simulation data.
+
+The shared projection is transient. Exposing it from the board helper changes the generated official, mod and co-op fingerprints. Current authored saves follow the [rules refresh](saves.md) path. Earlier mod snapshots and co-op checkpoints require matching runtimes. No saved fields, map versions or score seasons change.

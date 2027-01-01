@@ -1,4 +1,8 @@
 export const RIVER_PORT_HALF_WIDTH = 0.145;
+// Two bits per face. Zero keeps the original broad channel for authored maps.
+const HALF_WIDTHS = [RIVER_PORT_HALF_WIDTH, 0.035, 0.061, 0.096];
+export const portHalfWidth = (widths: number, edge: number) =>
+  HALF_WIDTHS[(widths >> (edge * 2)) & 3];
 /** The surrounding banks grade down to the basin floor underneath both extremes. */
 export const WATERSHED_LEVEL_OFFSETS = [-0.077, -0.009] as const;
 export const WATERSHED_BANK_DEPTH = -0.083;

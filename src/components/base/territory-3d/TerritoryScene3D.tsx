@@ -1,4 +1,10 @@
 import * as React from "react";
+import {
+  regionalMapCenter,
+  regionalProjection,
+} from "../../../data/RegionalProjection";
+import { readRiverSurvey, type RiverSurvey } from "./RiverWidths";
+import surveyUrl from "./RiverWidths.bin";
 import { TICK_MS } from "../../../Constants";
 import type { LocationType, SpeedType, TerritoryId } from "../../../Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
@@ -17,6 +23,32 @@ import { regionalDrainage } from "./WaterwayFlow";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { GraphicsQuality, MapFrame } from "./Types";
 
+let pendingSurvey: Promise<RiverSurvey> | undefined;
+function useRiverSurvey() {
+  const [survey, setSurvey] = React.useState<RiverSurvey>();
+  React.useEffect(() => {
+    let current = true;
+    pendingSurvey ??= Promise.resolve()
+      .then(() => fetch(surveyUrl))
+      .then((response) => {
+        if (!response.ok) throw new Error("River survey unavailable");
+        return response.arrayBuffer();
+      })
+      .then(readRiverSurvey);
+    pendingSurvey.then(
+      (data) => {
+        if (current) setSurvey(data);
+      },
+      () => {
+        pendingSurvey = undefined;
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+  return survey;
+}
 const rendererLoader =
   (graphicsQuality: GraphicsQuality): RendererLoader =>
   async () => {
@@ -118,6 +150,12 @@ export default function TerritoryScene3D({
     () => rendererLoader(graphicsQuality),
     [graphicsQuality],
   );
+  const survey = useRiverSurvey();
+  const shared = boardViews[0]?.waterProjection;
+  const projection = React.useMemo(
+    () => shared ?? regionalProjection(regionalMapCenter(location)),
+    [shared, location],
+  );
   const downstream = regionalDrainage(location);
   const scene = React.useMemo(
     () =>
@@ -130,6 +168,8 @@ export default function TerritoryScene3D({
         cityGrowth,
         boardViews,
         downstream,
+        projection,
+        survey,
       ),
     [
       builder,
@@ -141,6 +181,8 @@ export default function TerritoryScene3D({
       cityGrowth,
       boardViews,
       downstream,
+      projection,
+      survey,
     ],
   );
   const ownershipBorder = React.useMemo(
