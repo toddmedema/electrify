@@ -1,7 +1,13 @@
 import "../Store";
+import { sharedRegionalProjection } from "../data/RegionalProjection";
+import { serialize } from "node:v8";
 import { isCityTerrain } from "../helpers/CityTerrain";
 import { HEX_NEIGHBORS } from "../helpers/HexNeighbors";
-import { multiplayerTerritoryTiles } from "../helpers/MultiplayerTerritory";
+import {
+  multiplayerTerritoryProjection,
+  multiplayerTerritoryTiles,
+  multiplayerTerritoryViews,
+} from "../helpers/MultiplayerTerritory";
 import { COOP_TEST_SPEC, coopSeats } from "../testing/MultiplayerFixtures";
 import { getSimLocation, loadSimData } from "../testing/SimData";
 import { newMatchSpec } from "./WorkerProtocol";
@@ -38,9 +44,16 @@ test.each([
       "epoch",
     );
     const board = multiplayerTerritoryTiles(grids[0]);
+    // A view can cross a structured-clone boundary without carrying projection functions.
+    expect(() => serialize(multiplayerTerritoryViews(grids[0]))).not.toThrow();
     const tileAt = new Map(board.map((tile) => [tile.id, tile]));
     const allocated = new Set();
     for (const grid of grids) {
+      // These openings need the finer retry. Test a point away from the shared center.
+      const point = { q: 1, r: 0 };
+      expect(multiplayerTerritoryProjection(grid)?.coordinates(point)).toEqual(
+        sharedRegionalProjection(locations, 4).coordinates(point),
+      );
       const territory = grid.multiplayer!.territorial!;
       const occupied = new Set(grid.facilities.map(({ tileId }) => tileId));
       const owned = new Set(territory.startingTileIds);

@@ -21,6 +21,7 @@ import {
   type TerritoryMapTileKey,
   type TerritoryTileView,
 } from "../../helpers/TerritoryMapState";
+import { multiplayerTerritoryProjection } from "../../helpers/MultiplayerTerritory";
 import {
   formatConnectionDuration,
   tileConnectionLabel,
@@ -1963,6 +1964,11 @@ export default function TerritoryHexMap({
                 boardViews={views}
                 tiles={tiles}
                 location={location}
+                sharedProjection={
+                  regionalMultiplayer
+                    ? multiplayerTerritoryProjection(game)
+                    : undefined
+                }
                 cityGrowth={cityGrowth}
                 ownership={topology}
                 ownerPalette={ownerPalette}

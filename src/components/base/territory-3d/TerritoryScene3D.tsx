@@ -1,4 +1,11 @@
 import * as React from "react";
+import {
+  regionalMapCenter,
+  regionalProjection,
+  type RegionalProjection,
+} from "../../../data/RegionalProjection";
+import { readRiverSurvey, type RiverSurvey } from "./RiverWidths";
+import surveyUrl from "./RiverWidths.bin";
 import { TICK_MS } from "../../../Constants";
 import type { LocationType, SpeedType, TerritoryId } from "../../../Types";
 import type { CityGrowthSector } from "../../../helpers/CityDemand";
@@ -17,6 +24,61 @@ import { regionalDrainage } from "./WaterwayFlow";
 import { buildOwnershipBorder, buildSelectionBorder } from "./BorderGeometry";
 import type { GraphicsQuality, MapFrame } from "./Types";
 
+let pendingSurvey: Promise<RiverSurvey> | undefined;
+let repairSurvey = false;
+async function fetchRiverSurvey() {
+  const response = await fetch(
+    surveyUrl,
+    repairSurvey
+      ? { cache: "reload", headers: { "X-Repair-River-Survey": "1" } }
+      : undefined,
+  );
+  if (!response.ok) throw new Error("River survey unavailable");
+  try {
+    return readRiverSurvey(await response.arrayBuffer());
+  } catch (error) {
+    // A successful response may already be stored under this build's URL.
+    // Only bypass it after its bytes have proved unusable.
+    repairSurvey = true;
+    throw error;
+  }
+}
+
+function loadRiverSurvey() {
+  return (pendingSurvey ??= fetchRiverSurvey().catch((error) => {
+    pendingSurvey = undefined;
+    throw error;
+  }));
+}
+
+function useRiverSurvey() {
+  const [survey, setSurvey] = React.useState<RiverSurvey>();
+  React.useEffect(() => {
+    let current = true;
+    let timer: number | undefined;
+    const loaded = (data: RiverSurvey) => {
+      if (current) setSurvey(data);
+    };
+    // Share the request across maps. Keep the minimum stroke if the retry fails.
+    const retry = () => {
+      if (!navigator.onLine) return;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
+      void loadRiverSurvey().then(loaded, () => undefined);
+    };
+    void loadRiverSurvey().then(loaded, () => {
+      if (!current) return;
+      window.addEventListener("online", retry);
+      if (navigator.onLine) timer = window.setTimeout(retry, 1500);
+    });
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
+    };
+  }, []);
+  return survey;
+}
 const rendererLoader =
   (graphicsQuality: GraphicsQuality): RendererLoader =>
   async () => {
@@ -37,6 +99,7 @@ export default function TerritoryScene3D({
   boardViews,
   tiles,
   location,
+  sharedProjection,
   cityGrowth,
   ownership,
   ownerPalette,
@@ -60,6 +123,7 @@ export default function TerritoryScene3D({
   boardViews: readonly TerritoryTileView[];
   tiles: readonly TerritoryTileDefinition[];
   location: LocationType;
+  sharedProjection?: RegionalProjection;
   cityGrowth: ReadonlyMap<TerritoryId, readonly CityGrowthSector[]>;
   ownership: readonly Pick<
     TerritoryTileView,
@@ -118,6 +182,11 @@ export default function TerritoryScene3D({
     () => rendererLoader(graphicsQuality),
     [graphicsQuality],
   );
+  const survey = useRiverSurvey();
+  const projection = React.useMemo(
+    () => sharedProjection ?? regionalProjection(regionalMapCenter(location)),
+    [sharedProjection, location],
+  );
   const downstream = regionalDrainage(location);
   const scene = React.useMemo(
     () =>
@@ -130,6 +199,8 @@ export default function TerritoryScene3D({
         cityGrowth,
         boardViews,
         downstream,
+        projection,
+        survey,
       ),
     [
       builder,
@@ -141,6 +212,8 @@ export default function TerritoryScene3D({
       cityGrowth,
       boardViews,
       downstream,
+      projection,
+      survey,
     ],
   );
   const ownershipBorder = React.useMemo(

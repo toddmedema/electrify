@@ -1,12 +1,26 @@
+import { SceneBuilder } from "./SceneBuilder";
+import { createGame } from "../../../testing/Simulator";
+import { regionalMapViews } from "../../../helpers/RegionalMap";
 import { hydroTerrain } from "./HydroWater";
 import type { TerrainType } from "../../../Types";
 import { HEX_NEIGHBORS, waterPorts } from "../TerritoryHexGeometry";
-import { GROUND_RADIUS, tilePosition3D } from "./Projection";
+import {
+  CAMERA_COS,
+  CAMERA_SIN,
+  GROUND_RADIUS,
+  tilePosition3D,
+} from "./Projection";
 import { GROUND_PALETTES, PALETTE } from "./Palette";
 import { getStructureModel } from "./StructureModels";
 import { surfaceHeight } from "./SurfaceHeight";
 import { damChannel, getTerrainModel } from "./TerrainModels";
-import type { MapMesh, MapModel, ModelPart, Vec3 } from "./Types";
+import type {
+  MapMesh,
+  MapModel,
+  ModelPart,
+  TerrainModelOptions,
+  Vec3,
+} from "./Types";
 import {
   RESERVOIR_DAM_CUT,
   RESERVOIR_FULL_HEIGHT,
@@ -1472,3 +1486,226 @@ it.each(["city", "ocean", "plains"] as const)(
     }
   },
 );
+
+it("draws a small, continuous Jukskei at Lone Hill in Load Shedding", () => {
+  const views = regionalMapViews(createGame({ scenarioId: 113, seed: 931 }));
+  const builder = new SceneBuilder({
+    terrain: getTerrainModel,
+    structure: getStructureModel,
+  });
+  const tiles = views.map(({ tile }) => tile);
+  const scene = builder.build(views, tiles, [], 0, "load-shedding");
+  for (const [r, edge] of [
+    [-2, 5],
+    [-3, 2],
+  ]) {
+    const tile = tiles.find((t) => t.q === 1 && t.r === r)!;
+    expect(tile.terrain).toBe("river");
+    const model = scene.find((i) => i.id === "terrain:" + tile.id)!.model;
+    const points = edgeWater(model, edge);
+    expect(points).toHaveLength(2);
+    const [a, b] = points;
+    const width = Math.hypot(a[0] - b[0], a[2] - b[2]);
+    expect(width).toBeGreaterThan(0.04);
+    expect(width).toBeLessThan(0.09);
+    expect(
+      waterTriangles(model).reduce(
+        (area, face) => area + projectedArea(face),
+        0,
+      ),
+    ).toBeLessThan(0.14);
+  }
+});
+
+it.each([1, 2])(
+  "keeps class %i horizontal streams visible above the near bank at low water",
+  (size) => {
+    const widths = size << 2;
+    const straight = getTerrainModel("river", {
+      ports: [1, 4],
+      riverWidths: widths | (size << 8),
+    });
+    const [far, near] = edgeWater(straight, 1).sort((a, b) => a[2] - b[2]);
+    const span = (near[2] - far[2]) * CAMERA_SIN;
+    const [low] = WATERSHED_LEVEL_OFFSETS;
+    // The camera sees the far waterline behind the near rim at ground level.
+    const exposed = span + (low + far[1]) * CAMERA_COS;
+    expect(exposed).toBeGreaterThan(span * 0.45);
+    expect(low + far[1]).toBeLessThan(WATERSHED_LEVEL_OFFSETS[1]);
+
+    const cases: TerrainModelOptions[] = [
+      { ports: [1], riverCourse: "source" },
+      { ports: [1, 2], riverCourse: [1] },
+      { ports: [1, 3] },
+      { ports: [1, 4] },
+      { ports: [1, 2, 4] },
+      { ports: [1, 2, 4, 5], riverCourse: [1, 4] },
+    ];
+    for (const { ports = [], riverCourse } of cases) {
+      const options = { ports, riverCourse, riverWidths: widths };
+      const model = getTerrainModel("river", options);
+      const banks = {
+        waterMask: ports.reduce((m, p) => m | (1 << p), 0),
+        lakeEdges: 0,
+        widths,
+      };
+      for (const tile of [
+        model,
+        getTerrainModel("river", { ...options, impounded: true }),
+        hydroTerrain(model, 3, false, banks),
+        hydroTerrain(model, -3, false, banks),
+        hydroTerrain(model, 3, true, banks),
+        hydroTerrain(model, -3, true, banks),
+      ]) {
+        for (const port of ports) {
+          const rim = edgeWater(tile, port);
+          expect(rim.length).toBeGreaterThanOrEqual(2);
+          for (const [, rise] of rim)
+            expect(rise).toBeCloseTo(port === 1 ? far[1] : 0, 6);
+        }
+      }
+    }
+  },
+);
+
+it.each([0, 1])(
+  "rounds off a short regional reach without the long pointed spur (variant %i)",
+  (variant) => {
+    const model = getTerrainModel("river", {
+      ports: [1],
+      riverCourse: "source",
+      variant,
+    });
+    const water = waterTriangles(model);
+    const vertices = water.flat();
+    const widthAt = (distance: number) => {
+      const z = vertices.filter(([x]) => x === distance).map((p) => p[2]);
+      return Math.max(...z) - Math.min(...z);
+    };
+    const mouth = widthAt(0.5);
+    expect(mouth).toBeCloseTo(0.29);
+    expect(widthAt(0)).toBeGreaterThan(0.6 * mouth);
+    expect(Math.min(...vertices.map(([x]) => x))).toBeGreaterThan(-0.1);
+    const dry = triangles(model.parts[0].mesh).filter((face) =>
+      face.every((p) => p[1] === 0),
+    );
+    expect(
+      [...dry, ...water].reduce((n, face) => n + projectedArea(face), 0),
+    ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+  },
+);
+
+it("matches a thin tributary at bends, junctions and dams without shrinking the main channel", () => {
+  for (let edge = 0; edge < 6; edge++) {
+    const widths = 1 << (edge * 2);
+    const opposite = (edge + 3) % 6;
+    for (const ports of [
+      [edge],
+      [edge, opposite],
+      [edge, (edge + 1) % 6],
+      [edge, opposite, (edge + 1) % 6],
+    ]) {
+      const ground = getTerrainModel("river", { ports, riverWidths: widths });
+      const mask = ports.reduce((mask, p) => mask | (1 << p), 0);
+      const dam = hydroTerrain(ground, 5 - 2 * edge, false, {
+        waterMask: mask,
+        lakeEdges: 0,
+        widths,
+      });
+      for (const model of [ground, dam]) {
+        for (const port of ports) {
+          const points = edgeWater(model, port);
+          const span = Math.max(
+            ...points.flatMap((a) =>
+              points.map((b) => Math.hypot(a[0] - b[0], a[2] - b[2])),
+            ),
+          );
+          expect(span).toBeCloseTo(port === edge ? 0.07 : 0.29, 5);
+        }
+      }
+    }
+  }
+});
+
+it("keeps both passes of a winding river separate, with full coverage of the dry banks", () => {
+  for (let edge = 0; edge < 6; edge++) {
+    for (const delta of [2, 3]) {
+      const bends = [edge, (edge + delta) % 6];
+      const ports = bends.flatMap((e) => [e, (e + 1) % 6]);
+      const model = getTerrainModel("river", {
+        ports,
+        riverCourse: bends,
+        riverWidths: 1 << (2 * edge),
+      });
+      const water = waterTriangles(model);
+      const dry = triangles(model.parts[0].mesh).filter((face) =>
+        face.every((p) => p[1] === 0),
+      );
+      expect(
+        [...dry, ...water].reduce((n, face) => n + projectedArea(face), 0),
+      ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+      // Flood from one mouth through shared mesh vertices.
+      const connected = new Set(edgeWater(model, edge).map((p) => p.join(",")));
+      let size;
+      do {
+        size = connected.size;
+        for (const face of water)
+          if (face.some((p) => connected.has(p.join(","))))
+            for (const p of face) connected.add(p.join(","));
+      } while (size !== connected.size);
+      for (const [i, port] of ports.entries()) {
+        const points = edgeWater(model, port);
+        expect(points).toHaveLength(2);
+        expect(points.every((p) => connected.has(p.join(",")))).toBe(i < 2);
+        const [a, b] = points;
+        expect(Math.hypot(a[0] - b[0], a[2] - b[2])).toBeCloseTo(
+          port === edge ? 0.07 : 0.29,
+          5,
+        );
+      }
+    }
+  }
+});
+
+it.each([1, 2, 3])(
+  "rounds the outside bank of Ahmedabad's three-way bend at class %i",
+  (size) => {
+    const ports = [3, 4, 5];
+    const model = getTerrainModel("river", {
+      ports,
+      riverWidths: ports.reduce((w, e) => w | (size << (2 * e)), 0),
+    });
+    // Three consecutive west-facing openings leave one continuous eastern
+    // bank. Its apex should turn gradually, not jut out in a single spike.
+    const water = waterTriangles(model);
+    const rim = [
+      ...new Map(water.flat().map((p) => [p.join(","), p])).values(),
+    ].sort((a, b) => b[0] - a[0]);
+    const [tip, a, b] = rim;
+    const slope = (p: Vec3) => (tip[0] - p[0]) / (tip[2] - p[2]);
+    expect((tip[2] - a[2]) * (tip[2] - b[2])).toBeLessThan(0);
+    expect(Math.abs(Math.atan(slope(a)) - Math.atan(slope(b)))).toBeLessThan(
+      Math.PI / 6,
+    );
+    for (const e of ports) expect(edgeWater(model, e)).toHaveLength(2);
+  },
+);
+
+it("covers all the ground behind a shallow river return", () => {
+  for (let e = 0; e < 6; e++) {
+    const model = getTerrainModel("river", {
+      ports: [e],
+      riverCourse: "return",
+      riverWidths: 1 << (2 * e),
+    });
+    const dry = triangles(model.parts[0].mesh).filter((face) =>
+      face.every((p) => p[1] === 0),
+    );
+    expect(
+      [...dry, ...waterTriangles(model)].reduce(
+        (total, face) => total + projectedArea(face),
+        0,
+      ),
+    ).toBeCloseTo(Math.sqrt(3) / 2, 6);
+  }
+});

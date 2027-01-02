@@ -166,6 +166,7 @@ function openingSite(facility: FacilityOperatingType): OpeningSite {
 }
 
 interface Board {
+  projection?: ReturnType<typeof regionalProjection>;
   byId: Map<FrontierTerritoryId, BoardTile>;
   homes: FrontierTerritoryId[];
   starts: FrontierTerritoryId[][];
@@ -901,6 +902,7 @@ function boardFor(
   }
   const board = {
     byId: finishedTiles,
+    projection,
     homes: homes.map(({ id }) => id),
     starts,
     radius: mapRadius,
@@ -1057,7 +1059,7 @@ function grown(game: GameType, board: Board): Board {
   return result;
 }
 
-function territories(game: GameType) {
+function openingBoard(game: GameType) {
   const state = game.multiplayer?.territorial;
   if (!state) return undefined;
   const openings = state.regionalOpening ?? state.openingSites;
@@ -1075,7 +1077,17 @@ function territories(game: GameType) {
     };
     boardsByOpening.set(openings, board);
   }
-  return grown(game, board.map);
+  return board.map;
+}
+
+/** Opening retries can refine the projection. Claims never change it. */
+export function multiplayerTerritoryProjection(game: GameType) {
+  return openingBoard(game)?.projection;
+}
+
+function territories(game: GameType) {
+  const board = openingBoard(game);
+  return board && grown(game, board);
 }
 
 const damTiles = new WeakMap<InheritedDam, BoardTile>();

@@ -350,3 +350,46 @@ across national borders. Iqaluit has no qualifying neighbor. Review changed rows
 aliases, city districts, repeated population estimates, missing close neighbors and
 island access. Existing purchases reference stable IDs, positions and account counts.
 Treat changes to those terms as a save compatibility decision.
+
+## River widths
+
+The [286-location review](river-width-audit.md) covers the current weather catalog. The renderer intersects each existing river face with a simplified copy of Allen and Pavelsky's [GRWL V01.01](https://zenodo.org/records/1297434) summary centerlines ([paper](https://doi.org/10.1126/science.aat0636), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Both neighbors use the same face. A shared board supplies its actual projection, including placement retries. The rendered course is separate from dam eligibility, land ownership, resource access and simulation routing.
+
+The generator intersects original reaches with the 10 km atlas hexagons before rounding. It stores pairs of entry and exit faces for apparent sources, neighboring river tiles and four-way crossings. A mouth can continue to another mapped river cell when the same surveyed path goes through the source. A conflicting receiving path rules out a join. Two disjoint adjacent pairs can pass through a cell separately. Pittsburgh illustrates both cases. The Ohio and Allegheny had gaps and the Monongahela passed through one cell twice. Off-grid shared maps do not inherit a solo city's crossings.
+
+On all regional boards, a source tapers once instead of sprouting arbitrary tributaries. Three connected neighboring river tiles can create a tiny triangular loop. The renderer omits a shortcut, preferring one between junctions, while keeping a continuous route through all three tiles. This trades some island detail for readability. Hydro mouths are protected and lakes and coastlines retain their original boundaries. A single current animation cannot represent separate bends, so those tiles use only the water surface animation.
+
+### Repairing gaps
+
+Routing uses all eligible GRWL widths, including the reaches below 50 m, and the checked-in [supplement](../scripts/physical-water-supplement.geojson). Only the GRWL measurements determine width. Short surveyed reaches can have no complete pair of face crossings. The generator traces points in order, retaining the incoming and outgoing neighbors around a tight bend. It checks GRWL endpoint meetings within 150 m and allows a coarser supplemental endpoint within 200 m of a trunk. At a degree seam, comparably sized reaches may be paired when both ends are each other's nearest open endpoint within 2.5 km and one lies within 50 m of the seam. These tolerances support cartographic generalization and can miss a real junction.
+
+The renderer applies each additional route as a whole, on the matching 10 km projection. It requires a terminal arm and avoids closing a route already linked through the river network. It can add a second face to a one-ended hydro site while preserving its original outlet and bank reservations. An ordered source trace can span up to two ordinary forest or plains plots. The scene fits structures to the riverbanks. The underlying plots retain their terrain, resource rules and ownership. Cities, landmarks, special sites and relief block intermediate crossings. Physical flow, dam placement and saved water masks still use the original board.
+
+### What the player sees at bends and mouths
+
+The near bank can hide an entire narrow stream at low water. Its water mesh now sits higher within the existing banks at low runoff. This adjustment fades as the water rises and matches at shared edges. At a three-way bend, a quadratic curve rounds the long outside bank. A reach entering and leaving the same face within 1.5 km of a junction gets a short rounded end if no other reach intersects the tile. Other headwaters keep a longer taper.
+
+The generator retains sparse measurements lost in compression. An isolated reach cutting across a shared corner within 1.5 km can supply the width on a two-port bend. Between two crossings of the same measured reach it can also recover up to four missed faces within 2 km of that reach. A fork or competing nearby line stops this interpolation. These allowances reflect the grid resolution. They do not establish the exact position of a local bank.
+
+A unique surveyed traversal into a neighboring basin can open a mouth. An unconnected tidal endpoint within 1 km of a single ocean face can also reach the sea. At Detroit, the lake reach ends above Amherstburg. The route continues to [Detroit River Light at the Lake Erie entrance](https://nauticalcharts.noaa.gov/publications/coast-pilot/files/cp6/CPB6_C07_WEB.pdf#page=4). Near Alton, the surveyed 1,008 m Mississippi reach crosses west into the adjoining lake cell. Two verified short returns close whole rivers in projection. The first 482 m of the Río Cobre in Kingston and an 891 m excursion near Darwin can be trimmed only where the other path remains connected.
+
+### Stroke sizes
+
+| Reach median in metres | Stroke across the tile |
+| ---------------------- | ---------------------: |
+| Below 50 or no match   |                     7% |
+| 50 to below 150        |                  12.2% |
+| 150 to below 400       |                  19.2% |
+| 400 and above          |                    29% |
+
+These are legible symbols on a 10 km grid. The thresholds are design choices. The upper cutoff follows the existing atlas's broad-channel class. River, lake and tidal centerlines can supply evidence for an existing river, including the White Nile backwater at Khartoum. Where several reaches cross a face the widest class wins. A single missing or minimum face between two river cells inherits broad only when every other connected face on both sides directly matches broad and each side has at least one. This interpolation can overstate a small link between large branches. Lake joins flare to the original basin opening. Marine passages retain their original profile.
+
+Johannesburg's [Jukskei](../scripts/physical-water-supplement.geojson) at Lone Hill has a surveyed route but no qualifying width. Madrid's Manzanares also gets the minimum symbol. The Thames changes from a 67 m reach median to 868 m downstream. A reach median can miss substantial local variation, as shown by the [London Bridge survey](https://services.southwark.gov.uk/assets/attach/1866/1.1.1-Bankside-Borough-and-London-Bridge-Characterisation_Study_July_2013_LR.pdf#page=11). Width does not establish navigability, perennial flow or salinity.
+
+Run `python scripts/generate-river-widths.py /path/to/GRWL_summaryStats.shp` with the pinned archive above, PyShp 3.2.1 and Shapely 2.2.0. Regenerate after changing the catalog or its atlas centers. The generator clips reaches to degree squares within the catalog's 205 km sampling windows, simplifies them at 0.001° for broad reaches and 0.008° otherwise, and rounds to 0.004°. This can miss or displace crossings, particularly near corners. Distant shared maps outside coverage and unavailable surveys use the minimum stroke. The hashed binary ships with the renderer in the offline web manifest and desktop package. It is independent of simulation data.
+
+The service worker prewarms the content-hashed survey with the rest of the build and serves it cache-first. On a map, a shared request loads it without blocking play. After a failure, a mounted map retries once after 1.5 seconds or when connectivity returns if offline. If both attempts fail, the map keeps the minimum stroke until a later visit succeeds.
+
+The shared board keeps its projection in memory. The renderer reads it once per map render from the cached opening, without putting functions on tile views. The opening algorithm can retry with a finer scale. For example, San Juan and Santo Domingo at seed 931 use four anchor steps (50.4 km per step) instead of three (67.2 km). Homes can move to dry land and the board grows with claims, so neither home positions nor visible radius reliably identifies that scale. Recomputing it outside the board would duplicate placement logic.
+
+Of the river changes, only `MultiplayerTerritory.ts` changes inside the runtime graphs. Exposing the projection there changes the generated official, mod and co-op fingerprints. Current authored saves follow the [rules refresh](saves.md) path. Earlier mod snapshots and co-op checkpoints require matching runtimes. No saved fields, map versions or score seasons change.

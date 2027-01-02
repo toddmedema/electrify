@@ -113,6 +113,9 @@ export interface TerrainModelOptions {
   variant?: number;
   /** Open water edges, in HEX_NEIGHBORS order. */
   ports?: readonly number[];
+  riverWidths?: number;
+  /** Adjacent edge pairs (first edge of each bend), or a single regional source. */
+  riverCourse?: readonly number[] | "source" | "return";
   /** A river backed up by a downstream dam shares its level and shoreline. */
   impounded?: boolean;
   /** Bits for edges shared with the same terrain, in HEX_NEIGHBORS order. */

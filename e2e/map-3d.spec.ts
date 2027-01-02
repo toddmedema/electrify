@@ -157,6 +157,100 @@ async function readyDiagnostics(canvas: Locator, scene = false) {
   return diagnostics!;
 }
 
+async function ohioWidth(canvas: Locator) {
+  const { scene } = await readyDiagnostics(canvas, true);
+  const key = scene?.find(({ id }) => id === "terrain:frontier:0:0")?.modelKey;
+  const widths = key?.match(/:widths:(\d+)/);
+  return widths && Number(widths[1]) & 3;
+}
+
+test("Pittsburgh repairs a corrupt cached survey and reuses it on reload", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const survey = await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      const file = (await cache.keys()).find(({ url }) =>
+        /\/RiverWidths\.[a-f0-9]+\.bin$/.test(url),
+      );
+      if (!file) continue;
+      const size = (await (await cache.match(file))!.arrayBuffer()).byteLength;
+      await cache.put(file, new Response(null, { status: 200 }));
+      return { url: file.url, size };
+    }
+    throw new Error("Missing prewarmed survey");
+  });
+  expect(survey.size).toBeGreaterThan(0);
+  let transfers = 0;
+  context.on("request", (request) => {
+    if (request.serviceWorker() && request.url() === survey.url) transfers++;
+  });
+  const { canvas } = await startPausedMap(page, "dark", "ready", 103);
+  expect(
+    await page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+  ).toBe(true);
+  await test.step("Ohio recovers its surveyed width", async () => {
+    await expect.poll(() => ohioWidth(canvas)).toBe(3);
+    await test.info().attach("repair-proof:Ohio recovers its surveyed width", {
+      body: "passed",
+      contentType: "text/plain",
+    });
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async (url) =>
+          (await (await caches.match(url))!.arrayBuffer()).byteLength,
+        survey.url,
+      ),
+    )
+    .toBe(survey.size);
+  expect(transfers).toBe(1);
+  await page.reload();
+  expect(
+    await page.evaluate(
+      async (url) => (await (await fetch(url)).arrayBuffer()).byteLength,
+      survey.url,
+    ),
+  ).toBe(survey.size);
+  expect(transfers).toBe(1);
+});
+
+test("Pittsburgh recovers the Ohio on the mounted map after a failed survey fetch", async ({
+  page,
+}) => {
+  // Intercept the page fetch even when the service worker prewarmed the asset.
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    let requests = 0;
+    const restored = new Promise<void>((resolve) =>
+      window.addEventListener("restore-survey", () => resolve(), {
+        once: true,
+      }),
+    );
+    window.fetch = async (input, init) => {
+      if (String(input).includes("RiverWidths")) {
+        document.documentElement.dataset.surveyRequests = String(++requests);
+        if (requests === 1) return new Response(null, { status: 503 });
+        await restored;
+      }
+      return original(input, init);
+    };
+  });
+  const { canvas } = await startPausedMap(page, "dark", "ready", 103);
+  const ohio = () => ohioWidth(canvas);
+  await expect.poll(ohio).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("restore-survey")));
+  await expect.poll(ohio, { timeout: 10000 }).toBe(3);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-survey-requests",
+    "2",
+  );
+});
+
 test("Lake Champlain follows its Hydro reservoir across tile joins after resume", async ({
   page,
 }) => {

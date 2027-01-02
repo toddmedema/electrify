@@ -9,6 +9,7 @@ import {
 import { test } from "./advance-world";
 import { crossplayFixture } from "./crossplay-fixture";
 import { verifyMenuKeyboard } from "./menu-keyboard";
+import { observeUntil } from "./observe-until";
 import { reviewScreenshot } from "./review-screenshot";
 import {
   openBuild,
@@ -2769,7 +2770,12 @@ for (const [scenarioId, width] of [
     const dialogs = campaign.players.map((page) =>
       page.getByRole("dialog", { name: title }),
     );
-    await expect(dialogs[0]).toBeVisible({ timeout: 120000 });
+    // A fresh baseline between votes asks the first voter for consent again.
+    // Keep the original dialog deadline running while responding to live prompts.
+    await observeUntil(
+      expect(dialogs[0]).toBeVisible({ timeout: 120000 }),
+      observeRunningClocks(campaign.players),
+    );
     await expect(dialogs[1]).toBeVisible();
     await expect.poll(async () => (await captureState(guest)).month).toBe(due);
     const names = await Promise.all(campaign.players.map(matchCompanyName));

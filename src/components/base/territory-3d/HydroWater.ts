@@ -244,6 +244,7 @@ export function lakeReservoirTerrain(model: MapModel): MapModel {
 interface DamBanks {
   lakeEdges: number;
   waterMask: number;
+  widths?: number;
   bankMask?: number;
   climate?: RegionalGroundClimate;
 }
@@ -330,7 +331,7 @@ export function hydroTerrain(
     damTerrains.set(model, variants);
   }
   const bankKey = banks
-    ? `:banks:${banks.bankMask}:${banks.lakeEdges}:${banks.waterMask}:${banks.climate ?? "temperate"}`
+    ? `:banks:${banks.widths ?? 0}:${banks.bankMask}:${banks.lakeEdges}:${banks.waterMask}:${banks.climate ?? "temperate"}`
     : "";
   const key = `${model.key}:hydro:${bearing}${sharedReservoir ? ":lake" : ""}${bankKey}`;
   const cached = variants.get(key);
@@ -344,6 +345,7 @@ export function hydroTerrain(
       banks.lakeEdges,
       outlet,
       sharedReservoir,
+      banks.widths,
     );
     const water = new MeshBuilder();
     if (!sharedReservoir) {

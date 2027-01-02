@@ -1,6 +1,6 @@
 import {
   clipGroundPolygon,
-  clipToRiverBanks,
+  streetPatches,
   groundPlane,
   groundRectangle,
   isDryRiverLot,
@@ -140,9 +140,7 @@ function streetPainter(
     const paint = (part: Bounds) => {
       if (part.west >= part.east || part.north >= part.south) return;
       const polygon = clipGroundPolygon(groundRectangle(part), edgePlanes);
-      const patches = river
-        ? clipToRiverBanks(polygon, part, river)
-        : [polygon];
+      const patches = river ? streetPatches(polygon, part, river) : [polygon];
       const lift = ([x, z]: Point): Vec3 => [x, height, z];
       for (const patch of patches)
         for (let i = 1; i < patch.length - 1; i++)

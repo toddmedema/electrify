@@ -120,13 +120,31 @@ async function notifyWeatherCached(url) {
   }
 }
 
-async function fetchAndCache(cache, url, durable = false, retainWrite) {
+async function fetchAndCache(
+  cache,
+  url,
+  durable = false,
+  retainWrite,
+  repair = false,
+) {
   const integrity = typeof url === "string" ? "" : url.integrity || "";
   // Neither prefetches nor a different build may lend unchecked bytes to an SRI request.
-  const key = `${absoluteUrl(url)}|${integrity}|${durable}`;
+  const prefix = `${absoluteUrl(url)}|`;
+  const key = `${prefix}${integrity}|${durable}`;
   let pending = inFlightFetches.get(key);
-  if (!pending) {
-    pending = fetch(url, { cache: "no-cache" }).then(async (response) => {
+  if (!pending || repair) {
+    pending = (async () => {
+      if (repair) {
+        // Capture earlier writes (including durable build downloads) before
+        // publishing this replacement. They must not overwrite repaired bytes.
+        const writes = [];
+        for (const [otherKey, download] of inFlightFetches) {
+          if (otherKey.startsWith(prefix))
+            writes.push(download.then(({ stored }) => stored));
+        }
+        await Promise.allSettled(writes);
+      }
+      const response = await fetch(url, { cache: "no-cache" });
       if (!response.ok) {
         throw new Error(`${response.status} fetching ${key}`);
       }
@@ -142,7 +160,7 @@ async function fetchAndCache(cache, url, durable = false, retainWrite) {
         }
       })();
       return { response, stored };
-    });
+    })();
     inFlightFetches.set(key, pending);
     // Coalesce until persistence finishes, including when the foreground already has its bytes.
     pending
@@ -396,15 +414,36 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.integrity || /\/data\/weather\/.*\.bin$/.test(url.pathname)) {
+  // Normal page loads can also set request.cache to "reload". Only the
+  // renderer knows when the prewarmed survey failed to decode.
+  const survey = /^\/static\/media\/RiverWidths\.[a-f0-9]+\.bin$/.test(
+    url.pathname,
+  );
+  if (
+    request.integrity ||
+    /\/data\/weather\/.*\.bin$/.test(url.pathname) ||
+    survey
+  ) {
+    const repair =
+      survey && request.headers.get("X-Repair-River-Survey") === "1";
     let storage = Promise.resolve();
     const verified = caches.match(cacheKey(request)).then(async (cached) => {
-      if (cached && (await matchesIntegrity(cached, request.integrity)))
+      if (
+        cached &&
+        !repair &&
+        (await matchesIntegrity(cached, request.integrity))
+      )
         return cached;
       const cache = await caches.open(CACHE_VERSION);
-      return fetchAndCache(cache, request, false, (write) => {
-        storage = write;
-      });
+      return fetchAndCache(
+        cache,
+        request,
+        false,
+        (write) => {
+          storage = write;
+        },
+        repair,
+      );
     });
     // Register the lifetime synchronously, but don't make play wait for disk persistence.
     // Integrity verification remains on the response path; only the cache write is deferred.
